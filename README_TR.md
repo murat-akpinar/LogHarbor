@@ -216,8 +216,10 @@ hiç kaydedilmediler — dolayısıyla görünecekleri tek yer burası.
 
 Akışın kendisi; bütün derin bağlantıların vardığı yer.
 
-- **Arama çubuğu** [filtre dilini](#sorgu-dili) alır ve gönderirken doğrular; yazarken property
-  adlarını ve değerlerini tamamlar, son 10 filtreni hatırlar.
+- **Filtre kutusu** (`/` tuşu): `timeout` gibi bir kelime ya da `StatusCode >= 500` gibi
+  [filtre dilinde](#sorgu-dili) bir ifade yaz, Enter onu diğerlerinin yanına çip olarak ekler.
+  Yazarken alan, işleç ve değer önerir, son 10 filtreni hatırlar. **+ Filtre ekle** aynı çipleri
+  tıklayarak kurar.
 - **Seviye çipleri** bir veya birkaç seviyeye daraltır. `|` işaretinin sağındaki her şey senin
   kaydettiğin **Sinyaller**'dir — açtığında filtreye AND'lenirler.
 - **Liste** sanallaştırılmıştır ve keyset ile sayfalanır; ne kadar aşağı inersen in akıcı kalır.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { suggest } from '../api/events'
 import { LEVELS } from '../lib/levels'
 import {
-  ID_OPS, LEVEL_OPS, STRING_OPS, nullableBuiltin, type Chip, type FieldOp,
+  ID_OPS, LEVEL_OPS, STRING_OPS, isFieldName, nullableBuiltin, type Chip, type FieldOp,
 } from '../lib/filterChips'
 import { useI18n } from '../i18n'
 import { Button } from './ui/Button'
@@ -47,7 +47,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
     if (field !== null) return
     let live = true
     suggest({ prefix: fieldQuery })
-      .then((r) => live && setFieldNames(r.suggestions))
+      .then((r) => live && setFieldNames(r.suggestions.filter(isFieldName)))
       .catch(() => {})
     return () => {
       live = false

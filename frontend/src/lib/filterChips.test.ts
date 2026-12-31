@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chipLabel, compileChips, parseChips, type Chip } from './filterChips'
+import { chipLabel, compileChips, parseChips, typedFilter, type Chip } from './filterChips'
 import { en } from '../i18n/en'
 import { tr } from '../i18n/tr'
 
@@ -12,6 +12,8 @@ const ROUND_TRIP: Chip[][] = [
   [{ kind: 'field', field: 'User', op: 'contains', value: "O'Brien" }],
   [{ kind: 'field', field: 'StatusCode', op: 'gte', value: '500' }],
   [{ kind: 'field', field: 'Elapsed', op: 'lt', value: '10' }],
+  [{ kind: 'field', field: 'service.name', op: 'is', value: 'gateway' }],
+  [{ kind: 'exists', field: 'http.route', present: true }],
   [{ kind: 'exists', field: '@Exception', present: true }],
   [{ kind: 'exists', field: '@Exception', present: false }],
   [{ kind: 'exists', field: '@TraceId', present: true }],
@@ -44,10 +46,37 @@ describe('parseChips bails to raw (null) on anything the builder never emits', (
     'not X = 1',
     "P like '%middle%'",
     'garbage tokens here',
+    // the server ends a number at the first letter, so these hold a second condition
+    'A = 1or B = 2',
+    'A = 1and B = 2',
+    "A = 'x'or B = 2",
     'OrderId <> null', // a null test only round-trips for the nullable built-ins
   ]) {
     it(text, () => expect(parseChips(text)).toBeNull())
   }
+})
+
+// a typed filter becomes a chip, and the chip has to go on asking what was typed: 'true' and
+// '42' in quotes are text, without them they are a boolean and a number
+describe('a chip keeps the kind of value it was written with', () => {
+  for (const text of ['IsAdmin = true', "OrderId = '42'", 'Delta > +7', "IsAdmin = 'true'", 'OrderId <> 42']) {
+    it(text, () => expect(compileChips(parseChips(text)!)).toBe(text))
+  }
+})
+
+describe('typedFilter', () => {
+  it.each([
+    ['timeout', "'timeout'"],
+    ['  connection refused  ', "'connection refused'"],
+    ["can't connect", "'can''t connect'"],
+    ["Işık'ın siparişi", "'Işık''ın siparişi'"],
+    ['not found (500)', "'not found (500)'"],
+    ['user@example.com', "'user@example.com'"],
+  ])('reads %s as words to look for', (typed, filter) => expect(typedFilter(typed)).toBe(filter))
+
+  it.each([
+    'StatusCode >= 500', "RequestPath like '/api/%'", "'already quoted'", 'Has(OrderId)', "(A = 1 or B = 2)", '',
+  ])('leaves the query %s alone', (query) => expect(typedFilter(query)).toBe(query))
 })
 
 describe('quoting', () => {

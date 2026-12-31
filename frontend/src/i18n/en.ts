@@ -148,6 +148,8 @@ export const en = {
   },
   filters: {
     addFilter: '+ Add filter',
+    typeFilter: 'Type a filter',
+    typePlaceholder: 'timeout, or StatusCode >= 500',
     editAsQuery: 'Edit as query',
     clearAndUseFilters: 'Clear and use filters',
     removeFilter: 'Remove filter',

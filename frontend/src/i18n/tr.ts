@@ -149,6 +149,8 @@ export const tr: Messages = {
   },
   filters: {
     addFilter: '+ Filtre ekle',
+    typeFilter: 'Filtre yaz',
+    typePlaceholder: 'timeout ya da StatusCode >= 500',
     editAsQuery: 'Sorgu olarak düzenle',
     clearAndUseFilters: 'Temizle ve filtreleri kullan',
     removeFilter: 'Filtreyi kaldır',

@@ -11,7 +11,7 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
              auto-refreshes a rolling last-hour window. (/dashboard is an alias of /.)
 /send        Send logs: how to get data in, as a choice rather than a manual — see
              SEND LOGS PAGE below
-/events      Events page: search bar (with autocomplete), level filter chips, event
+/events      Events page: filter chips and a box to type filters in, level chips, event
              list, live tail toggle, export (JSON/CSV)
 /requests    Operations RED table as its own lens (events/min, error %, p95 Elapsed,
              trend sparkline; sortable columns); rows deep-link to filtered Events
@@ -81,9 +81,20 @@ Messages = typeof en, so a missing key is a compile error).
 --- EVENTS PAGE ---
 
 Search bar: filter expression input, validate on submit via /api/query/validate
-Autocomplete: while typing a bare property name or a value after =/<>/like, the
-  bar debounces a call to /api/search/suggest and shows a dropdown (arrow keys +
-  enter to accept, escape/blur to dismiss); parsing lives in lib/suggestContext.ts
+Filter bar (components/FilterBar.tsx): chips, "+ Add filter", and a box that is always open
+  (SearchBar.tsx; "/" focuses it). Enter turns the text into a chip beside the others. Words
+  on their own are text to look for in the message; anything with a comparison, a quote or
+  Has( is a query (typedFilter in lib/filterChips.ts). What chips cannot show, such as `or`,
+  switches the bar to one line of text with the chips in front of it: `chips and (typed)`.
+  The server checks the text first; a mistake is named under the box and the text stays. An
+  answer that arrives after the box was replaced is dropped.
+  A chip keeps a value as it was written, so `X = true` does not become `X = 'true'`.
+Autocomplete: the field, then the operator, then the value, by where the cursor is
+  (lib/suggestContext.ts). Built-in fields, operators and levels come from
+  lib/suggestions.ts, the rest from /api/search/suggest. Names the query language cannot
+  read are left out: they come from events and could spell a condition of their own. Arrow
+  keys pick, Enter takes a picked one and otherwise applies the filter, Escape closes the
+  list and keeps the text.
 Export: JSON/CSV links next to the time range picker build a GET /api/events/export
   URL from the current filter/range; the browser handles the download natively
   via the response's Content-Disposition header, no fetch/blob code needed

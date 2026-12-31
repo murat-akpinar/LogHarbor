@@ -211,8 +211,10 @@ they were never stored — so this is the one place they show up.
 
 The stream itself, and where you end up from every deep link.
 
-- **Search bar** takes the [filter language](#query-language) and validates on submit;
-  it autocompletes property names and values as you type, and remembers your last 10 filters.
+- **Filter box** (press `/`): type a word like `timeout`, or the [filter language](#query-language)
+  like `StatusCode >= 500`, and Enter adds it as a chip beside the others. It suggests fields,
+  operators and values as you type and remembers your last 10 filters. **+ Add filter** builds the
+  same chips by clicking.
 - **Level chips** narrow to one or more levels. Everything right of the `|` is your saved
   **Signals** — toggling them ANDs them into the filter.
 - **The list** is virtualised and pages by keyset, so scrolling stays smooth at any depth.

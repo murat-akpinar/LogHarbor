@@ -1,12 +1,20 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LanguageProvider } from '../i18n'
+import { suggest, validateFilter } from '../api/events'
 import { FilterBar } from './FilterBar'
 
 vi.mock('../api/events', () => ({
-  suggest: vi.fn(async () => ({ suggestions: [] })),
+  suggest: vi.fn(),
+  validateFilter: vi.fn(),
 }))
+
+beforeEach(() => {
+  localStorage.setItem('logharbor-lang', 'en')
+  vi.mocked(suggest).mockResolvedValue({ suggestions: [] })
+  vi.mocked(validateFilter).mockResolvedValue({ valid: true })
+})
 
 afterEach(() => {
   cleanup()
@@ -18,7 +26,6 @@ afterEach(() => {
 })
 
 function openEditor() {
-  localStorage.setItem('logharbor-lang', 'en')
   render(
     <LanguageProvider>
       <FilterBar onCommit={() => {}} />
@@ -52,4 +59,161 @@ it('closes on Escape', () => {
   fireEvent.keyDown(document, { key: 'Escape' })
 
   expect(screen.queryByText('Span id')).toBeNull()
+})
+
+function bar(initialText = '') {
+  const onCommit = vi.fn()
+  render(
+    <LanguageProvider>
+      <FilterBar initialText={initialText} onCommit={onCommit} />
+    </LanguageProvider>,
+  )
+  return onCommit
+}
+
+const box = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Type a filter' })
+const type = (text: string) => fireEvent.change(box(), { target: { value: text } })
+const enter = () => fireEvent.submit(box().closest('form')!)
+
+it('turns what is typed into a chip beside the ones already there', async () => {
+  const onCommit = bar("@Level = 'Error'")
+
+  type('StatusCode >= 500')
+  enter()
+
+  expect(await screen.findByText('StatusCode ≥ 500')).toBeDefined()
+  expect(screen.getByText('Level is Error')).toBeDefined()
+  expect(onCommit).toHaveBeenLastCalledWith("@Level = 'Error' and StatusCode >= 500")
+  expect(box().value).toBe('')
+})
+
+it('looks for plain words in the message', async () => {
+  const onCommit = bar()
+
+  type('timeout')
+  enter()
+
+  expect(await screen.findByText('"timeout"')).toBeDefined()
+  expect(onCommit).toHaveBeenLastCalledWith("'timeout'")
+})
+
+it('keeps a query chips cannot show as text, with the chips in front of it', async () => {
+  const onCommit = bar("@Level = 'Error'")
+
+  type('A = 1 or B = 2')
+  enter()
+
+  const query = "@Level = 'Error' and (A = 1 or B = 2)"
+  await waitFor(() => expect(onCommit).toHaveBeenLastCalledWith(query))
+  expect(box().value).toBe(query)
+})
+
+it('says what is wrong and keeps the text', async () => {
+  vi.mocked(validateFilter).mockResolvedValue({ valid: false, error: 'expected a value', position: 13 })
+  const onCommit = bar()
+
+  type('StatusCode >=')
+  enter()
+
+  expect(await screen.findByText('expected a value (position 13)')).toBeDefined()
+  expect(box().value).toBe('StatusCode >=')
+  expect(onCommit).not.toHaveBeenCalled()
+})
+
+it('does not bring back a chip removed while the text was being checked', async () => {
+  let answer: (result: { valid: boolean }) => void = () => {}
+  vi.mocked(validateFilter).mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  const onCommit = bar("@Level = 'Error'")
+
+  type('timeout')
+  enter()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove filter' }))
+  await act(async () => answer({ valid: true }))
+
+  expect(onCommit).toHaveBeenLastCalledWith("'timeout'")
+  expect(screen.queryByText('Level is Error')).toBeNull()
+})
+
+const options = () => screen.queryAllByRole('listitem').map((item) => item.textContent)
+
+it('suggests the field, then the operator, then the value', async () => {
+  vi.mocked(suggest).mockImplementation(async ({ property }) => ({ suggestions: property ? [] : ['LevelId'] }))
+  bar()
+
+  type('lev')
+  await waitFor(() => expect(options()).toEqual(['@Level', 'LevelId']))
+  fireEvent.keyDown(box(), { key: 'ArrowDown' })
+  fireEvent.keyDown(box(), { key: 'Enter' })
+  expect(box().value).toBe('@Level ')
+
+  await waitFor(() => expect(options()).toContain('='))
+  fireEvent.mouseDown(screen.getByText('='))
+  expect(box().value).toBe('@Level = ')
+
+  await waitFor(() => expect(options()).toContain('Error'))
+  fireEvent.mouseDown(screen.getByText('Error'))
+  expect(box().value).toBe("@Level = 'Error'")
+})
+
+it('writes a suggested number as a number', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['500'] })
+  bar()
+
+  type('StatusCode = 5')
+  fireEvent.mouseDown(await screen.findByText('500'))
+
+  expect(suggest).toHaveBeenLastCalledWith({ property: 'StatusCode', prefix: '5' })
+  expect(box().value).toBe('StatusCode = 500')
+})
+
+it('leaves Enter to the filter until a suggestion is picked', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['TimeoutMs'] })
+  bar()
+
+  type('timeout')
+  await screen.findByText('TimeoutMs')
+  // not prevented, so the browser goes on to submit the form
+  expect(fireEvent.keyDown(box(), { key: 'Enter' })).toBe(true)
+  expect(box().value).toBe('timeout')
+})
+
+it('suggests only names the query language can read', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['Status = 1 or Has(X)', 'http-status', 'or', 'StatusCode'] })
+  bar()
+
+  type('Sta')
+  await waitFor(() => expect(options()).toEqual(['StatusCode']))
+  cleanup()
+
+  openEditor()
+  expect(await screen.findByText('StatusCode')).toBeDefined()
+  expect(screen.queryByText('Status = 1 or Has(X)')).toBeNull()
+  expect(screen.queryByText('http-status')).toBeNull()
+})
+
+it('takes suggestions away once the text has moved on to another word', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['anna', 'arif'] })
+  bar()
+  type('User = a')
+  await waitFor(() => expect(options()).toEqual(['anna', 'arif']))
+
+  type('User = an')
+  expect(options()).toEqual(['anna'])
+
+  type('User = an ')
+  expect(options()).toEqual([])
+})
+
+it.each(['Edit as query', 'remount'])('drops an answer that comes after the box is gone: %s', async (way) => {
+  let answer: (result: { valid: boolean }) => void = () => {}
+  vi.mocked(validateFilter).mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  const onCommit = bar("@Level = 'Error'")
+
+  type('timeout')
+  enter()
+  if (way === 'remount') cleanup()
+  else fireEvent.click(screen.getByText(way))
+  await act(async () => answer({ valid: true }))
+
+  expect(onCommit).not.toHaveBeenCalled()
 })

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { suggest, validateFilter } from '../api/events'
+import { validateFilter } from '../api/events'
+import { typedFilter } from '../lib/filterChips'
 import { getSuggestContext } from '../lib/suggestContext'
+import { completion, findSuggestions, stillFitting } from '../lib/suggestions'
+import type { Found } from '../lib/suggestions'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { useI18n } from '../i18n'
 import { Input } from './ui/Input'
@@ -12,59 +15,77 @@ const HISTORY_MAX = 10
 interface SearchBarProps {
   initialText?: string
   onCommit: (filter: string) => void
+  /** Empties the box once its text has gone somewhere else, ready for the next one. */
+  clearOnCommit?: boolean
 }
 
-export function SearchBar({ initialText = '', onCommit }: SearchBarProps) {
+/** A box for typing filters: words to look for, or the query language, completed as it is typed. */
+export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }: SearchBarProps) {
   const { t } = useI18n()
   const [text, setText] = useState(initialText)
   const [error, setError] = useState<string | null>(null)
   const [isValidating, setIsValidating] = useState(false)
-  const [suggestions, setSuggestions] = useState<string[]>([])
-  const [highlightIndex, setHighlightIndex] = useState(0)
+  const [cursor, setCursor] = useState(initialText.length)
+  const [found, setFound] = useState<Found | null>(null)
+  // -1 = nothing picked: Enter applies the filter until a suggestion has been reached for
+  const [highlightIndex, setHighlightIndex] = useState(-1)
   const [history, setHistory] = useLocalStorage<string[]>('logharbor.searchHistory', [])
   const [isFocused, setIsFocused] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  const contextRef = useRef<ReturnType<typeof getSuggestContext>>(null)
+  // the answer to a check belongs to the box that asked: opening a trace or switching to the
+  // query puts another one here, and what was typed in this one is no longer wanted
+  const isGone = useRef(false)
+  useEffect(() => {
+    isGone.current = false
+    return () => {
+      isGone.current = true
+    }
+  }, [])
+
+  const context = getSuggestContext(text, cursor)
+  const suggestions = stillFitting(found, context)
 
   // history entries were valid when saved, so committing one skips re-validation
   function commitValid(filter: string) {
     setHistory((current) => [filter, ...current.filter((entry) => entry !== filter)].slice(0, HISTORY_MAX))
     setError(null)
+    setText(clearOnCommit ? '' : filter)
     onCommit(filter)
   }
 
   useEffect(() => {
-    const cursor = inputRef.current?.selectionStart ?? text.length
-    const context = getSuggestContext(text, cursor)
-    contextRef.current = context
-    if (!context) {
-      setSuggestions([])
-      return
-    }
+    const asked = getSuggestContext(text, cursor)
+    if (!asked) return
+    let live = true // an answer about text that has since changed is not an answer
     const handle = setTimeout(() => {
-      suggest(
-        context.mode === 'value'
-          ? { property: context.property, prefix: context.prefix }
-          : { prefix: context.prefix },
-      )
-        .then((result) => setSuggestions(result.suggestions))
-        .catch(() => setSuggestions([]))
+      findSuggestions(asked)
+        .then((next) => live && setFound(next))
+        // typing goes on without them, and a server that is gone says so on Enter
+        .catch(() => live && setFound(null))
     }, SUGGEST_DEBOUNCE_MS)
-    return () => clearTimeout(handle)
-  }, [text])
+    return () => {
+      live = false
+      clearTimeout(handle)
+    }
+  }, [text, cursor])
 
-  useEffect(() => setHighlightIndex(0), [suggestions])
+  function edit(next: string, caret: number) {
+    setText(next)
+    setCursor(caret)
+    setHighlightIndex(-1)
+  }
+
+  function closeSuggestions() {
+    setFound(null)
+    setHighlightIndex(-1)
+  }
 
   function applySuggestion(value: string) {
-    const context = contextRef.current
     const input = inputRef.current
     if (!context || !input) return
-    const cursor = input.selectionStart ?? text.length
-    const suffix = context.mode === 'value' ? "'" : ''
-    const next = text.slice(0, context.replaceFrom) + value + suffix + text.slice(cursor)
-    setText(next)
-    setSuggestions([])
-    const caret = context.replaceFrom + value.length + suffix.length
+    const before = text.slice(0, context.replaceFrom) + completion(context, value)
+    const caret = before.length
+    edit(before + text.slice(cursor), caret)
     requestAnimationFrame(() => input.setSelectionRange(caret, caret))
   }
 
@@ -75,29 +96,31 @@ export function SearchBar({ initialText = '', onCommit }: SearchBarProps) {
       setHighlightIndex((index) => (index + 1) % suggestions.length)
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setHighlightIndex((index) => (index - 1 + suggestions.length) % suggestions.length)
-    } else if (event.key === 'Enter') {
+      setHighlightIndex((index) => (index <= 0 ? suggestions.length : index) - 1)
+    } else if (event.key === 'Enter' && highlightIndex >= 0) {
       event.preventDefault()
       applySuggestion(suggestions[highlightIndex])
     } else if (event.key === 'Escape') {
-      setSuggestions([])
+      closeSuggestions()
     }
   }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const trimmed = text.trim()
-    if (!trimmed) {
+    const filter = typedFilter(text)
+    closeSuggestions()
+    if (!filter) {
       setError(null)
-      onCommit('')
+      if (!clearOnCommit) onCommit('')
       return
     }
 
     setIsValidating(true)
     try {
-      const result = await validateFilter(trimmed)
+      const result = await validateFilter(filter)
+      if (isGone.current) return
       if (result.valid) {
-        commitValid(trimmed)
+        commitValid(filter)
       } else {
         setError(
           result.position !== undefined
@@ -119,19 +142,25 @@ export function SearchBar({ initialText = '', onCommit }: SearchBarProps) {
         id="event-search"
         type="text"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          edit(event.target.value, event.target.selectionStart ?? event.target.value.length)
+        }}
         onKeyDown={handleKeyDown}
         onFocus={() => setIsFocused(true)}
         onBlur={() =>
           setTimeout(() => {
-            setSuggestions([])
+            closeSuggestions()
             setIsFocused(false)
           }, 100)
         }
-        placeholder="@Level = 'Error' and RequestPath like '/api/%'"
+        placeholder={t.filters.typePlaceholder}
+        aria-label={t.filters.typeFilter}
         mono
         className="w-full"
-        disabled={isValidating}
+        // read-only, not disabled: disabling takes the focus away between one filter and the next
+        readOnly={isValidating}
+        aria-invalid={error !== null}
+        aria-describedby={error ? 'event-search-error' : undefined}
         role="combobox"
         aria-expanded={suggestions.length > 0}
         aria-autocomplete="list"
@@ -166,7 +195,6 @@ export function SearchBar({ initialText = '', onCommit }: SearchBarProps) {
                 // onMouseDown (not onClick) fires before the input's onBlur closes the list
                 onMouseDown={(event) => {
                   event.preventDefault()
-                  setText(entry)
                   commitValid(entry)
                 }}
                 className="block w-full truncate px-3 py-1.5 text-left font-mono text-fg-muted hover:bg-surface-hover"
@@ -177,7 +205,7 @@ export function SearchBar({ initialText = '', onCommit }: SearchBarProps) {
           ))}
         </ul>
       )}
-      {error && <p className="mt-1 text-xs text-level-error">{error}</p>}
+      {error && <p id="event-search-error" role="alert" className="mt-1 text-xs text-level-error">{error}</p>}
     </form>
   )
 }

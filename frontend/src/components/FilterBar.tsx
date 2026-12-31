@@ -15,6 +15,8 @@ export function FilterBar({ initialText = '', onCommit }: FilterBarProps) {
   const { t } = useI18n()
   const parsed = parseChips(initialText)
   const [chips, setChips] = useState<Chip[]>(parsed ?? [])
+  // typed text is checked by the server first, and chips can change while it is
+  const latestChips = useRef(chips)
   // non-null => raw mode (a filter too complex for chips); null => chip mode
   const [raw, setRaw] = useState<string | null>(parsed ? null : initialText)
   // null => closed; { index:null } => adding; { index:n } => editing chip n
@@ -26,8 +28,22 @@ export function FilterBar({ initialText = '', onCommit }: FilterBarProps) {
   useDismiss(editing !== null, barRef, closeEditor)
 
   function commit(next: Chip[]) {
+    latestChips.current = next
     setChips(next)
     onCommit(compileChips(next))
+  }
+
+  function addTyped(filter: string) {
+    const current = latestChips.current
+    const typed = parseChips(filter)
+    if (typed) {
+      commit([...current, ...typed])
+      return
+    }
+    const query = current.length > 0 ? `${compileChips(current)} and (${filter})` : filter
+    setEditing(null)
+    setRaw(query)
+    onCommit(query)
   }
 
   function upsert(chip: Chip) {
@@ -49,9 +65,8 @@ export function FilterBar({ initialText = '', onCommit }: FilterBarProps) {
           onCommit={(text) => {
             const back = parseChips(text)
             if (back) {
-              setChips(back)
               setRaw(null)
-              onCommit(compileChips(back))
+              commit(back)
             } else {
               setRaw(text)
               onCommit(text)
@@ -108,13 +123,18 @@ export function FilterBar({ initialText = '', onCommit }: FilterBarProps) {
           />
         )}
       </div>
-      <button
-        type="button"
-        className="ml-auto text-xs text-fg-muted underline hover:text-fg"
-        onClick={() => setRaw(compileChips(chips))}
-      >
-        {t.filters.editAsQuery}
-      </button>
+      <div className="min-w-56 flex-1">
+        <SearchBar onCommit={addTyped} clearOnCommit />
+      </div>
+      {chips.length > 0 && (
+        <button
+          type="button"
+          className="text-xs text-fg-muted underline hover:text-fg"
+          onClick={() => setRaw(compileChips(chips))}
+        >
+          {t.filters.editAsQuery}
+        </button>
+      )}
     </div>
   )
 }
