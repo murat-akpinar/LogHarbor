@@ -33,7 +33,8 @@ export interface TimelineRow {
   /** Present when the row opens something (a span's detail). */
   onLabelClick?: () => void
   depth?: number
-  bar: { startMs: number; endMs: number; error: boolean } | null
+  /** color is the bar's own when it did not fail; a failed bar is always red. */
+  bar: { startMs: number; endMs: number; error: boolean; color?: string } | null
   dots: TimelineDot[]
   /** Already formatted, because only the caller knows whether there is a duration at all. */
   duration: string
@@ -97,6 +98,8 @@ interface SpanTimelineProps {
   rows: TimelineRow[]
   /** Cap on the rows area; the axis stays pinned while they scroll. */
   maxHeightClass?: string
+  /** Same clock as the rows; what lies past it has not happened yet. null shows everything. */
+  playheadMs?: number | null
 }
 
 /**
@@ -110,7 +113,13 @@ interface SpanTimelineProps {
  * questions are where this call started and where it ended, and a soft-edged translucent
  * sliver answered neither.
  */
-export function SpanTimeline({ startMs, endMs, rows, maxHeightClass = 'max-h-80' }: SpanTimelineProps) {
+export function SpanTimeline({
+  startMs,
+  endMs,
+  rows,
+  maxHeightClass = 'max-h-80',
+  playheadMs = null,
+}: SpanTimelineProps) {
   const { t } = useI18n()
   const [zoom, setZoom] = useState(1)
   const [cursor, setCursor] = useState<number | null>(null)
@@ -119,6 +128,7 @@ export function SpanTimeline({ startMs, endMs, rows, maxHeightClass = 'max-h-80'
   const ticks = useMemo(() => buildTicks(totalMs, zoom), [totalMs, zoom])
   const grid = { gridTemplateColumns: `${LABEL_W}px 1fr ${DURATION_W}px` }
   const percent = (ms: number) => ((ms - startMs) / totalMs) * 100
+  const shownTo = playheadMs ?? Infinity
 
   function trackRatio(event: MouseEvent<HTMLDivElement>): number | null {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -225,16 +235,16 @@ export function SpanTimeline({ startMs, endMs, rows, maxHeightClass = 'max-h-80'
                     style={{ left: `${(ms / totalMs) * 100}%` }}
                   />
                 ))}
-                {row.bar && row.bar.endMs > row.bar.startMs && (
+                {row.bar && Math.min(row.bar.endMs, shownTo) > row.bar.startMs && (
                   <div
                     aria-hidden="true"
                     className="absolute top-2 h-3 rounded-[3px]"
                     style={{
                       left: `${percent(row.bar.startMs)}%`,
-                      width: `${((row.bar.endMs - row.bar.startMs) / totalMs) * 100}%`,
+                      width: `${((Math.min(row.bar.endMs, shownTo) - row.bar.startMs) / totalMs) * 100}%`,
                       minWidth: '2px',
                       background: barFill(
-                        row.bar.error ? 'var(--color-level-error)' : 'var(--color-level-information)',
+                        row.bar.error ? 'var(--color-level-error)' : (row.bar.color ?? 'var(--color-level-information)'),
                       ),
                       boxShadow: row.bar.error ? barGlow('var(--color-level-error)') : undefined,
                     }}
@@ -244,7 +254,7 @@ export function SpanTimeline({ startMs, endMs, rows, maxHeightClass = 'max-h-80'
                     <span className="absolute inset-y-0 right-0 w-0.5 rounded-r-[3px] bg-white/40" />
                   </div>
                 )}
-                {row.dots.map((dot) => (
+                {row.dots.filter((dot) => dot.atMs <= shownTo).map((dot) => (
                   <button
                     key={dot.key}
                     type="button"
@@ -266,6 +276,14 @@ export function SpanTimeline({ startMs, endMs, rows, maxHeightClass = 'max-h-80'
               </span>
             </div>
           ))}
+
+          {playheadMs !== null && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 z-20 w-px bg-fg"
+              style={{ left: `calc(${LABEL_W}px + (100% - ${LABEL_W + DURATION_W}px) * ${percent(playheadMs) / 100})` }}
+            />
+          )}
 
           {cursor !== null && (
             <div

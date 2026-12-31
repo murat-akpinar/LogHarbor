@@ -176,6 +176,23 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
     * WHAT THE WHOLE THING COST. The panel header names the root span's operation,
       then three chips: total duration, span count, and failures in red when there are
       any. Those are the numbers somebody opens a trace to find, before reading bars.
+  Added 2026-12-31, on traces with real spans (components/SpanTrace.tsx):
+    * WHERE THE REQUEST WENT. A service map above the waterfall (lib/serviceMap.ts for
+      the stops, lib/serviceMapLayout.ts for where they stand). A stop is a service that
+      reported a span, or the far end of a client/producer call that nothing answered,
+      named by peer.service, db.system.name, db.system or messaging.system; those are
+      drawn dashed. A line that skips a column gets a lane of its own there, because
+      run behind a stop it reads as a call to it. No map when the trace never left one
+      service.
+    * REPLAY. One playhead for the map and the bars (hooks/usePlayback.ts), always six
+      seconds long. A dot goes out and back over each running call. Nothing plays until
+      asked, and opening another trace starts over.
+    * WHAT TO FIX FIRST. The step with the most time of its own, children subtracted;
+      the longest span is always the root and says nothing.
+    * Each service has one colour in the map and in its bars (STOP_COLORS), in the order
+      the request reached them; the seventh and later are grey. Failed is always red.
+    * LIMITS. Past 500 spans, 40 stops or 120 links there is no map and no replay, and a
+      note says so: spans come from outside, and one crafted trace could freeze the tab.
   LABEL_W and DURATION_W are exported because the cursor test does the same pixel maths;
   a copy of the number in the test went stale the moment the label column grew.
 Live tail: the shared Live control connects to /hubs/tail with the current filter (its dot

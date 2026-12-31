@@ -28,6 +28,17 @@ export const SERIES = {
 
 export type SeriesName = keyof typeof SERIES
 
+/** One colour per service on a trace, given out in the order the request reached them. None is
+ *  near Error's red, so a failed stop cannot be mistaken for a service that happens to be red. */
+export const STOP_COLORS = [
+  'var(--color-stop-1)',
+  'var(--color-stop-2)',
+  'var(--color-stop-3)',
+  'var(--color-stop-4)',
+  'var(--color-stop-5)',
+  'var(--color-stop-6)',
+] as const
+
 /**
  * How a bar is painted: its own colour at the cap, fading to a little over half of itself at
  * the floor.

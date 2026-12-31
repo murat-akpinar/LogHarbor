@@ -106,7 +106,7 @@ hooks/          React Query wrappers + UI state (useEventSearch, useLiveTail, us
 lib/            pure functions, all unit-testable: filter/filterChips, dates/timeRange/timeAxis,
                 series/plotScale, levels, status, alerts/alertDurations, findings,
                 stackTrace/exceptionLocation, operations, trace, bytes, duration, highlight,
-                archive, sendSnippets, suggestContext
+                archive, sendSnippets, suggestContext, serviceMap/serviceMapLayout
 components/           shared widgets (NavBar, FilterBar, EventRow, EventDetail, Histogram,
                       Heatmap, Sparkline, StatTile, LoginGate, SpanTimeline, ...)
 components/ui/        the design primitives (Card, Panel, Button, Input, Select, Tooltip,

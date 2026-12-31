@@ -230,6 +230,15 @@ export const en = {
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     zoomReset: 'Fit the whole trace',
+    mapAria: (stops: string) => `Request path: ${stops}`,
+    stopTitle: (name: string, calls: number, failed: boolean) =>
+      `${name}: ${calls === 1 ? '1 call' : `${calls} calls`}${failed ? ', failed' : ''}`,
+    play: 'Play the request',
+    pause: 'Pause',
+    position: 'Position in the trace',
+    tooLarge: 'This trace is too large for the map and the replay.',
+    // follows the step's own name, which is log data and stays as it was sent
+    slowest: (duration: string, percent: number) => `took ${duration} itself, ${percent}% of the trace.`,
   },
   dashboard: {
     title: 'Dashboard',

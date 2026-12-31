@@ -93,6 +93,14 @@
   --logharbor-series-avg: #22d3ee;
   --logharbor-series-p95: #c084fc;
   --logharbor-series-errors: #f87171;
+  /* the services on a trace. The order is part of the palette: neighbours were checked against
+     each other for colour-blind readers, so do not reorder or insert */
+  --logharbor-stop-1: #338ced;
+  --logharbor-stop-2: #d28e05;
+  --logharbor-stop-3: #9887ef;
+  --logharbor-stop-4: #00a888;
+  --logharbor-stop-5: #c065ee;
+  --logharbor-stop-6: #7f9c1a;
   /* the quieter of two lines where neither is a named series */
   --logharbor-chart-line: #6b7a80;
 
@@ -151,6 +159,12 @@
   --color-series-avg: var(--logharbor-series-avg);
   --color-series-p95: var(--logharbor-series-p95);
   --color-series-errors: var(--logharbor-series-errors);
+  --color-stop-1: var(--logharbor-stop-1);
+  --color-stop-2: var(--logharbor-stop-2);
+  --color-stop-3: var(--logharbor-stop-3);
+  --color-stop-4: var(--logharbor-stop-4);
+  --color-stop-5: var(--logharbor-stop-5);
+  --color-stop-6: var(--logharbor-stop-6);
   --color-chip-bg: var(--logharbor-chip-bg);
   --color-leader: var(--logharbor-leader);
 

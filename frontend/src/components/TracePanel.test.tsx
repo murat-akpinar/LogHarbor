@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { getEvents } from '../api/events'
@@ -210,4 +210,141 @@ it('falls back to the inferred layout when the trace has no spans', async () => 
   renderPanel()
 
   expect(await screen.findByText('inferred-op')).toBeDefined()
+})
+
+/** gateway → cart → postgresql, 200 ms end to end; the query is where the time went. */
+function journey() {
+  const base = { traceId: TRACE, kind: 'server', statusCode: 'unset', statusMessage: null, attributes: null }
+  return [
+    { ...base, spanId: 'root', parentSpanId: null, name: 'POST /checkout', service: 'gateway',
+      startTimestamp: '2026-07-18T10:00:00.000Z', durationMs: 200 },
+    { ...base, spanId: 'load', parentSpanId: 'root', name: 'cart.load', service: 'cart',
+      startTimestamp: '2026-07-18T10:00:00.050Z', durationMs: 140 },
+    { ...base, spanId: 'select', parentSpanId: 'load', name: 'SELECT items', service: 'cart', kind: 'client',
+      startTimestamp: '2026-07-18T10:00:00.060Z', durationMs: 120, statusCode: 'error',
+      attributes: '{"db.system.name":"postgresql"}' },
+  ]
+}
+
+it('draws the stops of the request and names the slowest step', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  renderPanel()
+
+  const map = await screen.findByRole('img', { name: 'Request path: gateway, cart, postgresql' })
+  expect(map.querySelectorAll('[data-link]')).toHaveLength(2)
+  expect(map.querySelector('[data-stop="postgresql"]')?.getAttribute('data-failed')).toBe('true')
+  expect(map.querySelector('[data-stop="gateway"]')?.getAttribute('data-failed')).toBe('false')
+  // 120 of 200 ms
+  expect(screen.getByText(/took 120 ms itself, 60% of the trace/)).toBeDefined()
+})
+
+it('draws no map for a trace that never left one service', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  renderPanel()
+
+  await screen.findByRole('button', { name: /GET \/cart/ })
+  expect(screen.queryByRole('img', { name: /Request path/ })).toBeNull()
+})
+
+it('shows only what had happened by the point the slider is moved to', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  renderPanel()
+
+  const slider = await screen.findByRole('slider', { name: 'Position in the trace' })
+  fireEvent.change(slider, { target: { value: '55' } })
+
+  const stop = (name: string) => document.querySelector(`[data-stop="${name}"]`)?.getAttribute('data-state')
+  expect(stop('gateway')).toBe('visiting')
+  expect(stop('cart')).toBe('visiting')
+  expect(stop('postgresql')).toBe('ahead')
+  expect(screen.getByText('55 ms / 200 ms')).toBeDefined()
+})
+
+it('plays the request to its end, then offers to play it again', async () => {
+  let frame: FrameRequestCallback | null = null
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frame = callback; return 1 })
+  vi.stubGlobal('cancelAnimationFrame', () => { frame = null })
+  try {
+    vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+    renderPanel()
+    const tick = (now: number) => act(() => frame?.(now))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Play the request' }))
+    tick(1_000)
+    tick(4_000) // half of the six seconds a replay takes
+    expect(screen.getByText('100 ms / 200 ms')).toBeDefined()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    expect(frame).toBeNull()
+    expect(screen.getByText('100 ms / 200 ms')).toBeDefined()
+
+    // picks up where it stopped
+    fireEvent.click(screen.getByRole('button', { name: 'Play the request' }))
+    tick(10_000)
+    tick(14_000)
+    expect(screen.getByText('200 ms / 200 ms')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Play the request' })).toBeDefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('starts over when another trace is opened', async () => {
+  localStorage.setItem('logharbor-lang', 'en')
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  vi.mocked(getEvents).mockResolvedValue({ events: [], hasMore: false, archivedDays: [] })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const panel = (traceId: string) => (
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <TracePanel traceId={traceId} onSelectEvent={() => {}} />
+      </LanguageProvider>
+    </QueryClientProvider>
+  )
+  // both answers cached, so the second trace replaces the first without a loading gap between
+  const other = 'f'.repeat(32)
+  queryClient.setQueryData(['trace-spans', other], { spans: journey() })
+  const { rerender } = render(panel(TRACE))
+  fireEvent.change(await screen.findByRole('slider'), { target: { value: '55' } })
+  fireEvent.click(screen.getByRole('button', { name: /cart\.load/ }))
+  expect(screen.getByText('Kind')).toBeDefined()
+
+  rerender(panel(other))
+
+  expect(await screen.findByText('200 ms / 200 ms')).toBeDefined()
+  expect(screen.queryByText('Kind')).toBeNull()
+})
+
+it('keeps the zoom when a span is opened', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  renderPanel()
+
+  fireEvent.click(await screen.findByLabelText('Zoom in'))
+  fireEvent.click(screen.getByRole('button', { name: /cart\.load/ }))
+
+  expect(screen.getByTestId('span-timeline').style.width).toBe('160%')
+})
+
+it('says so when a trace is too large for the map, and still draws its bars', async () => {
+  const [root] = journey()
+  vi.mocked(getTrace).mockResolvedValue({
+    spans: [root, ...Array.from({ length: 41 }, (_, index) => ({
+      ...root, spanId: `s${index}`, parentSpanId: 'root', name: `op-${index}`, service: `svc-${index}`,
+    }))],
+  })
+  renderPanel()
+
+  expect(await screen.findByText('This trace is too large for the map and the replay.')).toBeDefined()
+  expect(screen.queryByRole('slider')).toBeNull()
+  expect(screen.getByRole('button', { name: /op-40/ })).toBeDefined()
+})
+
+it('keeps a hostile step name from turning the figures beside it around', async () => {
+  const [root, load] = journey()
+  vi.mocked(getTrace).mockResolvedValue({ spans: [{ ...root, durationMs: 140 }, { ...load, startTimestamp: root.startTimestamp, name: 'cart\u202E.load' }] })
+  renderPanel()
+
+  const line = (await screen.findByText(/100% of the trace/)).closest('p')!
+  expect(line.textContent).toBe('cart cart.load took 140 ms itself, 100% of the trace.')
+  expect(line.querySelector('bdi')?.textContent).toBe('cart cart.load')
 })

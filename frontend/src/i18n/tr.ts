@@ -229,6 +229,13 @@ export const tr: Messages = {
     zoomIn: 'Yakınlaştır',
     zoomOut: 'Uzaklaştır',
     zoomReset: 'İzin tamamını sığdır',
+    mapAria: (stops: string) => `İsteğin yolu: ${stops}`,
+    stopTitle: (name: string, calls: number, failed: boolean) => `${name}: ${calls} çağrı${failed ? ', hatalı' : ''}`,
+    play: 'İsteği oynat',
+    pause: 'Duraklat',
+    position: 'İzdeki konum',
+    tooLarge: 'Bu iz, harita ve oynatma için fazla büyük.',
+    slowest: (duration: string, percent: number) => `tek başına ${duration} sürdü, izin %${percent} kadarı.`,
   },
   dashboard: {
     title: 'Panel',
