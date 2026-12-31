@@ -85,15 +85,17 @@ export function NavBar() {
 
       {/* Eleven links do not fit a narrow window, so this lane scrolls rather than pushing the
           page sideways. Only the page tabs are in it: everything to its right has to stay
-          reachable at every width, which is exactly what went wrong the first time. */}
-      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          reachable at every width, which is exactly what went wrong the first time.
+          From 1280 to 1680px the tabs are set tighter: at full size a 1440px laptop lost Settings off
+          the end with nothing to say the lane scrolls. The Turkish labels are the wider set. */}
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto xl:max-[1680px]:gap-0.5">
       {links.map(({ to, label, end, icon }) => (
         <NavLink
           key={to}
           to={to}
           end={end}
           className={({ isActive }) =>
-            `relative flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-all duration-200 ${
+            `relative flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium xl:max-[1680px]:gap-1 xl:max-[1680px]:px-2 xl:max-[1680px]:text-xs transition-all duration-200 ${
               isActive
                 ? 'bg-surface-raised text-fg shadow-[inset_0_1px_0_0_rgb(255_255_255/0.07)]'
                 : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
@@ -108,7 +110,7 @@ export function NavBar() {
                   being read at a glance across eleven near-identical pills */}
               {isActive && (
                 <span
-                  className="absolute inset-x-3 -bottom-px h-px rounded-full bg-accent shadow-[0_0_8px_0_var(--color-accent)]"
+                  className="absolute inset-x-3 -bottom-px xl:max-[1680px]:inset-x-2 h-px rounded-full bg-accent shadow-[0_0_8px_0_var(--color-accent)]"
                   aria-hidden="true"
                 />
               )}

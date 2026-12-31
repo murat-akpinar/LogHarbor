@@ -34,6 +34,8 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
 
 The nav bar scrolls itself horizontally when eleven links do not fit; the page below
 never scrolls sideways with it.
+From 1280 to 1680px the links are set smaller and closer, so all eleven show on a 1366 or
+1440px laptop in both languages; at full size they need about 1660px.
 Nav order: Dashboard (home, /), Events, Requests, Exceptions, Queries, Services,
 Users, Analysis, Signals, Alerts, Settings — every link carries a small inline
 line icon (components/icons.tsx). (A grouped left sidebar shipped 2026-07-25 and
