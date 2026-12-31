@@ -15,34 +15,61 @@ public static class BackupEndpoints
         // segments. The database alone is NOT a complete backup once archiving has run — segments
         // hold the compressed history and the database only stores their file names, so restoring
         // the .db by itself yields an instance that lists days it can no longer produce.
+        //
+        // One at a time, download included: each is a copy of the whole database in the temp
+        // directory until its download ends, so overlapping requests could fill the disk. A page of
+        // another application on this host can send them with the admin's cookie (an <img> is enough).
+        var turn = new SemaphoreSlim(1, 1);
         app.MapGet("/api/admin/backup", async (
-            LogHarborDb db, Archiver archiver, CancellationToken cancellationToken) =>
+            HttpContext context, LogHarborDb db, Archiver archiver, CancellationToken cancellationToken) =>
         {
-            var snapshotPath = Path.Combine(Path.GetTempPath(), $"logharbor-snapshot-{Guid.NewGuid():N}.db");
-            var zipPath = Path.Combine(Path.GetTempPath(), $"logharbor-backup-{Guid.NewGuid():N}.zip");
+            if (!turn.Wait(0, CancellationToken.None))
+            {
+                return Results.Problem(statusCode: StatusCodes.Status409Conflict,
+                    title: "Backup already running",
+                    detail: "Another backup is being prepared or downloaded. Try again when it has finished.");
+            }
             try
             {
-                await SnapshotDatabaseAsync(db, snapshotPath, cancellationToken);
-                // Snapshot first, segments second: a day archived in between lands in the zip
-                // without a row referring to it, which restores harmlessly. The other order
-                // would produce the failure this whole endpoint exists to prevent.
-                WriteZip(snapshotPath, archiver.ArchiveDirectory, zipPath);
+                // sent from here, not returned, so the turn lasts until the zip is off the disk
+                var download = await CreateBackupAsync(db, archiver, cancellationToken);
+                await download.ExecuteAsync(context);
+                return Results.Empty;
             }
-            catch
+            finally
             {
-                Delete(snapshotPath);
-                Delete(zipPath);
-                throw;
+                turn.Release();
             }
-            Delete(snapshotPath);
-
-            // DeleteOnClose: the zip removes itself when the download completes or aborts
-            var stream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read,
-                bufferSize: 64 * 1024,
-                FileOptions.DeleteOnClose | FileOptions.Asynchronous | FileOptions.SequentialScan);
-            return Results.Stream(stream, "application/zip",
-                $"logharbor-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip");
         });
+    }
+
+    private static async Task<IResult> CreateBackupAsync(
+        LogHarborDb db, Archiver archiver, CancellationToken cancellationToken)
+    {
+        var snapshotPath = Path.Combine(Path.GetTempPath(), $"logharbor-snapshot-{Guid.NewGuid():N}.db");
+        var zipPath = Path.Combine(Path.GetTempPath(), $"logharbor-backup-{Guid.NewGuid():N}.zip");
+        try
+        {
+            await SnapshotDatabaseAsync(db, snapshotPath, cancellationToken);
+            // Snapshot first, segments second: a day archived in between lands in the zip
+            // without a row referring to it, which restores harmlessly. The other order
+            // would produce the failure this whole endpoint exists to prevent.
+            WriteZip(snapshotPath, archiver.ArchiveDirectory, zipPath);
+        }
+        catch
+        {
+            Delete(snapshotPath);
+            Delete(zipPath);
+            throw;
+        }
+        Delete(snapshotPath);
+
+        // DeleteOnClose: the zip removes itself when the download completes or aborts
+        var stream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read,
+            bufferSize: 64 * 1024,
+            FileOptions.DeleteOnClose | FileOptions.Asynchronous | FileOptions.SequentialScan);
+        return Results.Stream(stream, "application/zip",
+            $"logharbor-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip");
     }
 
     /// <summary>VACUUM INTO is SQLite's supported online snapshot: consistent while writes

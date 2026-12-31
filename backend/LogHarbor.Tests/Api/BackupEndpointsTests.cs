@@ -151,4 +151,61 @@ public sealed class BackupEndpointsTests : IDisposable
         var anonymous = NewClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/admin/backup")).StatusCode);
     }
+
+    /// <summary>Each backup is a copy of the whole database on disk until its download ends, so a
+    /// page that keeps asking for one could fill the volume.</summary>
+    [Fact]
+    public async Task Backup_IsRefused_WhileAnotherIsStillDownloading()
+    {
+        var client = NewClient();
+        await AddSegmentTooLargeToBufferAsync();
+
+        using (var first = await client.GetAsync("/api/admin/backup", HttpCompletionOption.ResponseHeadersRead))
+        {
+            Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+
+            using var second = await client.GetAsync("/api/admin/backup", HttpCompletionOption.ResponseHeadersRead);
+
+            Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+            Assert.Equal("application/problem+json", second.Content.Headers.ContentType?.MediaType);
+        }
+
+        // the first download was abandoned half way; that must not lock backups out for good
+        await AssertBackupBecomesAvailableAsync(client);
+    }
+
+    [Fact]
+    public async Task Backup_WorksAgain_AfterOneFailed()
+    {
+        var client = NewClient();
+        Directory.CreateDirectory(_factory.ArchivePath);
+        var broken = Path.Combine(_factory.ArchivePath, "events-2026-01-01.jsonl.br");
+        File.CreateSymbolicLink(broken, broken + ".missing");
+        Assert.Equal(HttpStatusCode.InternalServerError, (await client.GetAsync("/api/admin/backup")).StatusCode);
+
+        File.Delete(broken);
+
+        await AssertBackupBecomesAvailableAsync(client);
+    }
+
+    /// <summary>Larger than the test server's response buffer, so the download stays open until it is read.</summary>
+    private async Task AddSegmentTooLargeToBufferAsync()
+    {
+        Directory.CreateDirectory(_factory.ArchivePath);
+        await File.WriteAllBytesAsync(
+            Path.Combine(_factory.ArchivePath, "events-2026-01-01.jsonl.br"), new byte[8 * 1024 * 1024]);
+    }
+
+    /// <summary>The server lets go just after the client sees the end of the response, hence the retries.</summary>
+    private static async Task AssertBackupBecomesAvailableAsync(HttpClient client)
+    {
+        var status = HttpStatusCode.Conflict;
+        for (var attempt = 0; attempt < 100 && status == HttpStatusCode.Conflict; attempt++)
+        {
+            await Task.Delay(50);
+            using var response = await client.GetAsync("/api/admin/backup");
+            status = response.StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.OK, status);
+    }
 }

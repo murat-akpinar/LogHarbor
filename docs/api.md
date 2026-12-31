@@ -611,6 +611,8 @@ GET /api/admin/backup    200: application/zip, named logharbor-backup-YYYYMMDD-H
                          names, so a database-only backup restores an instance that lists days
                          it cannot produce. Segments are already Brotli-compressed and are
                          stored in the zip without deflating them again.
+                         409: another backup is being prepared or downloaded. One at a time,
+                         because each is a full copy of the data on disk until its download ends.
                          Everything under /api/admin is admin-only even for GET
                          (AuthPolicy.RequiresAdmin). Restore steps: README "Backup & restore".
 
