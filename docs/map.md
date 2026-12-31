@@ -128,7 +128,7 @@ Tests sit next to their subject: Foo.tsx + Foo.test.tsx.
 
 tools/deploy.sh          ship to the test server (the only supported deploy path)
 tools/service-probe/     host-side systemd probe that POSTs up/down as ordinary events
-test/                    test tooling, not shipped: traffic-sim, anomaly-test, load-char,
+test/                    test tooling, not shipped: traffic-sim, outage-app, anomaly-test, load-char,
                          db-query-sim, perf-check, readme-tour (gif), ldap_test, scripts
 docker-compose.yml       single service, one volume at data/
 Dockerfile               frontend build + backend publish into one image
