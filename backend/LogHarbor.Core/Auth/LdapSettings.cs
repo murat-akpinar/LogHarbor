@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Core.Auth;
@@ -56,6 +57,12 @@ public sealed record LdapSettings
     /// connection encrypted but unable to tell the directory from anything standing in front
     /// of it. Exists so a self-signed test directory can exercise the TLS paths.</summary>
     public bool AllowInvalidCertificate { get; init; }
+
+    /// <summary>Changes each time LDAP is switched off, and a directory session carries the one it
+    /// was opened under, so switching LDAP back on does not revive the old ones. Not configuration:
+    /// the settings endpoints neither accept it nor return it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SessionStamp { get; init; }
 
     public bool UsesDnBind => UserDnPattern.Length > 0;
 

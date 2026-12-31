@@ -116,13 +116,16 @@ public static partial class UserEndpoints
         {
             return Problems.NotFound("User not found");
         }
-        if (user.Role == UserRole.Admin && await store.CountAdminsAsync(cancellationToken) == 1)
+        if (user.Role != UserRole.Admin)
+        {
+            await store.DeleteAsync(id, cancellationToken);
+        }
+        else if (!await store.DeleteAdminUnlessLastAsync(id, cancellationToken))
         {
             return Problems.BadRequest("Cannot delete the last admin",
                 "Create another admin first, then delete this one.");
         }
 
-        await store.DeleteAsync(id, cancellationToken);
         authService.Invalidate();
         return Results.NoContent();
     }

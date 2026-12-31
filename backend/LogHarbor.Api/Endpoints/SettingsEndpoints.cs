@@ -127,11 +127,11 @@ public static class SettingsEndpoints
         });
 
         group.MapGet("/ldap", async (ISettingsStore store, CancellationToken cancellationToken) =>
-            Results.Ok(await store.GetLdapSettingsAsync(cancellationToken)));
+            Results.Ok(WithoutStamp(await store.GetLdapSettingsAsync(cancellationToken))));
 
         group.MapPut("/ldap", async (
-            LdapSettingsRequest request, ISettingsStore store, Auth.AuthService authService,
-            CancellationToken cancellationToken) =>
+            LdapSettingsRequest request, ISettingsStore store, IUserStore users,
+            Auth.AuthService authService, CancellationToken cancellationToken) =>
         {
             var settings = request.ToSettings();
             var errors = Validate(settings);
@@ -139,7 +139,19 @@ public static class SettingsEndpoints
             {
                 return Results.ValidationProblem(errors);
             }
-            await store.SaveLdapSettingsAsync(settings, cancellationToken);
+            // with no local account LDAP is all that keeps authentication on, and switching it off
+            // would open the whole server; the last local admin can never be deleted, so one is enough
+            var current = await store.GetLdapSettingsAsync(cancellationToken);
+            var switchedOff = current.Enabled && !settings.Enabled;
+            if (switchedOff && await users.CountAdminsAsync(cancellationToken) == 0)
+            {
+                return Problems.BadRequest("LDAP is the only way to sign in",
+                    "Create a local admin account first; without one, turning LDAP off would leave " +
+                    "the server open to anyone.");
+            }
+            await store.SaveLdapSettingsAsync(
+                settings with { SessionStamp = switchedOff ? Guid.NewGuid().ToString("N") : current.SessionStamp },
+                cancellationToken);
             // enabling LDAP turns authentication on even with no local users, and the gate
             // caches that answer
             authService.Invalidate();
@@ -180,6 +192,8 @@ public static class SettingsEndpoints
             });
         });
     }
+
+    private static LdapSettings WithoutStamp(LdapSettings settings) => settings with { SessionStamp = null };
 
     public sealed record LdapTestRequest(string? Username, string? Password, LdapSettingsRequest? Settings);
 

@@ -126,7 +126,9 @@ public static class AuthEndpoints
             settings, request.Username!, request.Password!, cancellationToken);
         if (result.Succeeded)
         {
-            return new User(0, request.Username!, result.Role!, "", MustChangePassword: false);
+            // the stamp from before the bind: LDAP switched off while it ran ends this session too
+            return new User(0, request.Username!, result.Role!, "", MustChangePassword: false,
+                SessionStamp: settings.SessionStamp);
         }
 
         // the caller gets 401 and nothing else whichever of these it was; the operator needs to

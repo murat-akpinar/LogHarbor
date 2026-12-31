@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using LogHarbor.Api.Auth;
+using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Tests.Api;
 
@@ -95,6 +98,33 @@ public sealed class UserEndpointsTests : IDisposable
         // with a second admin present the first one can go
         Assert.Equal(HttpStatusCode.Created, (await CreateUserAsync(admin, "carol", "password123", "admin")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/users/{adminId}")).StatusCode);
+    }
+
+    /// <summary>
+    /// Two admins removing each other at the same moment both saw two admins and both succeeded, and
+    /// a server with no accounts has no login. The accounts go straight into the store so the gate
+    /// still counts none and both requests reach the endpoint. Repeated, because it is a race.
+    /// </summary>
+    [Fact]
+    public async Task LastAdmin_SurvivesTwoDeletesAtTheSameMoment()
+    {
+        const int rounds = 25;
+        var client = NewClient();
+        var store = _factory.Services.GetRequiredService<IUserStore>();
+        var auth = _factory.Services.GetRequiredService<AuthService>();
+        for (var round = 0; round < rounds; round++)
+        {
+            auth.Invalidate();
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/signals")).StatusCode);
+            var alice = await store.CreateAsync("alice", "password123", UserRole.Admin);
+            var carol = await store.CreateAsync("carol", "password123", UserRole.Admin);
+
+            await Task.WhenAll(
+                client.DeleteAsync($"/api/users/{alice.Id}"), client.DeleteAsync($"/api/users/{carol.Id}"));
+
+            var left = Assert.Single(await store.ListAsync());
+            await store.DeleteAsync(left.Id);
+        }
     }
 
     /// <summary>

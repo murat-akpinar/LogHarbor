@@ -161,6 +161,9 @@ accounts. An LDAP-only install legitimately has no rows in the users table, and 
 would otherwise answer "no users exist, so no" — leaving every page open to anyone who could
 reach the port, on a server that looked configured.
 
+For the same reason it cannot be turned off while there is no local admin: that would open the
+server. Create a local admin first, sign in with it, then turn LDAP off.
+
 Local accounts keep working alongside it; the login page offers both and remembers which one
 was used last.
 
@@ -196,6 +199,9 @@ Twelve hours is a working day: remove someone in the morning and they have lost 
 If that is too long for your directory's offboarding, the lever is the same either way — LogHarbor
 enforces what the directory said at sign-in, so the tighter control is to disable the account
 there, which stops the *next* sign-in immediately and is the thing your offboarding already does.
+
+Turning LDAP sign-in off ends every directory session on its next request, whatever is left of
+the twelve hours, and turning it back on does not revive them. That is the switch for cutting off everybody the directory let in at once.
 
 None of this applies to local accounts. Deleting one, or changing its password, ends its
 sessions on the very next request (the gate re-checks the users table), and there is no endpoint that changes a local user's role.

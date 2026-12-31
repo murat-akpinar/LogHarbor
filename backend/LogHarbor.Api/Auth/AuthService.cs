@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
+using LogHarbor.Core.Auth;
 using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Api.Auth;
@@ -17,25 +19,30 @@ namespace LogHarbor.Api.Auth;
 /// </remarks>
 public sealed class AuthService
 {
-    private const int Unknown = -1;
-    private const int Disabled = 0;
-    private const int Enabled = 1;
-
     /// <summary>The id claim of a session that came from the directory rather than the users
     /// table. Local ids start at 1, so it can never collide with a real account.</summary>
     public const string DirectoryPrincipalId = "0";
 
     private readonly IUserStore _users;
     private readonly ISettingsStore _settings;
-    private volatile int _state = Unknown;
 
-    /// <summary>Which password a local session was opened under (User.SessionStamp).</summary>
+    /// <summary>What a session was opened under: the password of a local account (User.SessionStamp),
+    /// LdapSettings.SessionStamp for a directory one.</summary>
     public const string SessionStampClaim = "logharbor:session_stamp";
 
-    // id -> current stamp, null when the account is gone. Replaced whenever a user or a password
-    // changes, so a delete or a new password takes effect on the very next request. Replaced, not
-    // cleared: a read that started before the change then lands in the discarded copy.
-    private volatile ConcurrentDictionary<long, string?> _stamps = new();
+    /// <summary>What the gate has looked up so far; null means not asked yet. Stamps: id -> current
+    /// stamp, null when the account is gone.</summary>
+    private sealed class SessionFacts
+    {
+        public StrongBox<bool>? AuthEnabled { get; set; }
+        public ConcurrentDictionary<long, string?> Stamps { get; } = new();
+        public LdapSettings? Directory { get; set; }
+    }
+
+    // Replaced whenever a user, a password or the LDAP settings change, so the change takes effect
+    // on the very next request. Replaced, not cleared: a read that started before the change then
+    // lands in the discarded copy. Every reader takes the copy once, for the same reason.
+    private volatile SessionFacts _facts = new();
 
     public AuthService(IUserStore users, ISettingsStore settings)
     {
@@ -45,13 +52,10 @@ public sealed class AuthService
 
     public async ValueTask<bool> IsEnabledAsync(CancellationToken cancellationToken = default)
     {
-        if (_state == Unknown)
-        {
-            var enabled = await _users.CountAsync(cancellationToken) > 0
-                          || (await _settings.GetLdapSettingsAsync(cancellationToken)).Enabled;
-            _state = enabled ? Enabled : Disabled;
-        }
-        return _state == Enabled;
+        var facts = _facts;
+        var enabled = facts.AuthEnabled ??= new(
+            await _users.CountAsync(cancellationToken) > 0 || await IsLdapEnabledAsync(cancellationToken));
+        return enabled.Value;
     }
 
     /// <summary>Whether directory sign-in is offered, so the login page can show the choice.</summary>
@@ -73,23 +77,25 @@ public sealed class AuthService
     public async ValueTask<bool> SessionIsCurrentAsync(
         ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
+        var facts = _facts;
         // A directory principal has no local row by design, so asking the users table whether it
         // still exists always answers no — and the gate would sign them straight back out on the
         // request after the one that logged them in. Their membership was checked at login and is
-        // re-checked at the next one; the cookie lifetime is the window, same as for a local user.
+        // re-checked at the next one, so what is left to ask is whether the directory still decides
+        // who gets in at all: with LDAP turned off, nobody could sign in this way again.
         if (principal.FindFirstValue(ClaimTypes.NameIdentifier) == DirectoryPrincipalId)
         {
-            return true;
+            var directory = facts.Directory ??= await _settings.GetLdapSettingsAsync(cancellationToken);
+            return directory.Enabled && principal.FindFirstValue(SessionStampClaim) == directory.SessionStamp;
         }
         if (!long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
         {
             return false;
         }
-        var stamps = _stamps;
-        if (!stamps.TryGetValue(id, out var current))
+        if (!facts.Stamps.TryGetValue(id, out var current))
         {
             current = (await _users.FindAsync(id, cancellationToken))?.SessionStamp;
-            stamps[id] = current;
+            facts.Stamps[id] = current;
         }
         return current is not null && principal.FindFirstValue(SessionStampClaim) == current;
     }
@@ -103,9 +109,5 @@ public sealed class AuthService
         !await IsEnabledAsync(cancellationToken)
         || (principal is not null && await SessionIsCurrentAsync(principal, cancellationToken));
 
-    public void Invalidate()
-    {
-        _state = Unknown;
-        _stamps = new();
-    }
+    public void Invalidate() => _facts = new();
 }

@@ -47,6 +47,10 @@ public interface IUserStore
 
     Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default);
 
+    /// <summary>Deletes the account unless it is the only admin; false when it was. One statement, so
+    /// two admins deleting each other at the same moment cannot leave the server without one.</summary>
+    Task<bool> DeleteAdminUnlessLastAsync(long id, CancellationToken cancellationToken = default);
+
     /// <summary>The user when the credentials match, otherwise null. Constant-time verification.</summary>
     Task<User?> AuthenticateAsync(string username, string password, CancellationToken cancellationToken = default);
 

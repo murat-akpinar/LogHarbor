@@ -122,6 +122,18 @@ public sealed class SqliteUserStore : IUserStore
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
+    public async Task<bool> DeleteAdminUnlessLastAsync(long id, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "DELETE FROM users WHERE id = @id " +
+            "AND EXISTS (SELECT 1 FROM users WHERE role = @role AND id <> @id);";
+        command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@role", UserRole.Admin);
+        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
     public async Task<User?> AuthenticateAsync(
         string username, string password, CancellationToken cancellationToken = default)
     {

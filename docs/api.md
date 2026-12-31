@@ -26,7 +26,8 @@ role at all, so its cookie keeps the scheme's 7-day sliding window. A directory 
 the directory answered at sign-in, and LogHarbor cannot ask again, because it binds as
 the person signing in and never keeps their password. Their session therefore expires on
 a fixed 12-hour deadline that does NOT slide: signing in again is the only re-check there
-is, so it has to actually come round. Before this it slid, which meant an open tab renewed
+is, so it has to actually come round. Turning LDAP off ends every directory session on its next
+request, and turning it back on does not revive them. Before this it slid, which meant an open tab renewed
 a revoked admin's role indefinitely.
 
 Seeding the first admin:
@@ -458,7 +459,8 @@ PUT /api/settings/ldap
   are blank (no directory user could earn a role), security is not
   ldaps/starttls/none, or port is outside 1..65535.
   Saving enabled=true turns authentication on for the whole server even with no local
-  accounts, and takes effect without a restart.
+  accounts, and takes effect without a restart. Turning it off is a 400 while there is no
+  local admin: nothing else would keep authentication on, and the server would open.
   200: the saved settings
 
 POST /api/settings/ldap/test

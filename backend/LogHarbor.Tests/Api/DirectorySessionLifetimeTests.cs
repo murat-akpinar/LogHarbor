@@ -94,6 +94,90 @@ public sealed class DirectorySessionLifetimeTests : IAsyncLifetime
         Assert.DoesNotContain("expires=", SessionCookie(headers), StringComparison.OrdinalIgnoreCase);
     }
 
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string? cookie, object? body = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (cookie is not null)
+        {
+            request.Headers.Add("Cookie", cookie.Split(';')[0]);
+        }
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body);
+        }
+        return await _client.SendAsync(request);
+    }
+
+    private static readonly object LdapOff = new { enabled = false };
+
+    [Fact]
+    public async Task TurningLdapOff_EndsDirectorySessionsOnTheNextRequest_AndNoOthers()
+    {
+        await _factory.Services.GetRequiredService<IUserStore>()
+            .CreateAsync("bob", "password123", UserRole.Admin, mustChangePassword: false);
+        var alice = SessionCookie(await LoginAsync(new { username = "alice", password = "whatever", method = "ldap" }));
+        var bob = SessionCookie(await LoginAsync(new { username = "bob", password = "password123" }));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/signals", alice)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/settings/ldap", bob, LdapOff)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "/api/signals", alice)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/signals", bob)).StatusCode);
+    }
+
+    private static readonly object LdapOn = new
+    {
+        enabled = true,
+        host = "directory.test",
+        port = 389,
+        security = "none",
+        baseDn = "dc=test,dc=local",
+        userDnPattern = "uid={0},ou=users,dc=test,dc=local",
+        adminGroup = "logharbor-admin",
+    };
+
+    /// <summary>Off and on again is how an operator cuts everybody off. No request comes from the
+    /// old session in between, so nothing but the server can know that it ended. A save that leaves
+    /// LDAP on ends nobody's session.</summary>
+    [Fact]
+    public async Task LdapOffAndOnAgain_DoesNotBringOldDirectorySessionsBack()
+    {
+        await _factory.Services.GetRequiredService<IUserStore>()
+            .CreateAsync("bob", "password123", UserRole.Admin, mustChangePassword: false);
+        var bob = SessionCookie(await LoginAsync(new { username = "bob", password = "password123" }));
+        var credentials = new { username = "alice", password = "whatever", method = "ldap" };
+        var old = SessionCookie(await LoginAsync(credentials));
+
+        await SaveLdapAsync(LdapOff);
+        await SaveLdapAsync(LdapOn);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "/api/signals", old)).StatusCode);
+
+        var fresh = SessionCookie(await LoginAsync(credentials));
+        await SaveLdapAsync(LdapOn);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/signals", fresh)).StatusCode);
+
+        // the stamp decides who is let in, so it stays on the server
+        var shown = await (await SendAsync(HttpMethod.Get, "/api/settings/ldap", bob)).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("stamp", shown, StringComparison.OrdinalIgnoreCase);
+
+        async Task SaveLdapAsync(object settings) => Assert.Equal(
+            HttpStatusCode.OK, (await SendAsync(HttpMethod.Put, "/api/settings/ldap", bob, settings)).StatusCode);
+    }
+
+    /// <summary>With no local account, LDAP is all that keeps authentication on: saving it as off
+    /// opened every page to anyone who could reach the port.</summary>
+    [Fact]
+    public async Task TurningLdapOff_WithNoLocalAdmin_IsRefused_AndTheServerStaysClosed()
+    {
+        var alice = SessionCookie(await LoginAsync(new { username = "alice", password = "whatever", method = "ldap" }));
+
+        var refused = await SendAsync(HttpMethod.Put, "/api/settings/ldap", alice, LdapOff);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "/api/signals", cookie: null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/signals", alice)).StatusCode);
+    }
+
     private sealed class StubDirectory : ILdapAuthenticator
     {
         public Task<LdapAuthResult> AuthenticateAsync(
