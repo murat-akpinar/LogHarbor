@@ -336,6 +336,14 @@ app.UseWhen(
     branch => branch.UseMiddleware<ApiKeyMiddleware>());
 app.UseRateLimiter();
 
+// with or without accounts: an open server's logs are not for the pages of other sites either
+app.UseWhen(
+    context => context.Request.Path.StartsWithSegments("/hubs") && RequestOrigin.IsForeign(context.Request),
+    branch => branch.Run(context =>
+        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Cross-origin request refused",
+            detail: "Live tail answers only LogHarbor's own page. Behind a reverse proxy, pass the Host header on.")
+            .ExecuteAsync(context)));
+
 app.UseAuthentication();
 app.UseAuthorization();
 // once any user exists, the management API and the live-tail hub need the session cookie;

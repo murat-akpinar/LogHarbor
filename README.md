@@ -142,6 +142,10 @@ Only addresses listed here may rewrite the client address, so an unset value is 
 trusting; it is the availability that suffers, not the authentication. With nothing in front of
 LogHarbor, leave it unset.
 
+Pass the original `Host` header on as well. Live tail answers only LogHarbor's own page, and
+compares the page's address with `Host` to tell. Caddy passes it by default; nginx needs
+`proxy_set_header Host $http_host;`.
+
 ## Quick start (from source)
 
 Requires .NET 10 SDK and Node 22+.

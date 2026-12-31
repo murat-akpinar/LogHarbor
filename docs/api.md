@@ -631,6 +631,9 @@ Hub: /hubs/tail
 Client -> server: Subscribe(filter?: string)
 Server -> client: EventsArrived(events: Event[])
 Only events matching the subscribed filter are pushed.
+403 to a page of another origin, accounts or not: another application on the same host shares the
+site, so its pages would send the session cookie. Sec-Fetch-Site decides where the browser sends
+it, else Origin has to name the same host and port as Host. A client that sends neither is let in.
 The session is checked again before every push. A connection whose account was deleted, whose
 password changed, or that was opened before authentication was turned on is closed and gets
 nothing more; one whose cookie reaches its expiry is closed at that moment. Signing out ends the

@@ -142,6 +142,10 @@ Yalnızca burada yazan adresler istemci adresini değiştirebilir; yani ayarsız
 değil, sadece erişilebilirliği vuruyor — kimlik doğrulamayı değil. LogHarbor'ın önünde bir şey
 yoksa ayarsız bırak.
 
+Özgün `Host` başlığını da ilet. Canlı akış yalnızca LogHarbor'ın kendi sayfasına yanıt verir ve
+bunu sayfanın adresini `Host` ile karşılaştırarak anlar. Caddy bunu kendiliğinden iletir; nginx'te
+`proxy_set_header Host $http_host;` gerekir.
+
 ## Hızlı başlangıç (kaynaktan)
 
 .NET 10 SDK ve Node 22+ gerekir.
