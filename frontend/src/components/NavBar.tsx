@@ -107,10 +107,11 @@ export function NavBar() {
               <PageIcon name={icon} />
               {label}
               {/* the active page is underscored in accent, so which page you are on survives
-                  being read at a glance across eleven near-identical pills */}
+                  being read at a glance across eleven near-identical pills. Inside the pill, not
+                  a pixel below it: the lane scrolls, so that pixel drew a vertical scrollbar */}
               {isActive && (
                 <span
-                  className="absolute inset-x-3 -bottom-px xl:max-[1680px]:inset-x-2 h-px rounded-full bg-accent shadow-[0_0_8px_0_var(--color-accent)]"
+                  className="absolute inset-x-3 bottom-0 xl:max-[1680px]:inset-x-2 h-px rounded-full bg-accent shadow-[0_0_8px_0_var(--color-accent)]"
                   aria-hidden="true"
                 />
               )}

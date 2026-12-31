@@ -106,3 +106,14 @@ it('hides sign out when the server does not require auth', async () => {
   await screen.findByText('Dashboard')
   await waitFor(() => expect(screen.queryByLabelText('Sign out')).toBeNull())
 })
+
+it('keeps the active underline inside its tab, so the lane grows no vertical scrollbar', () => {
+  renderNav()
+
+  const active = document.querySelector('a[aria-current="page"]')!
+  const underline = active.querySelector('span[aria-hidden="true"]')!
+
+  // the lane is overflow-x-auto, which makes overflow-y auto as well: one pixel below the tab
+  // is enough to draw a scrollbar next to "Send logs"
+  expect(underline.className.split(' ')).toContain('bottom-0')
+})
