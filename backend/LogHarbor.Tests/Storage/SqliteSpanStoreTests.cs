@@ -49,6 +49,21 @@ public sealed class SqliteSpanStoreTests : IDisposable
     }
 
     [Fact]
+    public void Spans_HaveNoIndexThatIsThePrefixOfAnother()
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT group_concat(name, ',') FROM (SELECT i.name || '(' || " +
+            "(SELECT group_concat(name) FROM pragma_index_info(i.name)) || ')' AS name " +
+            "FROM pragma_index_list('spans') i ORDER BY 1);";
+
+        Assert.Equal(
+            "ix_spans_start(start_timestamp),ux_spans_identity(trace_id,span_id)",
+            command.ExecuteScalar());
+    }
+
+    [Fact]
     public async Task DeleteSpansOlderThan_RemovesOnlyOldRows()
     {
         await _store.WriteBatchAsync(

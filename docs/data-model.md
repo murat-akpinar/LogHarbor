@@ -182,7 +182,7 @@ the waterfall and by start_timestamp for the traffic map; not searched, so no FT
 
 Field            Type      Notes
 id               INTEGER   primary key (autoincrement)
-trace_id         TEXT      32 hex; indexed (ix_spans_trace)
+trace_id         TEXT      32 hex; indexed with span_id (ux_spans_identity, unique)
 span_id          TEXT      16 hex
 parent_span_id   TEXT      16 hex, nullable (null = root span)
 name             TEXT      cut to 1000 characters, as is service
