@@ -17,6 +17,16 @@ public sealed class OtlpValuesTests
         Assert.Equal("1.5", OtlpValues.ToJsonNode(new AnyValue { DoubleValue = 1.5 })!.ToJsonString());
     }
 
+    // JSON has no such numbers; the protobuf JSON mapping spells them as these strings
+    [Theory]
+    [InlineData(double.NaN, "\"NaN\"")]
+    [InlineData(double.PositiveInfinity, "\"Infinity\"")]
+    [InlineData(double.NegativeInfinity, "\"-Infinity\"")]
+    public void NonFiniteDoubles_BecomeStrings(double value, string expected)
+    {
+        Assert.Equal(expected, OtlpValues.ToJsonNode(new AnyValue { DoubleValue = value })!.ToJsonString());
+    }
+
     [Fact]
     public void Bytes_BecomeBase64Strings()
     {

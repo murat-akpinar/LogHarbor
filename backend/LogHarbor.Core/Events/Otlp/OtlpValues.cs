@@ -11,12 +11,22 @@ public static class OtlpValues
         AnyValue.ValueOneofCase.StringValue => JsonValue.Create(value.StringValue),
         AnyValue.ValueOneofCase.BoolValue => JsonValue.Create(value.BoolValue),
         AnyValue.ValueOneofCase.IntValue => JsonValue.Create(value.IntValue),
-        AnyValue.ValueOneofCase.DoubleValue => JsonValue.Create(value.DoubleValue),
+        AnyValue.ValueOneofCase.DoubleValue => ToJsonNumber(value.DoubleValue),
         AnyValue.ValueOneofCase.BytesValue => JsonValue.Create(value.BytesValue.ToBase64()),
         AnyValue.ValueOneofCase.ArrayValue => ToJsonArray(value.ArrayValue),
         AnyValue.ValueOneofCase.KvlistValue => ToJsonObject(value.KvlistValue.Values),
         // None or null: an empty AnyValue carries no information
         _ => null,
+    };
+
+    // JSON has no NaN or infinity and the serializer throws on them, which lost the whole batch
+    // over one gauge; the strings are the ones the protobuf JSON mapping uses
+    private static JsonNode ToJsonNumber(double value) => value switch
+    {
+        double.NaN => JsonValue.Create("NaN"),
+        double.PositiveInfinity => JsonValue.Create("Infinity"),
+        double.NegativeInfinity => JsonValue.Create("-Infinity"),
+        _ => JsonValue.Create(value),
     };
 
     public static JsonObject ToJsonObject(IEnumerable<KeyValue> values)

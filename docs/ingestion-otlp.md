@@ -64,7 +64,8 @@ message_template.text OR {OriginalFormat} -> message_template (error grouping on
   consumed rather than kept as properties; message_template.text wins if both arrive.
 trace_id/span_id -> lowercase hex into the trace columns (@TraceId/@SpanId filters)
 attributes      -> properties; resource attributes (service.name, ...) merge in
-  first, so a record attribute wins on key collision
+  first, so a record attribute wins on key collision. NaN, Infinity and -Infinity have no
+  JSON number and are stored as those strings
 exception.type/message/stacktrace attributes -> the exception column, composed as
   "{type}: {message}\n{stacktrace}" so exception grouping matches .NET text
 
