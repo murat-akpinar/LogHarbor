@@ -24,6 +24,13 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
 
     private const int InvalidCredentials = 49;
 
+    /// <summary>The server's own entry, which answers questions about the connection.</summary>
+    private const string RootDse = "";
+
+    /// <summary>DOMAIN\name. On the rootDSE, who opened this connection (MS-ADTS 3.1.1.3.2.38); on an
+    /// account, that account (3.1.1.4.5.27). Active Directory only.</summary>
+    private const string PrincipalName = "msDS-PrincipalName";
+
     /// <summary>
     /// Makes <see cref="LdapSettings.AllowInvalidCertificate"/> work on Linux, where verification
     /// belongs to libldap rather than to .NET. Must run before the process opens its first LDAP
@@ -84,11 +91,17 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             using var connection = Connect(settings);
             connection.Bind(new NetworkCredential(bindName, password));
 
-            var userDn = settings.UsesDnBind ? bindName : FindUserDn(connection, settings, username);
-            if (userDn is null)
+            var matches = settings.UsesDnBind ? [bindName] : FindUserDns(connection, settings, username);
+            if (matches.Count == 0)
             {
                 return LdapAuthResult.Failed($"no entry found under {settings.BaseDn} for this account");
             }
+            if (matches.Count > 1)
+            {
+                // the groups decide the role, so guessing which entry signed in could grant admin
+                return LdapAuthResult.Failed($"more than one entry under {settings.BaseDn} matches this account");
+            }
+            var userDn = matches[0];
 
             var groups = ReadGroups(connection, settings, userDn);
             var role = settings.RoleFor(groups);
@@ -168,32 +181,49 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         return connection;
     }
 
-    /// <summary>Where the account lives, for a UPN bind that never said. Both AD spellings are
-    /// tried because an account can be signed in to by either.</summary>
-    private static string? FindUserDn(LdapConnection connection, LdapSettings settings, string username)
+    /// <summary>
+    /// Where the account lives, for a UPN bind that never said.
+    /// </summary>
+    /// <remarks>
+    /// The UPN is asked for alone first, because the directory resolves the bind by it before
+    /// anything else, and somebody else's short name may be the same.
+    ///
+    /// An account can also sign in by its short name without having that UPN. But finding no such
+    /// UPN does not prove that is what happened: its owner's entry may be outside the base DN, in a
+    /// child domain or hidden. So an entry found by short name counts only when the directory says
+    /// it is the one that opened this connection; otherwise its role could be lent to a stranger.
+    /// </remarks>
+    private static IReadOnlyList<string> FindUserDns(LdapConnection connection, LdapSettings settings, string username)
     {
-        var escaped = EscapeFilter(username);
         var upn = EscapeFilter($"{username}@{settings.UpnSuffix.TrimStart('@')}");
-        var request = new SearchRequest(
-            settings.BaseDn,
-            $"(|(userPrincipalName={upn})(sAMAccountName={escaped})(uid={escaped}))",
-            SearchScope.Subtree,
-            "distinguishedName");
+        var byUpn = FindDns(connection, settings, $"(userPrincipalName={upn})");
+        if (byUpn.Count > 0)
+        {
+            return byUpn;
+        }
 
+        var boundAs = ReadAttribute(connection, RootDse, PrincipalName).FirstOrDefault();
+        if (boundAs is null)
+        {
+            return [];
+        }
+        var escaped = EscapeFilter(username);
+        return FindDns(connection, settings, $"(|(sAMAccountName={escaped})(uid={escaped}))")
+            .Where(dn => ReadAttribute(connection, dn, PrincipalName).Contains(boundAs, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+    }
+
+    private static IReadOnlyList<string> FindDns(LdapConnection connection, LdapSettings settings, string filter)
+    {
+        var request = new SearchRequest(settings.BaseDn, filter, SearchScope.Subtree, "distinguishedName");
         var response = (SearchResponse)connection.SendRequest(request);
-        return response.Entries.Count > 0 ? response.Entries[0].DistinguishedName : null;
+        return response.Entries.Cast<SearchResultEntry>().Select(entry => entry.DistinguishedName).ToList();
     }
 
     private static IReadOnlyList<string> ReadGroups(
         LdapConnection connection, LdapSettings settings, string userDn)
     {
-        var groups = new List<string>();
-        var request = new SearchRequest(userDn, "(objectClass=*)", SearchScope.Base, "memberOf");
-        var response = (SearchResponse)connection.SendRequest(request);
-        if (response.Entries.Count > 0)
-        {
-            groups.AddRange(Values(response.Entries[0].Attributes["memberOf"]));
-        }
+        var groups = new List<string>(ReadAttribute(connection, userDn, "memberOf"));
         if (settings.NestedGroups)
         {
             groups.AddRange(ReadNestedGroups(connection, settings, userDn));
@@ -213,18 +243,19 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     {
         try
         {
-            var request = new SearchRequest(
-                settings.BaseDn,
-                $"(member:{NestedGroupRule}:={EscapeFilter(userDn)})",
-                SearchScope.Subtree,
-                "distinguishedName");
-            var response = (SearchResponse)connection.SendRequest(request);
-            return response.Entries.Cast<SearchResultEntry>().Select(entry => entry.DistinguishedName).ToList();
+            return FindDns(connection, settings, $"(member:{NestedGroupRule}:={EscapeFilter(userDn)})");
         }
         catch (Exception exception) when (exception is LdapException or DirectoryOperationException)
         {
             return [];
         }
+    }
+
+    private static IReadOnlyList<string> ReadAttribute(LdapConnection connection, string dn, string attribute)
+    {
+        var request = new SearchRequest(dn, "(objectClass=*)", SearchScope.Base, attribute);
+        var response = (SearchResponse)connection.SendRequest(request);
+        return response.Entries.Count > 0 ? Values(response.Entries[0].Attributes[attribute]).ToList() : [];
     }
 
     private static IEnumerable<string> Values(DirectoryAttribute? attribute)

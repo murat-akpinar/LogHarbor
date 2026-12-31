@@ -24,7 +24,13 @@ are and lets it read their own groups back.
 into something to bind as:
 
 * **UPN suffix** is Active Directory's, and needs no knowledge of where the account sits in the
-  tree: `jdoe` + `corp.example` binds as `jdoe@corp.example`.
+  tree: `jdoe` + `corp.example` binds as `jdoe@corp.example`. The groups are then read from the
+  entry with exactly that `userPrincipalName`. Where none is found under the Base DN, the entry
+  whose `sAMAccountName` or `uid` is `jdoe` is used only if the directory confirms, through
+  `msDS-PrincipalName`, that it is the account that just signed in. Otherwise the sign-in is
+  refused with "no entry found": guessing could hand out somebody else's role. Samba does not
+  report that attribute (Samba bug 15595), so there every account needs the matching
+  `userPrincipalName`.
 * **User DN pattern** builds the full DN, with `{0}` replaced by the username. Everything that
   is not AD needs this, because UPN bind is an AD extension that no other directory implements.
 
