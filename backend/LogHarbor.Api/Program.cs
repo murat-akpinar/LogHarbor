@@ -388,7 +388,8 @@ app.MapStats();
 app.MapArchive();
 app.MapSettings();
 app.MapBackup();
-app.MapHub<TailHub>("/hubs/tail");
+// a WebSocket outlives the cookie that opened it; the client reconnects, and the gate answers then
+app.MapHub<TailHub>("/hubs/tail", options => options.CloseOnAuthenticationExpiration = true);
 
 // single deployable: the SPA build is served from wwwroot, unknown paths fall back to index.html
 // compression sits in front of the static files it shrinks; the woff2 fonts are already

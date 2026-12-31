@@ -53,7 +53,7 @@ SignalR Hub:
   Clients subscribe with an optional active filter
   Matching runs as SQL over the just-inserted ids (reuses the query translator;
   a separate in-memory evaluator would silently drift from SQL semantics)
-  Requires the admin session cookie when auth is enabled
+  Requires the session cookie when auth is enabled, checked again before every push
 
 Web API:
   REST endpoints for search, signals, API keys, dashboard queries (docs/api.md)

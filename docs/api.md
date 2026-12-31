@@ -619,6 +619,11 @@ Hub: /hubs/tail
 Client -> server: Subscribe(filter?: string)
 Server -> client: EventsArrived(events: Event[])
 Only events matching the subscribed filter are pushed.
+The session is checked again before every push. A connection whose account was deleted, whose
+password changed, or that was opened before authentication was turned on is closed and gets
+nothing more; one whose cookie reaches its expiry is closed at that moment. Signing out ends the
+stream of the page that did it, not one another tab already has open: the server keeps no list
+of sessions, so a sign-out only removes the cookie.
 
 --- HEALTH ---
 

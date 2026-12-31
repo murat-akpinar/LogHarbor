@@ -94,6 +94,15 @@ public sealed class AuthService
         return current is not null && principal.FindFirstValue(SessionStampClaim) == current;
     }
 
+    /// <summary>
+    /// The gate's question, asked again for a connection that is already open. An anonymous one
+    /// passes only while authentication is off, so it ends when the first account is created.
+    /// </summary>
+    public async ValueTask<bool> MayStayConnectedAsync(
+        ClaimsPrincipal? principal, CancellationToken cancellationToken = default) =>
+        !await IsEnabledAsync(cancellationToken)
+        || (principal is not null && await SessionIsCurrentAsync(principal, cancellationToken));
+
     public void Invalidate()
     {
         _state = Unknown;

@@ -24,7 +24,7 @@ public sealed class TailHub : Hub
                 throw new HubException($"{ex.Message} (position {ex.Position})");
             }
         }
-        _subscriptions.Set(Context.ConnectionId, compiled);
+        _subscriptions.Set(Context, compiled);
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)
