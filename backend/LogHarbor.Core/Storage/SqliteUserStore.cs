@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using LogHarbor.Core.Auth;
 using LogHarbor.Core.Events;
@@ -6,7 +7,7 @@ namespace LogHarbor.Core.Storage;
 
 public sealed class SqliteUserStore : IUserStore
 {
-    private const string Columns = "id, username, role, created_at, must_change_password, last_login_at";
+    private const string Columns = "id, username, role, created_at, must_change_password, last_login_at, password_salt";
     private const int SqliteConstraintErrorCode = 19;
 
     // verified against when the username does not exist, so a miss costs the same
@@ -34,7 +35,8 @@ public sealed class SqliteUserStore : IUserStore
             "VALUES (@username, @salt, @hash, @role, @createdAt, @mustChange); " +
             "SELECT last_insert_rowid();";
         command.Parameters.AddWithValue("@username", username);
-        command.Parameters.AddWithValue("@salt", Convert.ToBase64String(hashed.Salt));
+        var salt = Convert.ToBase64String(hashed.Salt);
+        command.Parameters.AddWithValue("@salt", salt);
         command.Parameters.AddWithValue("@hash", Convert.ToBase64String(hashed.Hash));
         command.Parameters.AddWithValue("@role", role);
         command.Parameters.AddWithValue("@createdAt", createdAt);
@@ -49,23 +51,40 @@ public sealed class SqliteUserStore : IUserStore
         {
             throw new DuplicateUsernameException(username);
         }
-        return new User(id, username, role, createdAt, mustChangePassword);
+        return new User(
+            id, username, role, createdAt, mustChangePassword, SessionStamp: SessionStampOf(salt));
     }
 
-    public async Task<bool> SetPasswordAsync(
-        long id, string password, CancellationToken cancellationToken = default)
+    public async Task<User?> SetPasswordAsync(
+        User verified, string password, CancellationToken cancellationToken = default)
     {
         var hashed = PasswordHasher.Hash(password);
+        var salt = Convert.ToBase64String(hashed.Salt);
 
         using var connection = _db.OpenConnection();
+        // takes the write lock before the read, so no other change fits between the two
+        using var transaction = connection.BeginTransaction();
+        using var read = connection.CreateCommand();
+        read.Transaction = transaction;
+        read.CommandText = "SELECT password_salt FROM users WHERE id = @id;";
+        read.Parameters.AddWithValue("@id", verified.Id);
+        if (await read.ExecuteScalarAsync(cancellationToken) is not string current
+            || SessionStampOf(current) != verified.SessionStamp)
+        {
+            return null;
+        }
+
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText =
             "UPDATE users SET password_salt = @salt, password_hash = @hash, must_change_password = 0 " +
             "WHERE id = @id;";
-        command.Parameters.AddWithValue("@salt", Convert.ToBase64String(hashed.Salt));
+        command.Parameters.AddWithValue("@salt", salt);
         command.Parameters.AddWithValue("@hash", Convert.ToBase64String(hashed.Hash));
-        command.Parameters.AddWithValue("@id", id);
-        return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+        command.Parameters.AddWithValue("@id", verified.Id);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return verified with { MustChangePassword = false, SessionStamp = SessionStampOf(salt) };
     }
 
     public async Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default)
@@ -109,7 +128,7 @@ public sealed class SqliteUserStore : IUserStore
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText =
-            $"SELECT {Columns}, password_salt, password_hash FROM users WHERE username = @username;";
+            $"SELECT {Columns}, password_hash FROM users WHERE username = @username;";
         command.Parameters.AddWithValue("@username", username);
 
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -159,7 +178,13 @@ public sealed class SqliteUserStore : IUserStore
         reader.GetString(2),
         reader.GetString(3),
         reader.GetInt64(4) != 0,
-        reader.IsDBNull(5) ? null : reader.GetString(5));
+        reader.IsDBNull(5) ? null : reader.GetString(5),
+        SessionStampOf(reader.GetString(6)));
+
+    /// <summary>Every password gets a new random salt, so its hash says which password a session
+    /// was opened under without another column to keep in step.</summary>
+    private static string SessionStampOf(string passwordSalt) =>
+        Convert.ToHexString(SHA256.HashData(Convert.FromBase64String(passwordSalt)));
 
     public async Task RecordLoginAsync(long id, CancellationToken cancellationToken = default)
     {

@@ -130,6 +130,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return Task.CompletedTask;
         };
+        // the cookie carries the role, so a deleted account, or a session opened under an old
+        // password, would otherwise keep its access for the life of the cookie (7 days, renewed by
+        // any open tab). Checked here and not in the gate below: /healthz and /api/auth are outside
+        // the gate and read the same principal.
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var authService = context.HttpContext.RequestServices.GetRequiredService<AuthService>();
+            if (!await authService.SessionIsCurrentAsync(context.Principal!, context.HttpContext.RequestAborted))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
     });
 builder.Services.AddAuthorization();
 
@@ -330,16 +343,6 @@ app.UseWhen(
             if (context.User.Identity?.IsAuthenticated != true)
             {
                 await Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Authentication required")
-                    .ExecuteAsync(context);
-                return;
-            }
-            // the cookie carries the role, so a deleted account would otherwise keep its access
-            // for the life of the cookie (7 days, renewed by any open tab)
-            if (!await authService.UserStillExistsAsync(context.User, context.RequestAborted))
-            {
-                await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                await Results.Problem(statusCode: StatusCodes.Status401Unauthorized,
-                    title: "Authentication required", detail: "This account no longer exists.")
                     .ExecuteAsync(context);
                 return;
             }

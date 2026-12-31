@@ -197,8 +197,8 @@ If that is too long for your directory's offboarding, the lever is the same eith
 enforces what the directory said at sign-in, so the tighter control is to disable the account
 there, which stops the *next* sign-in immediately and is the thing your offboarding already does.
 
-None of this applies to local accounts. Deleting one ends its session on the very next request
-(the gate re-checks the users table), and there is no endpoint that changes a local user's role.
+None of this applies to local accounts. Deleting one, or changing its password, ends its
+sessions on the very next request (the gate re-checks the users table), and there is no endpoint that changes a local user's role.
 
 ## A directory to try it against
 

@@ -29,9 +29,13 @@ public sealed class AuthService
     private readonly ISettingsStore _settings;
     private volatile int _state = Unknown;
 
-    // id -> still exists. Cleared whenever the user set changes, so a delete takes effect on the
-    // deleted account's very next request instead of when its cookie happens to expire.
-    private readonly ConcurrentDictionary<long, bool> _known = new();
+    /// <summary>Which password a local session was opened under (User.SessionStamp).</summary>
+    public const string SessionStampClaim = "logharbor:session_stamp";
+
+    // id -> current stamp, null when the account is gone. Replaced whenever a user or a password
+    // changes, so a delete or a new password takes effect on the very next request. Replaced, not
+    // cleared: a read that started before the change then lands in the discarded copy.
+    private volatile ConcurrentDictionary<long, string?> _stamps = new();
 
     public AuthService(IUserStore users, ISettingsStore settings)
     {
@@ -55,16 +59,18 @@ public sealed class AuthService
         => (await _settings.GetLdapSettingsAsync(cancellationToken)).Enabled;
 
     /// <summary>
-    /// Whether the signed-in principal still corresponds to a real account.
+    /// Whether the signed-in principal still corresponds to a real account and its current password.
     /// </summary>
     /// <remarks>
     /// Identity and role ride in the cookie so the gate costs no database read per request, but
     /// nothing re-checked that the account still existed: a deleted user kept working, with its
     /// original role, for the life of the cookie — seven days, renewed indefinitely by an open tab.
     /// Firing someone did not lock them out. This adds one cached lookup per user, not a read per
-    /// request; the cache is invalidated on any create or delete.
+    /// request; the cache is invalidated on any create, delete or password change. The password half
+    /// is there because changing it is what somebody does about a stolen session, and the stolen
+    /// one used to carry on. A cookie from before the stamp existed has none and is refused.
     /// </remarks>
-    public async ValueTask<bool> UserStillExistsAsync(
+    public async ValueTask<bool> SessionIsCurrentAsync(
         ClaimsPrincipal principal, CancellationToken cancellationToken = default)
     {
         // A directory principal has no local row by design, so asking the users table whether it
@@ -77,23 +83,20 @@ public sealed class AuthService
         }
         if (!long.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var id))
         {
-            // a cookie issued before the id claim existed: fall back to the username
-            var username = principal.Identity?.Name;
-            return username is not null && (await _users.ListAsync(cancellationToken))
-                .Any(user => user.Username == username);
+            return false;
         }
-        if (_known.TryGetValue(id, out var exists))
+        var stamps = _stamps;
+        if (!stamps.TryGetValue(id, out var current))
         {
-            return exists;
+            current = (await _users.FindAsync(id, cancellationToken))?.SessionStamp;
+            stamps[id] = current;
         }
-        exists = await _users.FindAsync(id, cancellationToken) is not null;
-        _known[id] = exists;
-        return exists;
+        return current is not null && principal.FindFirstValue(SessionStampClaim) == current;
     }
 
     public void Invalidate()
     {
         _state = Unknown;
-        _known.Clear();
+        _stamps = new();
     }
 }

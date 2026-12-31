@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LogHarbor.Core.Storage;
 
 public static class UserRole
@@ -8,10 +10,11 @@ public static class UserRole
     public static bool IsValid(string role) => role is Admin or Viewer;
 }
 
-/// <summary>An account that can sign in to the UI/management API. Passwords are PBKDF2-hashed.</summary>
+/// <summary>An account that can sign in to the UI/management API. Passwords are PBKDF2-hashed.
+/// SessionStamp changes with the password; a session carries the one it was opened with.</summary>
 public sealed record User(
     long Id, string Username, string Role, string CreatedAt, bool MustChangePassword,
-    string? LastLoginAt = null);
+    string? LastLoginAt = null, [property: JsonIgnore] string? SessionStamp = null);
 
 /// <summary>
 /// A directory principal that has signed in at least once. A record, not an account.
@@ -33,8 +36,10 @@ public interface IUserStore
         bool mustChangePassword = false,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Replaces the password and clears MustChangePassword. False when the user is gone.</summary>
-    Task<bool> SetPasswordAsync(long id, string password, CancellationToken cancellationToken = default);
+    /// <summary>Replaces the password of an account AuthenticateAsync just returned and clears
+    /// MustChangePassword. Returns the account with its new SessionStamp, or null when it is gone or
+    /// its password was changed by somebody else in the meantime.</summary>
+    Task<User?> SetPasswordAsync(User verified, string password, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken = default);
 

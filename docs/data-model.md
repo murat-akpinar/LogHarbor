@@ -150,7 +150,8 @@ An account that can sign in to the UI/management API (docs/api.md AUTH).
 Field                Type      Notes
 id                   INTEGER   primary key
 username             TEXT      unique, case-insensitive
-password_salt        TEXT      base64
+password_salt        TEXT      base64; new with every password, so a session keeps its hash to
+                               tell whether the password has changed since (User.SessionStamp)
 password_hash        TEXT      base64, PBKDF2-SHA256 (LogHarbor.Core PasswordHasher)
 role                 TEXT      admin | viewer
 created_at           TEXT      UTC ISO-8601

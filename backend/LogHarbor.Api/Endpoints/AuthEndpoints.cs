@@ -112,7 +112,7 @@ public static class AuthEndpoints
     /// be re-read from the directory on every login anyway — a mirrored copy goes stale the
     /// moment somebody is moved out of a group, and then LogHarbor is enforcing a membership the
     /// directory no longer agrees with. Id 0 marks a principal with no local row, which is why
-    /// UserStillExistsAsync has to let it through.
+    /// SessionIsCurrentAsync has to let it through.
     /// </remarks>
     private static async Task<User?> AuthenticateLdapAsync(
         LoginRequest request,
@@ -165,6 +165,7 @@ public static class AuthEndpoints
         ChangePasswordRequest request,
         HttpContext context,
         IUserStore userStore,
+        AuthService authService,
         CancellationToken cancellationToken)
     {
         var username = context.User.Identity?.Name;
@@ -195,9 +196,16 @@ public static class AuthEndpoints
             return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Invalid credentials");
         }
 
-        await userStore.SetPasswordAsync(user.Id, request.NewPassword, cancellationToken);
-        // re-issue the cookie so the must-change claim disappears from this session immediately
-        await SignInAsync(context, user with { MustChangePassword = false });
+        var updated = await userStore.SetPasswordAsync(user, request.NewPassword, cancellationToken);
+        if (updated is null)
+        {
+            // somebody else changed it after the check above, so the password given is the old one
+            return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Invalid credentials");
+        }
+        authService.Invalidate();
+        // every session of this account just ended, this one included: re-issue its cookie with the
+        // new stamp and without the must-change claim
+        await SignInAsync(context, updated);
         return Results.NoContent();
     }
 
@@ -228,6 +236,10 @@ public static class AuthEndpoints
         if (user.MustChangePassword)
         {
             claims.Add(new Claim(AuthPolicy.MustChangePasswordClaim, "true"));
+        }
+        if (user.SessionStamp is not null)
+        {
+            claims.Add(new Claim(AuthService.SessionStampClaim, user.SessionStamp));
         }
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);

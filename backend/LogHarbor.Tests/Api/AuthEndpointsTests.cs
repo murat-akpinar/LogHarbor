@@ -183,6 +183,66 @@ public sealed class AuthEnabledTests : IDisposable
             new { username = "admin", password = "a brand new password" })).StatusCode);
     }
 
+    // changing a password is what somebody does when a session of theirs is in the wrong hands
+    [Fact]
+    public async Task ChangePassword_EndsTheAccountsOtherSessions_AndKeepsThisOne()
+    {
+        var other = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            HandleCookies = true,
+        });
+        await other.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = Password });
+        await _client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = Password });
+        Assert.Equal(HttpStatusCode.OK, (await other.GetAsync("/api/signals")).StatusCode);
+
+        var change = await _client.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = Password, newPassword = "a brand new password" });
+        Assert.Equal(HttpStatusCode.NoContent, change.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await other.GetAsync("/api/signals")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/signals")).StatusCode);
+    }
+
+    // these two answer without a session, so the session gate never sees the ended cookie
+    [Fact]
+    public async Task EndedSession_IsAnonymousToTheEndpointsOutsideTheGate()
+    {
+        var other = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            HandleCookies = true,
+        });
+        await other.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = Password });
+        await _client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = Password });
+        await _client.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = Password, newPassword = "a brand new password" });
+
+        var health = await other.GetFromJsonAsync<JsonElement>("/healthz");
+        var status = await other.GetFromJsonAsync<JsonElement>("/api/auth/status");
+
+        Assert.Multiple(
+            () => Assert.False(health.TryGetProperty("eventCount", out _), "healthz gave its numbers"),
+            () => Assert.False(status.GetProperty("authenticated").GetBoolean(), "status said signed in"),
+            () => Assert.Equal(JsonValueKind.Null, status.GetProperty("role").ValueKind));
+    }
+
+    [Fact]
+    public async Task ChangePassword_LeavesOtherAccountsSignedIn()
+    {
+        await _client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password = Password });
+        await _client.PostAsJsonAsync("/api/users",
+            new { username = "bob", password = "password123", role = "viewer" });
+        var bob = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
+        {
+            HandleCookies = true,
+        });
+        await bob.PostAsJsonAsync("/api/auth/login", new { username = "bob", password = "password123" });
+
+        await _client.PostAsJsonAsync("/api/auth/password",
+            new { currentPassword = Password, newPassword = "a brand new password" });
+
+        Assert.Equal(HttpStatusCode.OK, (await bob.GetAsync("/api/signals")).StatusCode);
+    }
+
     [Fact]
     public async Task ChangePassword_WithoutSession_Returns401()
     {

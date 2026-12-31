@@ -33,6 +33,23 @@ public sealed class SqliteUserStoreTests : IDisposable
         Assert.Equal(1, await _store.CountAsync());
     }
 
+    // two changes that both verified the old password: without this the later write wins, and
+    // whoever the first one was meant to lock out decides the password
+    [Fact]
+    public async Task SetPassword_IsRefused_WhenThePasswordChangedSinceItWasVerified()
+    {
+        await _store.CreateAsync("alice", "password123", UserRole.Admin);
+        var owner = (await _store.AuthenticateAsync("alice", "password123"))!;
+        var intruder = (await _store.AuthenticateAsync("alice", "password123"))!;
+
+        var changed = await _store.SetPasswordAsync(owner, "owners-new-password");
+        var late = await _store.SetPasswordAsync(intruder, "intruders-password");
+
+        Assert.Null(late);
+        Assert.Equal(await _store.AuthenticateAsync("alice", "owners-new-password"), changed);
+        Assert.Null(await _store.AuthenticateAsync("alice", "intruders-password"));
+    }
+
     [Fact]
     public async Task Create_DuplicateUsername_IsCaseInsensitive()
     {

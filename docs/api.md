@@ -20,9 +20,9 @@ say so at the endpoint. Two do: /api/apikeys never returns a token to anyone (it
 once, in the POST that creates it), and /api/alerts masks webhookUrl for non-admins.
 
 Session lifetime differs by where the account came from, and the reason is that only one
-of the two can be re-checked. A local account is a row: deleting it ends the session on
-the very next request, and no endpoint changes a local role at all, so its cookie keeps
-the scheme's 7-day sliding window. A directory principal has no row — their role is what
+of the two can be re-checked. A local account is a row: deleting it, or changing its
+password, ends its sessions on the very next request, and no endpoint changes a local
+role at all, so its cookie keeps the scheme's 7-day sliding window. A directory principal has no row — their role is what
 the directory answered at sign-in, and LogHarbor cannot ask again, because it binds as
 the person signing in and never keeps their password. Their session therefore expires on
 a fixed 12-hour deadline that does NOT slide: signing in again is the only re-check there
@@ -50,6 +50,7 @@ POST /api/auth/login     body { username, password, method? }
                          429 after repeated failures
 POST /api/auth/logout    204
 POST /api/auth/password  body { currentPassword, newPassword }  changes the caller's own password
+                         and ends the account's other sessions; this one gets a new cookie
                          204 | 400 (newPassword under 8 chars, or same as the current one)
                          401 (no session, or currentPassword wrong) | 429, rate limited like login
 GET  /api/auth/status    200: { "authRequired": bool, "authenticated": bool, "username": string|null,
@@ -199,8 +200,8 @@ is admin-only and an admin can read the whole database anyway. Worth naming rath
 leaving implicit: the response body never comes back, but its status code does (a rule's
 lastError reads "webhook answered HTTP 401"), so an admin can use it to learn what is
 listening inside. Revisit if "admin" ever stops meaning "trusted with this server".
-
 The address is never written to the server log: for Slack and Discord its path is the secret.
+
 POST   /api/alerts/{id}/acknowledge   body { minutes }   200: AlertRule | 400 | 404
 DELETE /api/alerts/{id}/acknowledge                      200: AlertRule | 404
 

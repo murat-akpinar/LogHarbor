@@ -44,6 +44,16 @@ public sealed class UserEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task CreatedUser_ComesBackWithoutItsSessionStamp()
+    {
+        var created = await CreateUserAsync(NewClient(), "alice", "password123", "admin");
+
+        var body = await created.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("alice", body.GetProperty("username").GetString());
+        Assert.False(body.TryGetProperty("sessionStamp", out _));
+    }
+
+    [Fact]
     public async Task Viewer_IsReadOnly_AndCannotManageUsers()
     {
         var admin = NewClient();
