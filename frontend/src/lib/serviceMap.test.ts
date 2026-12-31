@@ -139,3 +139,12 @@ it('strips what could rearrange the text around a name and cuts one that never e
   expect(map.stops[0].name).toBe('gateway')
   expect(map.stops[1].name).toHaveLength(100)
 })
+
+it('does not take the time of a span that names itself as parent away from it', () => {
+  const slowest = slowestStep(rowsOf(
+    span('loop', 'loop', 'gateway', 0, 100),
+    span('child', 'loop', 'cart', 10, 20),
+  ))!
+
+  expect([slowest.span.spanId, slowest.ownMs]).toEqual(['loop', 80])
+})

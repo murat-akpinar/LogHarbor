@@ -157,7 +157,8 @@ export function stateAt(visits: Visit[], atMs: number | null): VisitState {
 export function slowestStep(rows: SpanWaterfallRow[]): { span: SpanRecord; ownMs: number } | null {
   const childrenOf = new Map<string, SpanWaterfallRow[]>()
   for (const row of rows) {
-    if (row.span.parentSpanId === null) continue
+    // a top row can still name a parent, when the parents run in a circle
+    if (row.depth === 0 || row.span.parentSpanId === null) continue
     const siblings = childrenOf.get(row.span.parentSpanId)
     if (siblings) siblings.push(row)
     else childrenOf.set(row.span.parentSpanId, [row])

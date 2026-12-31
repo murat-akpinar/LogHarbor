@@ -104,7 +104,8 @@ export interface SpanWaterfall {
 
 /**
  * Orders spans as a depth-first tree: roots (no parent, or a parent absent from the set)
- * first by start time, each followed by its children. Log events attach to the row whose
+ * first by start time, each followed by its children. Spans whose parents run in a circle have
+ * no root, so each circle is opened at one of its own spans and follows. Log events attach to the row whose
  * spanId matches; the rest are orphans. Returns null when there are no spans.
  */
 export function buildSpanWaterfall(spans: SpanRecord[], events: Event[]): SpanWaterfall | null {
@@ -141,22 +142,42 @@ export function buildSpanWaterfall(spans: SpanRecord[], events: Event[]): SpanWa
 
   const rows: SpanWaterfallRow[] = []
   const seen = new Set<string>()
-  const visit = (span: SpanRecord, depth: number) => {
-    if (seen.has(span.spanId)) return // guard against a parent cycle
-    seen.add(span.spanId)
-    const startMs = Date.parse(span.startTimestamp)
-    rows.push({
-      span,
-      depth,
-      startMs,
-      endMs: startMs + span.durationMs,
-      events: eventsBySpan.get(span.spanId) ?? [],
-    })
-    for (const child of (childrenOf.get(span.spanId) ?? []).sort(byStart)) {
-      visit(child, depth + 1)
+  // a stack of its own: recursion overflowed the browser's on a trace nested thousands deep
+  const visit = (root: SpanRecord) => {
+    const pending = [{ span: root, depth: 0 }]
+    for (let next = pending.pop(); next; next = pending.pop()) {
+      const { span, depth } = next
+      if (seen.has(span.spanId)) continue // guard against a parent cycle
+      seen.add(span.spanId)
+      const startMs = Date.parse(span.startTimestamp)
+      rows.push({
+        span,
+        depth,
+        startMs,
+        endMs: startMs + span.durationMs,
+        events: eventsBySpan.get(span.spanId) ?? [],
+      })
+      const children = (childrenOf.get(span.spanId) ?? []).sort(byStart)
+      // last in, first out: the earliest child goes on top
+      for (const child of children.reverse()) pending.push({ span: child, depth: depth + 1 })
     }
   }
-  for (const root of roots.sort(byStart)) visit(root, 0)
+  for (const root of roots.sort(byStart)) visit(root)
+
+  if (seen.size < ids.size) {
+    const byId = new Map(spans.map((span) => [span.spanId, span]))
+    for (const span of [...spans].sort(byStart)) {
+      if (seen.has(span.spanId)) continue
+      // up to the circle itself, so what merely hangs off it still lands under its parent
+      const climbed = new Set<string>()
+      let top = span
+      while (!climbed.has(top.spanId)) {
+        climbed.add(top.spanId)
+        top = byId.get(top.parentSpanId!)!
+      }
+      visit(top)
+    }
+  }
 
   const startMs = Math.min(...rows.map((row) => row.startMs))
   const endMs = Math.max(...rows.map((row) => row.endMs))

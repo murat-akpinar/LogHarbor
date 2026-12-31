@@ -62,6 +62,10 @@ interface Slot {
 
 const LANE_H = 6
 
+/** Names come from the sender, and a lane's key starts with "[": without the prefix a stop
+ *  could be named after a lane and take its place. */
+const stopKey = (name: string) => `stop ${name}`
+
 /**
  * Columns left to right in the order the request can reach them, each centred on the tallest.
  *
@@ -75,20 +79,19 @@ export function layoutServiceMap(map: MapShape): ServiceMapLayout {
   const lanesOf = new Map<string, string[]>()
 
   for (const stop of map.stops) {
-    columns[indexOf.get(stop.name)!].push({ key: stop.name, height: STOP_H, callers: [] })
+    columns[indexOf.get(stop.name)!].push({ key: stopKey(stop.name), height: STOP_H, callers: [] })
   }
   for (const link of map.links) {
     const lanes: string[] = []
-    let previous = link.from
+    let previous = stopKey(link.from)
     for (let column = indexOf.get(link.from)! + 1; column < indexOf.get(link.to)!; column++) {
-      // a stop's key is its bare name, so this can never be one
       const key = `${linkKey(link)}@${column}`
       columns[column].push({ key, height: LANE_H, callers: [previous] })
       lanes.push(key)
       previous = key
     }
     lanesOf.set(linkKey(link), lanes)
-    columns[indexOf.get(link.to)!].find((slot) => slot.key === link.to)!.callers.push(previous)
+    columns[indexOf.get(link.to)!].find((slot) => slot.key === stopKey(link.to))!.callers.push(previous)
   }
 
   const heightOf = (column: Slot[]) => column.reduce((sum, slot) => sum + slot.height + ROW_GAP, -ROW_GAP)
@@ -112,7 +115,7 @@ export function layoutServiceMap(map: MapShape): ServiceMapLayout {
   const routes = new Map<string, Curve[]>()
   for (const link of map.links) {
     const route: Curve[] = []
-    let start = rightOf(link.from)
+    let start = rightOf(stopKey(link.from))
     for (const lane of lanesOf.get(linkKey(link))!) {
       const enter = placed.get(lane)!
       const leave = rightOf(lane)
@@ -120,12 +123,12 @@ export function layoutServiceMap(map: MapShape): ServiceMapLayout {
       route.push(curve(start, enter), [enter, enter, leave, leave])
       start = leave
     }
-    route.push(curve(start, placed.get(link.to)!))
+    route.push(curve(start, placed.get(stopKey(link.to))!))
     routes.set(linkKey(link), route)
   }
 
   return {
-    at: new Map(map.stops.map((stop) => [stop.name, placed.get(stop.name)!])),
+    at: new Map(map.stops.map((stop) => [stop.name, placed.get(stopKey(stop.name))!])),
     routes,
     width: PAD * 2 + columns.length * (STOP_W + COLUMN_GAP) - COLUMN_GAP,
     height,

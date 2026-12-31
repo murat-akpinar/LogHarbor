@@ -348,3 +348,20 @@ it('keeps a hostile step name from turning the figures beside it around', async 
   expect(line.textContent).toBe('cart cart.load took 140 ms itself, 100% of the trace.')
   expect(line.querySelector('bdi')?.textContent).toBe('cart cart.load')
 })
+
+it('stops indenting a deep trace before the names leave their column', async () => {
+  const [root] = journey()
+  vi.mocked(getTrace).mockResolvedValue({
+    spans: Array.from({ length: 60 }, (_, index) => ({
+      ...root, spanId: `s${index}`, parentSpanId: index === 0 ? null : `s${index - 1}`, name: `op-${index}`,
+    })),
+  })
+  renderPanel()
+
+  const label = (await screen.findByRole('button', { name: /op-59$/ })).parentElement!
+  expect(parseInt(label.style.paddingLeft)).toBeLessThan(LABEL_W * 0.6)
+  // one rail per level made a 5000-deep trace millions of elements
+  expect(label.parentElement!.querySelectorAll('*').length).toBeLessThan(20)
+  // the level is still told, now that the indent no longer does
+  expect(label.textContent).toMatch(/^59/)
+})

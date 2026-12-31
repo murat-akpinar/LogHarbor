@@ -12,6 +12,10 @@ export const LABEL_W = 224
 export const DURATION_W = 64
 /** One level of nesting. Wide enough for the rail that draws it to be unmistakable. */
 const INDENT = 14
+/** Deeper rows stay at this level and say theirs in a number: past it the names would leave
+ *  their column, and a rail per level turned a hostile trace into millions of elements. */
+const MAX_INDENT_DEPTH = 8
+const indentOf = (row: TimelineRow) => Math.min(row.depth ?? 0, MAX_INDENT_DEPTH)
 
 const ZOOM_STEP = 1.6
 const MAX_ZOOM = 20
@@ -206,11 +210,14 @@ export function SpanTimeline({
                 className="relative sticky left-0 z-10 h-7 truncate bg-surface-inset pr-2 text-xs group-hover:bg-[#151b1d]"
                 title={row.labelTitle}
               >
-                <DepthRails depth={row.depth ?? 0} />
+                <DepthRails depth={indentOf(row)} />
                 <div
                   className="flex h-full items-center truncate"
-                  style={{ paddingLeft: `${(row.depth ?? 0) * INDENT + (row.depth ? 8 : 0)}px` }}
+                  style={{ paddingLeft: `${indentOf(row) * INDENT + (row.depth ? 8 : 0)}px` }}
                 >
+                  {(row.depth ?? 0) > MAX_INDENT_DEPTH && (
+                    <span className="tabular mr-1 shrink-0 text-[10px] text-fg-subtle">{row.depth}</span>
+                  )}
                   {row.onLabelClick ? (
                     <button
                       type="button"

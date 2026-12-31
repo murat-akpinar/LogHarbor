@@ -165,7 +165,7 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
   trace; the list below it is what the filter says. When the trace has real spans
   (GET /api/traces/{id}, ingested via OTLP /v1/traces) it draws a real parent/child
   waterfall: rows nested by parent_span_id (orphans and cross-service parents treated
-  as roots), bars from each span's actual start + duration, error-status spans tinted
+  as roots; spans that name each other as parent are opened at one of them), bars from each span's actual start + duration, error-status spans tinted
   red, and the trace's log events overlaid as dots on the matching span (spanless ones
   on a trailing "(no span)" row). Clicking a span opens its detail (service, kind,
   status + message, attributes JSON); clicking a dot opens that event's detail.
@@ -179,7 +179,8 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
     * WHICH CALL RAN INSIDE WHICH. Indentation at 12px is a convention the reader has
       to already know and could not see anyway. SpanTimeline draws rails now: one
       vertical rule per ancestor level plus a stub into the row's own label, the same
-      drawing a file tree uses, for the same reason.
+      drawing a file tree uses, for the same reason. The indent stops at 8 levels, where
+      the names would start leaving their column; deeper rows carry their level as a number.
     * WHERE EACH CALL STARTED AND ENDED. The bar was an 8px translucent sliver at 40%
       opacity. It is drawn like every other bar in the app now (lib/series barFill),
       with a brighter cap at each end so both edges are marks rather than fades.

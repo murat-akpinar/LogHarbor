@@ -130,3 +130,35 @@ it('attaches log events to their span and collects the rest as orphans', () => {
 it('returns null for no spans', () => {
   expect(buildSpanWaterfall([], [])).toBeNull()
 })
+
+it('keeps spans that name each other as parent, and what hangs off them', () => {
+  const at = (ms: number) => `2026-07-18T10:00:00.${String(ms).padStart(3, '0')}Z`
+  const layout = buildSpanWaterfall(
+    [
+      // hangs off the cycle and starts before it: must still land under its parent
+      makeSpan({ spanId: 'leaf', parentSpanId: 'b', startTimestamp: at(0), durationMs: 5 }),
+      makeSpan({ spanId: 'a', parentSpanId: 'b', startTimestamp: at(10), durationMs: 90 }),
+      makeSpan({ spanId: 'b', parentSpanId: 'a', startTimestamp: at(20), durationMs: 30 }),
+      makeSpan({ spanId: 'self', parentSpanId: 'self', startTimestamp: at(40), durationMs: 10 }),
+    ],
+    [],
+  )!
+
+  expect(layout.rows.map((r) => [r.span.spanId, r.depth])).toEqual([
+    ['b', 0],
+    ['leaf', 1],
+    ['a', 1],
+    ['self', 0],
+  ])
+  expect(layout.endMs - layout.startMs).toBe(100)
+})
+
+it('lays out a chain as deep as the largest trace the API returns', () => {
+  const layout = buildSpanWaterfall(
+    Array.from({ length: 5000 }, (_, i) => makeSpan({ spanId: `s${i}`, parentSpanId: i === 0 ? null : `s${i - 1}` })),
+    [],
+  )!
+
+  expect(layout.rows).toHaveLength(5000)
+  expect(layout.rows[4999].depth).toBe(4999)
+})

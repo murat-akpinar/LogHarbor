@@ -57,3 +57,15 @@ it('starts and ends each line at the stops it joins', () => {
   expect(pointOn(route, 0)).toEqual({ x: at.get('auth')!.x + STOP_W, y: at.get('auth')!.y })
   expect(pointOn(route, 1)).toEqual(at.get('redis'))
 })
+
+it('keeps a stop apart from the lane its name imitates', () => {
+  const imitator = '["a","c"]@1'
+  const { at, routes } = layoutServiceMap({
+    stops: [stop('a', 0), stop(imitator, 1), stop('c', 2)],
+    links: [link('a', imitator), link('a', 'c')],
+  })
+
+  // the middle of a -> c is where it crosses the imitator's column
+  const crossing = pointOn(routes.get(linkKey(link('a', 'c')))!, 0.5)
+  expect(Math.abs(crossing.y - at.get(imitator)!.y)).toBeGreaterThan(STOP_H / 2)
+})
