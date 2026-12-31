@@ -17,7 +17,7 @@ public sealed record RetentionResult(int Segments, long Rows)
 
 /// <summary>What one size-cap pass removed, and where the file ended up. DaysDropped counts
 /// whole UTC days, because that is the unit the cap deletes in.</summary>
-public sealed record SizeCapResult(int DaysDropped, long Rows, long DatabaseSizeBytes)
+public sealed record SizeCapResult(int DaysDropped, long Rows, long Spans, long DatabaseSizeBytes)
 {
     public bool RemovedAnything => DaysDropped > 0;
 }
@@ -32,13 +32,15 @@ public sealed class Archiver
     private static readonly JsonSerializerOptions LineOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IArchiveStore _store;
+    private readonly ISpanStore _spans;
     private readonly ISettingsStore _settings;
 
     public string ArchiveDirectory { get; }
 
-    public Archiver(IArchiveStore store, ISettingsStore settings, string archiveDirectory)
+    public Archiver(IArchiveStore store, ISpanStore spans, ISettingsStore settings, string archiveDirectory)
     {
         _store = store;
+        _spans = spans;
         _settings = settings;
         ArchiveDirectory = Path.GetFullPath(archiveDirectory);
     }
@@ -173,6 +175,9 @@ public sealed class Archiver
     /// RetentionDays: keeping the configured history is worth less than staying able to accept
     /// the next event, and losing the oldest day is a better failure than losing all writes.
     ///
+    /// A day goes whole, spans included: they fill the same file, and a cap that could only drop
+    /// logs would delete every one of them without getting under a ceiling the spans exceed.
+    ///
     /// Runs on the scheduler's hourly tick rather than the daily one — a volume filling up
     /// cannot wait until tomorrow.
     /// </remarks>
@@ -182,11 +187,12 @@ public sealed class Archiver
         var settings = await _settings.GetArchiveSettingsAsync(cancellationToken);
         if (!settings.SizeCapEnabled)
         {
-            return new SizeCapResult(0, 0, databaseSizeBytes());
+            return new SizeCapResult(0, 0, 0, databaseSizeBytes());
         }
 
         var daysDropped = 0;
         long rowsDeleted = 0;
+        long spansDeleted = 0;
         var size = databaseSizeBytes();
         while (size > settings.MaxDatabaseBytes)
         {
@@ -204,8 +210,9 @@ public sealed class Archiver
             }
             // everything before the NEXT day, i.e. exactly this day and anything older that
             // somehow survived — walking oldest-first means there should be nothing older
-            rowsDeleted += await _store.DeleteHotEventsBeforeAsync(
-                SqliteArchiveStore.DayStart(SqliteArchiveStore.NextDay(oldest)), cancellationToken);
+            var nextDayStart = SqliteArchiveStore.DayStart(SqliteArchiveStore.NextDay(oldest));
+            rowsDeleted += await _store.DeleteHotEventsBeforeAsync(nextDayStart, cancellationToken);
+            spansDeleted += await _spans.DeleteSpansOlderThanAsync(nextDayStart, cancellationToken);
             daysDropped++;
 
             // compact, not just vacuum: the cap is about the disk, and in WAL mode the file
@@ -218,7 +225,7 @@ public sealed class Archiver
             }
             size = next;
         }
-        return new SizeCapResult(daysDropped, rowsDeleted, size);
+        return new SizeCapResult(daysDropped, rowsDeleted, spansDeleted, size);
     }
 
     /// <summary>Null when the day turned out to hold no events — no segment row, no file.</summary>

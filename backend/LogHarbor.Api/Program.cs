@@ -57,6 +57,7 @@ builder.Services.AddSingleton(provider =>
         ?? Path.Combine(Path.GetDirectoryName(db.DatabasePath)!, "archive");
     return new Archiver(
         provider.GetRequiredService<IArchiveStore>(),
+        provider.GetRequiredService<ISpanStore>(),
         provider.GetRequiredService<ISettingsStore>(),
         archiveDirectory);
 });

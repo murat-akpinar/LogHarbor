@@ -16,8 +16,8 @@ Hydrated: cold segments temporarily extracted into a cache table for reading
 MaxDatabaseBytes is the brake behind all three. They are time policies, and time is the wrong
 unit for a disk: doubling the ingest rate fills the volume long before RetentionDays elapses,
 and the configuration that was right last month is wrong this month. Over the ceiling, the
-oldest days are dropped whatever their age — segment file, segment row and hot rows together —
-until the file fits. It runs on the scheduler's HOURLY tick, not the daily one, because a
+oldest days are dropped whatever their age — segment file, segment row, hot rows and spans
+together — until the file fits. It runs on the scheduler's HOURLY tick, not the daily one, because a
 volume filling up cannot wait until tomorrow. 0 disables it, which is the default: a setting
 that deletes history should not arrive unannounced.
 

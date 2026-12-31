@@ -68,8 +68,8 @@ public sealed class ArchiveScheduler : BackgroundService
             if (capped.RemovedAnything)
             {
                 _logger.LogWarning(
-                    "Size cap dropped {Days} oldest day(s), {Rows} hot row(s); database now {Bytes} bytes",
-                    capped.DaysDropped, capped.Rows, capped.DatabaseSizeBytes);
+                    "Size cap dropped {Days} oldest day(s), {Rows} hot row(s), {Spans} span(s); database now {Bytes} bytes",
+                    capped.DaysDropped, capped.Rows, capped.Spans, capped.DatabaseSizeBytes);
             }
 
             // recorded after the cap has run, so the series follows the file the operator

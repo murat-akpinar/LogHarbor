@@ -196,7 +196,8 @@ attributes       TEXT      JSON object, nullable
 ingested_at      TEXT
 
 Spans are never archived; retention deletes rows older than RetentionDays by
-start_timestamp (regardless of the archive on/off setting).
+start_timestamp (regardless of the archive on/off setting), and the size ceiling drops
+a day's spans together with its events (docs/archiving.md).
 
 --- ARCHIVE SEGMENT ---
 

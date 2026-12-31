@@ -30,7 +30,7 @@ public sealed class ArchiverTests : IDisposable
         _archiveStore = new SqliteArchiveStore(_db);
         _settingsStore = new SqliteSettingsStore(_db,
             new ArchiveSettings { CompressAfterDays = 30, HydrationKeepDays = 1, RetentionDays = 365 });
-        _archiver = new Archiver(_archiveStore, _settingsStore, _archiveDir);
+        _archiver = new Archiver(_archiveStore, new SqliteSpanStore(_db), _settingsStore, _archiveDir);
     }
 
     private static Event MakeEvent(string timestamp, string message, string? properties = null,
@@ -614,5 +614,60 @@ public sealed class ArchiverTests : IDisposable
             "the newest day must survive a cap that only needed the oldest one gone");
         Assert.True(result.DatabaseSizeBytes <= before * 3 / 4,
             $"expected to fit under the ceiling, ended at {result.DatabaseSizeBytes}");
+    }
+
+    private static Span MakeSpan(string day, int index, string? attributes = null) =>
+        new(0, $"{day.Replace("-", "")}{index:x24}", $"{index + 1:x16}", null, "GET /cart", "server", "shop",
+            $"{day}T{index % 24:D2}:00:00.0000000Z", 12, "ok", null, attributes, $"{day}T00:00:00.0000000Z");
+
+    private long CountSpans(string day)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM spans WHERE substr(start_timestamp, 1, 10) = @day;";
+        command.Parameters.AddWithValue("@day", day);
+        return (long)command.ExecuteScalar()!;
+    }
+
+    /// <summary>
+    /// Spans share the file the ceiling measures. While only events and segments could be
+    /// dropped, spans over the ceiling cost every log on the server, today's included, and the
+    /// file still did not fit.
+    /// </summary>
+    [Fact]
+    public async Task SizeCap_DropsOldSpans_RatherThanNewerLogs()
+    {
+        var spans = new SqliteSpanStore(_db);
+        var padding = $$"""{"Pad":"{{new string('x', 2000)}}"}""";
+        foreach (var day in new[] { "2026-06-01", "2026-06-02", "2026-06-03" })
+        {
+            await spans.WriteBatchAsync(Enumerable.Range(0, 400).Select(i => MakeSpan(day, i, padding)).ToList());
+        }
+        await _eventStore.WriteBatchAsync([MakeEvent("2026-07-12T10:00:00.0000000Z", "recent log")]);
+        await _archiveStore.CompactAsync();
+        var ceiling = _db.GetDatabaseSizeBytes() * 3 / 4;
+        await SetSizeCapAsync(ceiling);
+
+        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+
+        var remaining = await _eventStore.QueryAsync(new EventQuery(null, null, null, null, 100));
+        Assert.Equal("recent log", Assert.Single(remaining.Events).Message);
+        Assert.Equal(0, CountSpans("2026-06-01"));
+        Assert.Equal(400, CountSpans("2026-06-03"));
+        Assert.True(result.DatabaseSizeBytes <= ceiling, $"ended at {result.DatabaseSizeBytes}, over {ceiling}");
+    }
+
+    /// <summary>A dropped day is gone whole: its spans go with its logs.</summary>
+    [Fact]
+    public async Task SizeCap_DropsADaysSpansTogetherWithItsLogs()
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        await new SqliteSpanStore(_db).WriteBatchAsync([MakeSpan("2026-05-01", 0), MakeSpan("2026-05-02", 0)]);
+        await SetSizeCapAsync(1);
+
+        await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+
+        Assert.Equal(0, CountSpans("2026-05-01"));
+        Assert.Equal(0, CountSpans("2026-05-02"));
     }
 }
