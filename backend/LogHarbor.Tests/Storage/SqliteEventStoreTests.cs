@@ -671,6 +671,26 @@ public sealed class SqliteEventStoreTests : IDisposable
         Assert.All(matched, item => Assert.Equal("Error", item.Level));
     }
 
+    [Theory]
+    [InlineData("'refused'", 700)]
+    [InlineData("not 'refused'", 700)]
+    [InlineData("'refused' or @Level = 'Error'", 1_050)]
+    public async Task Match_FreeText_FindsTheSameInEveryChunk_AndNothingOlder(string text, int expected)
+    {
+        await _store.WriteBatchAsync([MakeEvent("refused before")]);
+        var ids = await _store.WriteBatchAsync(Enumerable.Range(0, 1_400)
+            .Select(index => MakeEvent(index % 2 == 0 ? "refused" : "accepted") with
+            {
+                Level = index % 4 == 1 ? "Error" : "Information",
+            })
+            .ToList());
+
+        var matched = await _store.MatchAsync(SqlTranslator.Translate(QueryParser.Parse(text)), ids);
+
+        Assert.Equal(expected, matched.Count);
+        Assert.All(matched, item => Assert.Contains(item.Id, ids));
+    }
+
     [Fact]
     public async Task GetHistogram_BucketsEventsByTimeAndLevel()
     {

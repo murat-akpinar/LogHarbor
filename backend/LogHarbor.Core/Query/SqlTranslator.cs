@@ -11,11 +11,22 @@ public sealed record QuerySql(string SqlTemplate, IReadOnlyList<KeyValuePair<str
     // parameters, so this token can only come from the translator itself
     internal const string FtsTableToken = "{fts}";
 
+    /// <summary>Where a free-text match can be narrowed to some rows; empty unless asked for.</summary>
+    internal const string FtsRowsToken = "{rows}";
+
     /// <summary>The expression against the hot events table.</summary>
     public string Sql => SqlFor("events_fts");
 
     /// <summary>The same expression with free-text matches routed to the given FTS table.</summary>
-    public string SqlFor(string ftsTable) => SqlTemplate.Replace(FtsTableToken, ftsTable);
+    public string SqlFor(string ftsTable) => Fill(ftsTable, "");
+
+    /// <summary>The expression against the hot table for rows whose id is between the two parameters.
+    /// The caller still restricts the ids: this only spares free text a read of its whole history.</summary>
+    public string SqlForIdsBetween(string firstParameter, string lastParameter) =>
+        Fill("events_fts", $" AND rowid BETWEEN {firstParameter} AND {lastParameter}");
+
+    private string Fill(string ftsTable, string rows) =>
+        SqlTemplate.Replace(FtsTableToken, ftsTable).Replace(FtsRowsToken, rows);
 }
 
 /// <summary>Translates a parsed filter to SQL. All user values become parameters (@q0, @q1, ...).</summary>
@@ -42,7 +53,7 @@ public sealed class SqlTranslator
         // json_type is NULL only when the path is absent, so a property holding JSON null still counts as present
         HasNode n => $"json_type(properties, '$.\"{n.Property}\"') IS NOT NULL",
         FreeTextNode n =>
-            $"id IN (SELECT rowid FROM {QuerySql.FtsTableToken} WHERE {QuerySql.FtsTableToken} MATCH {AddParameter(FtsPhrase(n.Text))})",
+            $"id IN (SELECT rowid FROM {QuerySql.FtsTableToken} WHERE {QuerySql.FtsTableToken} MATCH {AddParameter(FtsPhrase(n.Text))}{QuerySql.FtsRowsToken})",
         ComparisonNode n => VisitComparison(n),
         _ => throw new InvalidOperationException($"unhandled node {node.GetType().Name}"),
     };

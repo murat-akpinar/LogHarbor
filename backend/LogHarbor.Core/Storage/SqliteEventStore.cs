@@ -85,16 +85,23 @@ public sealed class SqliteEventStore : IEventStore
             using var command = connection.CreateCommand();
 
             var idParameters = new string[chunk];
+            var (first, last) = (long.MaxValue, long.MinValue);
             for (var i = 0; i < chunk; i++)
             {
                 idParameters[i] = $"@id{i}";
                 command.Parameters.AddWithValue(idParameters[i], ids[offset + i]);
+                first = Math.Min(first, ids[offset + i]);
+                last = Math.Max(last, ids[offset + i]);
             }
 
             var filterClause = "";
             if (filter is not null)
             {
-                filterClause = $" AND ({filter.Sql})";
+                // ingestion waits for this once per subscriber, and a common word matches most of
+                // the table: 90 ms a batch over 700,000 events, 16 ms inside the batch's own ids
+                filterClause = $" AND ({filter.SqlForIdsBetween("@firstId", "@lastId")})";
+                command.Parameters.AddWithValue("@firstId", first);
+                command.Parameters.AddWithValue("@lastId", last);
                 foreach (var (name, value) in filter.Parameters)
                 {
                     command.Parameters.AddWithValue(name, value);
