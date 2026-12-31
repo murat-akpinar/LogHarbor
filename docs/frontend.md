@@ -1,6 +1,6 @@
 # LogHarbor Frontend
 
-React 18 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in production.
+React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in production.
 
 --- PAGES ---
 
