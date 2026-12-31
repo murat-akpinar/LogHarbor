@@ -9,10 +9,15 @@ services:
       - logharbor-data:/data
     environment:
       LOGHARBOR_ADMIN_PASSWORD: ${LOGHARBOR_ADMIN_PASSWORD:-}
+      # Goes with read_only below: session keys and backup downloads are first written to the temp
+      # directory. Not a tmpfs, as a backup is as large as the database and would sit in memory
+      TMPDIR: /data
 #     LogHarbor__AllowInsecureCookie: "true" # For HTTP
 #     LogHarbor__KnownProxies__0: 172.18.0.2 # Behind a reverse proxy: its address, or one
 #       client's ten wrong passwords lock out everyone (README "Behind a reverse proxy")
     # health status is inherited from the Dockerfile HEALTHCHECK (GET /healthz)
+    # everything the app writes is on the volume
+    read_only: true
     # the image runs as a non-root user on a port above 1024, so it needs no capability at all
     cap_drop:
       - ALL
