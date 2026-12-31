@@ -198,8 +198,8 @@ Requests, Exceptions, Queries, Services, Users and Analysis: [Live] | [time rang
 Both stay visible in both states — picking a range leaves live mode rather than making the
 picker appear, so the row never shifts under the cursor.
 
-components/LiveRangeControls.tsx composes it; hooks/useLiveRange.tsx owns one window and one
-live flag for the whole app (TimeRangeProvider, mounted inside LoginGate), so narrowing the
+components/LiveRangeControls.tsx composes it; hooks/TimeRangeProvider.tsx owns one window and one
+live flag for the whole app (mounted inside LoginGate, read through hooks/useLiveRange.ts), so narrowing the
 window on one page and clicking through to another keeps it. Nothing polls: `now` advances
 every 10 s while the window rolls, the range is part of every query key, and React Query
 refetches because the key changed.

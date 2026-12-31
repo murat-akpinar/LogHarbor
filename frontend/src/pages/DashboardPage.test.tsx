@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
-import { TimeRangeProvider } from '../hooks/useLiveRange'
+import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
 import { DashboardPage } from './DashboardPage'
 import * as stats from '../api/stats'
 import * as alertsApi from '../api/alerts'

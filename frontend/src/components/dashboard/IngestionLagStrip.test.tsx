@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi, describe } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { LanguageProvider } from '../../i18n'
 import type { IngestionLag } from '../../types'
-import { IngestionLagStrip, formatLag } from './IngestionLagStrip'
+import { IngestionLagStrip } from './IngestionLagStrip'
 
 const navigate = vi.fn()
 vi.mock('react-router-dom', async () => ({
@@ -42,21 +42,6 @@ function renderStrip(lag: IngestionLag) {
     </LanguageProvider>,
   )
 }
-
-describe('formatLag', () => {
-  const u = { s: 's', m: 'm', h: 'h', d: 'd' }
-  it('picks the coarsest honest unit', () => {
-    expect(formatLag(0, u)).toBe('0s')
-    expect(formatLag(45, u)).toBe('45s')
-    expect(formatLag(180, u)).toBe('3m')
-    expect(formatLag(7200, u)).toBe('2h')
-    expect(formatLag(604800, u)).toBe('7d')
-  })
-
-  it('never shows negative time', () => {
-    expect(formatLag(-30, u)).toBe('0s')
-  })
-})
 
 it('says everything is on time when nothing is late', () => {
   renderStrip(CLEAN)

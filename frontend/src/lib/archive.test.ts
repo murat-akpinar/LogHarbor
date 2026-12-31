@@ -1,8 +1,7 @@
-// @vitest-environment jsdom
 import { expect, it, describe } from 'vitest'
 import { en } from '../i18n/en'
 import type { StorageForecast } from '../types'
-import { describeArchiveTimeline, describeStorageForecast } from './SettingsPage'
+import { describeArchiveTimeline, describeStorageForecast } from './archive'
 
 const t = en.settings.timeline
 

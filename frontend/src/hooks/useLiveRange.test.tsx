@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
-import { TimeRangeProvider, useLiveRange, useSharedRange } from './useLiveRange'
+import { TimeRangeProvider } from './TimeRangeProvider'
+import { useLiveRange, useSharedRange } from './useLiveRange'
 
 afterEach(cleanup)
 

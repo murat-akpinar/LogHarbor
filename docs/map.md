@@ -106,7 +106,7 @@ hooks/          React Query wrappers + UI state (useEventSearch, useLiveTail, us
 lib/            pure functions, all unit-testable: filter/filterChips, dates/timeRange/timeAxis,
                 series/plotScale, levels, status, alerts/alertDurations, findings,
                 stackTrace/exceptionLocation, operations, trace, bytes, duration, highlight,
-                sendSnippets, suggestContext
+                archive, sendSnippets, suggestContext
 components/           shared widgets (NavBar, FilterBar, EventRow, EventDetail, Histogram,
                       Heatmap, Sparkline, StatTile, LoginGate, SpanTimeline, ...)
 components/ui/        the design primitives (Card, Panel, Button, Input, Select, Tooltip,
@@ -116,7 +116,7 @@ components/dashboard/ the dashboard panels (AlarmDeck, FindingsBand, PulsePanel,
                       ActivityTimeline, IngestionLagStrip, IngestRejectionBanner, ...)
 components/settings/  the settings cards (LdapCard, RedactionCard, UsersCard, SettingsTabs)
 components/detail/    event detail internals (PropertyRows, StackTrace, CopyButton)
-i18n/           en.ts + tr.ts string tables, index.tsx provides the hook. Every user-visible
+i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible
                 string goes in both files.
 types/index.ts  shared TS types mirroring the API DTOs
 

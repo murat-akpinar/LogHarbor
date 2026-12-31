@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { LoginGate } from './components/LoginGate'
 import { NavBar } from './components/NavBar'
-import { TimeRangeProvider } from './hooks/useLiveRange'
+import { TimeRangeProvider } from './hooks/TimeRangeProvider'
 import { EventsPage } from './pages/EventsPage'
 import { RequestsPage } from './pages/RequestsPage'
 import { ExceptionsPage } from './pages/ExceptionsPage'
@@ -19,7 +19,7 @@ import { SendLogsPage } from './pages/SendLogsPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { LanguageProvider } from './i18n'
 
-// The rolling window moves in 10s steps (useLiveRange's REFRESH_MS) and the window is part of
+// The rolling window moves in 10s steps (TimeRangeProvider's REFRESH_MS) and the window is part of
 // every query key, so live data still arrives on its own. Without a staleTime to match, React
 // Query's default of 0 refetched all twelve dashboard queries on every visit to a page the
 // reader had been on seconds earlier — work the answer to which had not changed yet.

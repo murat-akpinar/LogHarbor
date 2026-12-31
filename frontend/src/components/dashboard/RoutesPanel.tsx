@@ -1,10 +1,9 @@
 import { useNavigate } from 'react-router-dom'
 import type { OperationOverview } from '../../types'
 import { useI18n } from '../../i18n'
-import { operationFilter } from '../../lib/operations'
+import { METHOD_CLASS, operationFilter } from '../../lib/operations'
 import { formatDuration } from '../../lib/duration'
 import { PulsePanel } from './PulsePanel'
-import { METHOD_CLASS } from '../OperationName'
 
 /** Where a route stops being fast. Not configurable yet: one number the whole panel is read
  *  against beats a per-row judgement nobody has calibrated. */

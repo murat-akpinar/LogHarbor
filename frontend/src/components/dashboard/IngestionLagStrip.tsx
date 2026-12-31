@@ -1,15 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import type { IngestionLag } from '../../types'
 import { useI18n } from '../../i18n'
-
-/** Seconds -> the coarsest unit that still reads honestly: 45s, 3m, 2h, 7d. */
-export function formatLag(seconds: number, t: { s: string; m: string; h: string; d: string }): string {
-  const value = Math.max(0, seconds)
-  if (value < 60) return `${Math.round(value)}${t.s}`
-  if (value < 3600) return `${Math.round(value / 60)}${t.m}`
-  if (value < 86400) return `${Math.round(value / 3600)}${t.h}`
-  return `${Math.round(value / 86400)}${t.d}`
-}
+import { formatLag } from '../../lib/duration'
 
 /**
  * A one-line health read on how late events arrived. Deliberately a strip and not another

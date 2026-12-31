@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
-import { TimeRangeProvider } from '../hooks/useLiveRange'
+import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
 import { getSlowOperations } from '../api/stats'
 import { AnalysisPage } from './AnalysisPage'
 
