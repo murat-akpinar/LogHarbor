@@ -85,10 +85,10 @@ public interface IArchiveStore
 
     /// <summary>
     /// Folds the WAL back into the database file and reclaims freed pages, so the file length
-    /// on disk reflects the deletes that just happened. The size cap loops on that length: in
-    /// WAL mode freed pages sit in the -wal until a checkpoint, so without this it reads a
-    /// stale size, concludes it is still over the ceiling and drops another day. Measured —
-    /// a 24 MB database under an 8 MB cap lost all three of its days instead of one.
+    /// on disk reflects the deletes that just happened. The size cap runs it after every day it
+    /// drops: until the freed pages are reclaimed the database measures as large as before, and
+    /// the cap would drop another day. Measured — a 24 MB database under an 8 MB cap lost all
+    /// three of its days instead of one.
     /// </summary>
     Task CompactAsync(CancellationToken cancellationToken = default);
 }

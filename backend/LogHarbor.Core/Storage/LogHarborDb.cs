@@ -44,10 +44,22 @@ public sealed class LogHarborDb
         return (long)(command.ExecuteScalar() ?? 0L);
     }
 
+    /// <summary>
+    /// Pages in the database times the page size, not the file length: in WAL mode new pages
+    /// stay in the -wal until a checkpoint, and the file alone said 4 KB with 5,000 events
+    /// stored. The -wal's own length is left out on purpose — it also holds superseded copies
+    /// of pages, and the size cap would drop days of history to pay for those.
+    /// </summary>
     public long GetDatabaseSizeBytes()
     {
-        var file = new FileInfo(DatabasePath);
-        return file.Exists ? file.Length : 0;
+        if (!File.Exists(DatabasePath))
+        {
+            return 0; // opening a connection would create it
+        }
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size;";
+        return (long)(command.ExecuteScalar() ?? 0L);
     }
 
     /// <summary>

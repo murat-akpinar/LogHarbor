@@ -217,7 +217,8 @@ has its own FTS table events_cache_fts so free-text search covers hydrated data
 
 --- DATABASE SIZE SAMPLE ---
 
-One reading of the database file length, written by the hourly maintenance pass
+One reading of the database size (page count times page size, so what is still in the
+-wal counts too), written by the hourly maintenance pass
 after the size cap has run — so the series follows the file the operator actually
 has, not the peak before maintenance cut it back.
 

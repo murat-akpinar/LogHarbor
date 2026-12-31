@@ -588,6 +588,8 @@ GET /healthz    No auth. 200 when the server can still store events, 503 when it
                 { "status": "ok"|"degraded", "writable": bool, "roomForABatch": bool,
                   "lastWriteFailure": ts|null, "eventCount": n, "dbSizeBytes": n,
                   "freeDiskBytes": n|null }
+                dbSizeBytes is page count times page size, not the file length: the file lags
+                behind until SQLite checkpoints the -wal into it.
                 With none: { "status": "ok"|"degraded" } and the same status code. The endpoint
                 stays open because the container HEALTHCHECK calls it without a session, but
                 event count, database size and free disk are capacity facts about someone's

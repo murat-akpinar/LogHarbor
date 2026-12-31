@@ -60,6 +60,27 @@ public sealed class HealthEndpointsTests : IDisposable
         Assert.Equal(0L, (long)command.ExecuteScalar()!);
     }
 
+    /// <summary>In WAL mode new pages sit in the -wal until a checkpoint, so the length of the
+    /// database file said 4 KB on a server already holding 5,000 events.</summary>
+    [Fact]
+    public async Task DatabaseSize_CountsWhatIsStillInTheWal()
+    {
+        var db = _factory.Services.GetRequiredService<LogHarborDb>();
+        using (var connection = db.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            // 1 MB: well under the 1000-page mark where SQLite checkpoints by itself
+            command.CommandText =
+                "CREATE TABLE wal_filler (body BLOB); INSERT INTO wal_filler VALUES (zeroblob(1000000));";
+            command.ExecuteNonQuery();
+        }
+
+        var body = await _client.GetFromJsonAsync<JsonElement>("/healthz");
+
+        var size = body.GetProperty("dbSizeBytes").GetInt64();
+        Assert.True(size >= 1_000_000, $"1,000,000 bytes were stored, dbSizeBytes says {size}");
+    }
+
     [Fact]
     public async Task Healthz_ReportsFreeDiskSpace()
     {
