@@ -630,7 +630,8 @@ POST /api/query/validate
 Hub: /hubs/tail
 Client -> server: Subscribe(filter?: string)
 Server -> client: EventsArrived(events: Event[])
-Only events matching the subscribed filter are pushed.
+Only events matching the subscribed filter are pushed, shortly after the sender got its answer. A
+tail more than 1000 batches behind skips the oldest; they are stored and a search finds them.
 403 to a page of another origin, accounts or not: another application on the same host shares the
 site, so its pages would send the session cookie. Sec-Fetch-Site decides where the browser sends
 it, else Origin has to name the same host and port as Host. A client that sends neither is let in.

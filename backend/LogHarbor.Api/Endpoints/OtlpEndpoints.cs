@@ -77,7 +77,7 @@ public static class OtlpEndpoints
         var events = await Redaction.ApplyAsync(result.Events, settingsStore, cancellationToken);
         var ids = await eventStore.WriteBatchAsync(events, cancellationToken);
         LogHarborMetrics.CountIngested(result.Events.Count, "otlp");
-        await tailBroadcaster.BroadcastAsync(ids, cancellationToken);
+        tailBroadcaster.Enqueue(ids);
         LogHarborMetrics.RecordIngestDuration(
             System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, "otlp");
 

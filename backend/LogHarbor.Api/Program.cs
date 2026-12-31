@@ -85,6 +85,7 @@ if (builder.Configuration.GetValue("LogHarbor:RunBackgroundJobs", true))
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<TailSubscriptions>();
 builder.Services.AddSingleton<TailBroadcaster>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<TailBroadcaster>());
 
 // The SPA bundle went out uncompressed: 555 KB of JavaScript on every cold load, which the
 // settings below take to about 184 KB. Kestrel serves wwwroot itself here — there is no reverse

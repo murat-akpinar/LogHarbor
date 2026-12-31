@@ -106,7 +106,8 @@ LogHarbor.Tests: xUnit tests for Core and Api
 2. ApiKeyMiddleware validates the key
 3. ClefParser parses each line into an Event
 4. EventStore.WriteBatch inserts events in one transaction
-5. Hub broadcasts events to live-tail subscribers
+5. The batch is queued for the live tail; a background worker filters and pushes it to subscribers,
+   so a costly filter never holds up the sender. A tail 1000 batches behind skips the oldest
 6. API returns 201
 
 --- DATA FLOW: SEARCH ---

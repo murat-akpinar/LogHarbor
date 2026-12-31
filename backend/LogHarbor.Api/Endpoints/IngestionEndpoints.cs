@@ -80,7 +80,7 @@ public static class IngestionEndpoints
         }
 
         LogHarborMetrics.CountIngested(events.Count, source);
-        await tailBroadcaster.BroadcastAsync(ids, cancellationToken);
+        tailBroadcaster.Enqueue(ids);
         LogHarborMetrics.RecordIngestDuration(
             System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, source);
         return Results.StatusCode(StatusCodes.Status201Created);

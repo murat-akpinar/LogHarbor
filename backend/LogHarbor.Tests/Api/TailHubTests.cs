@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
 using LogHarbor.Core.Events;
@@ -54,17 +56,46 @@ public sealed class TailHubTests : IAsyncLifetime
         return (connection, NextBatch);
     }
 
-    private async Task IngestAsync(string clefLines)
+    private async Task IngestAsync(string clefLines, HttpClient? client = null)
     {
-        var created = await (await _client.PostAsJsonAsync("/api/apikeys", new { title = "tail" }))
+        client ??= _client;
+        var created = await (await client.PostAsJsonAsync("/api/apikeys", new { title = "tail" }))
             .Content.ReadFromJsonAsync<JsonElement>();
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/events/raw")
         {
             Content = new StringContent(clefLines, Encoding.UTF8, "application/vnd.serilog.clef"),
         };
         request.Headers.Add("X-LogHarbor-ApiKey", created.GetProperty("token").GetString());
-        var response = await _client.SendAsync(request);
+        var response = await client.SendAsync(request);
         response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>
+    /// Ingestion used to wait while every subscriber's filter ran, and a read-only account picks its
+    /// own: this one took over 4 seconds on a 5 MB batch, for each sender and each batch.
+    /// </summary>
+    [Fact]
+    public async Task ACostlyFilter_DoesNotHoldUpIngestion()
+    {
+        using var app = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("LogHarbor:MaxBatchBytes", "6000000");
+            builder.UseSetting("LogHarbor:MaxEventBytes", "300000");
+        });
+        var client = app.CreateClient();
+        await using var connection = new HubConnectionBuilder()
+            .WithUrl(new Uri(app.Server.BaseAddress, "hubs/tail"),
+                options => options.HttpMessageHandlerFactory = _ => app.Server.CreateHandler())
+            .Build();
+        await connection.StartAsync();
+        await connection.InvokeAsync("Subscribe",
+            string.Join(" or ", Enumerable.Range(0, 200).Select(index => $"@Message contains 'aaaaab{index}'")));
+        var line = $$"""{"@t":"2026-07-13T10:00:00Z","@m":"{{new string('a', 240_000)}}"}""";
+
+        var started = Stopwatch.GetTimestamp();
+        await IngestAsync(string.Join('\n', Enumerable.Repeat(line, 20)), client);
+
+        Assert.InRange(Stopwatch.GetElapsedTime(started), TimeSpan.Zero, TimeSpan.FromSeconds(2));
     }
 
     [Fact]
