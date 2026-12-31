@@ -7,7 +7,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: publish the backend with the SPA bundled into wwwroot
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS backend
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend
 WORKDIR /src
 COPY backend/ ./backend/
 COPY --from=frontend /src/frontend/dist ./frontend/dist
@@ -15,13 +15,15 @@ RUN dotnet publish backend/LogHarbor.Api -c Release -o /app \
     -p:SpaDistPath=/src/frontend/dist
 
 # Stage 3: runtime (build stages never ship, so only this stage is hardened)
-FROM mcr.microsoft.com/dotnet/aspnet:8.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
 
-# patch base-image CVEs; curl is the one extra package, kept for HEALTHCHECK
-# (the aspnet image ships no curl/wget); drop apt caches from the layer
+# patch base-image CVEs; two extra packages: curl for HEALTHCHECK (the aspnet image ships
+# no curl/wget) and libldap2 for directory sign-in, which the 8.0 image carried and the
+# 10.0 one does not -- without it every LDAP login fails while the rest works;
+# drop apt caches from the layer
 RUN apt-get update \
     && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends curl \
+    && apt-get install -y --no-install-recommends curl libldap2 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 

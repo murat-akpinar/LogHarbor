@@ -142,7 +142,7 @@ yoksa ayarsız bırak.
 
 ## Hızlı başlangıç (kaynaktan)
 
-.NET 8 SDK ve Node 22+ gerekir.
+.NET 10 SDK ve Node 22+ gerekir.
 
 ```bash
 # terminal 1 — backend :5000 (Swagger arayüzü /swagger, yönetici oturumunun arkasında)

@@ -140,7 +140,7 @@ LogHarbor, leave it unset.
 
 ## Quick start (from source)
 
-Requires .NET 8 SDK and Node 22+.
+Requires .NET 10 SDK and Node 22+.
 
 ```bash
 # terminal 1 — backend on :5000 (Swagger UI at /swagger, behind the admin session)

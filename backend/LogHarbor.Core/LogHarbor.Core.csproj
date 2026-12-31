@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
@@ -23,8 +23,8 @@
          on, because swapping a native build is exactly how FTS5 or JSON1 quietly goes missing. -->
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="3.53.3" />
     <!-- cross-platform LDAP; on Linux it binds the system libldap at runtime, which the
-         aspnet:8.0 runtime image already carries (libldap-2.5, verified in the container) -->
-    <PackageReference Include="System.DirectoryServices.Protocols" Version="8.0.0" />
+         aspnet:10.0 runtime image does not carry: the Dockerfile installs libldap2 for it -->
+    <PackageReference Include="System.DirectoryServices.Protocols" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

@@ -295,7 +295,7 @@ if (knownProxies.Length > 0)
         ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
     };
     forwardedOptions.KnownProxies.Clear();
-    forwardedOptions.KnownNetworks.Clear();
+    forwardedOptions.KnownIPNetworks.Clear();
     foreach (var proxy in knownProxies)
     {
         if (IPAddress.TryParse(proxy, out var address))

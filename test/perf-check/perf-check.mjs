@@ -119,7 +119,7 @@ async function startServer({ port, log }) {
   log(`starting it on ${baseUrl} against a temp database...`);
   // No shell here on purpose: a cmd.exe wrapper takes the kill signal and leaves the
   // real dotnet process running, which then holds the port and keeps node alive.
-  const child = spawn('dotnet', ['bin/Release/net8.0/LogHarbor.Api.dll'], {
+  const child = spawn('dotnet', ['bin/Release/net10.0/LogHarbor.Api.dll'], {
     cwd: path.join(REPO, 'backend/LogHarbor.Api'),
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
