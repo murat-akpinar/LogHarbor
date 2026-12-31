@@ -64,7 +64,16 @@ public sealed class ArchiveScheduler : BackgroundService
 
             // hourly, not daily: a volume filling up cannot wait until tomorrow, and running
             // out of disk takes the server down (measured) while retention only prunes by age
-            var capped = await _archiver.RunSizeCapAsync(_db.GetDatabaseSizeBytes, stoppingToken);
+            var capped = await _archiver.RunSizeCapAsync(now, _db.GetDatabaseSizeBytes, stoppingToken);
+            if (capped.ArchiveError is not null)
+            {
+                _logger.LogError(capped.ArchiveError,
+                    "Over the size ceiling, but archiving failed; days may have been dropped uncompressed");
+            }
+            if (capped.DaysArchived > 0)
+            {
+                _logger.LogInformation("Archived {Count} day(s) to get under the size ceiling", capped.DaysArchived);
+            }
             if (capped.RemovedAnything)
             {
                 _logger.LogWarning(

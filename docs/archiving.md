@@ -28,6 +28,10 @@ stay on disk, so over the ceiling all of them return to cold, however recently t
 and a day is dropped only if the file still does not fit. An extraction near the ceiling can
 therefore be undone within the hour; extract the day again or raise the ceiling.
 
+Days already past CompressAfterDays go next: they are archived on the spot instead of waiting for
+the daily job, and a day is dropped only if the file still does not fit. If archiving fails, the
+error is logged and the ceiling still holds, so the oldest day can then be lost uncompressed.
+
 Losing the oldest day is the better failure. Running out of disk was measured to stop every
 write while the server still reported itself healthy (fix.md item 1).
 
@@ -100,7 +104,8 @@ off — otherwise a late arrival could never be archived and never be deleted,
 and one backfill would strand its rows in the database permanently.
 
 Scheduling: one background service runs eviction hourly and archive +
-retention once per UTC day, including a pass at startup so frequently
+retention once per UTC day (over MaxDatabaseBytes, archiving also runs in the
+hourly pass), including a pass at startup so frequently
 restarted servers still archive. Segments stuck in 'hydrating' after a
 crash are returned to cold at startup.
 

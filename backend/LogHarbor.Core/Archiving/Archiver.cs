@@ -16,8 +16,11 @@ public sealed record RetentionResult(int Segments, long Rows)
 }
 
 /// <summary>What one size-cap pass removed, and where the file ended up. DaysDropped counts
-/// whole UTC days, because that is the unit the cap deletes in.</summary>
-public sealed record SizeCapResult(int DaysDropped, long Rows, long Spans, long DatabaseSizeBytes)
+/// whole UTC days, because that is the unit the cap deletes in. ArchiveError is the last reason a
+/// day that was due could not be compressed first; the cap carries on without it.</summary>
+public sealed record SizeCapResult(
+    int DaysDropped, long Rows, long Spans, long DatabaseSizeBytes,
+    int DaysArchived = 0, Exception? ArchiveError = null)
 {
     public bool RemovedAnything => DaysDropped > 0;
 }
@@ -181,6 +184,11 @@ public sealed class Archiver
     /// Extracted days go first and cost nothing: each is a second copy of a file that stays. Any
     /// viewer may extract, so without this, reading old days deleted the archive for good.
     ///
+    /// Days already due for compression are archived before any day is dropped: this runs before the
+    /// daily archive job, and used to delete for good what that job was about to keep. When archiving
+    /// fails (a full disk is the likely reason) a day is dropped anyway, because the brake has to
+    /// hold; the next round tries again with the space that freed.
+    ///
     /// A day goes whole, spans included: they fill the same file, and a cap that could only drop
     /// logs would delete every one of them without getting under a ceiling the spans exceed.
     ///
@@ -188,7 +196,7 @@ public sealed class Archiver
     /// cannot wait until tomorrow.
     /// </remarks>
     public async Task<SizeCapResult> RunSizeCapAsync(
-        Func<long> databaseSizeBytes, CancellationToken cancellationToken = default)
+        DateTimeOffset now, Func<long> databaseSizeBytes, CancellationToken cancellationToken = default)
     {
         var settings = await _settings.GetArchiveSettingsAsync(cancellationToken);
         if (!settings.SizeCapEnabled)
@@ -197,6 +205,8 @@ public sealed class Archiver
         }
 
         var daysDropped = 0;
+        var daysArchived = 0;
+        Exception? archiveError = null;
         long rowsDeleted = 0;
         long spansDeleted = 0;
         var size = databaseSizeBytes();
@@ -208,6 +218,20 @@ public sealed class Archiver
                 await _store.CompactAsync(cancellationToken);
                 size = databaseSizeBytes();
                 continue;
+            }
+
+            var (archived, error) = await TryArchiveAsync(now, cancellationToken);
+            daysArchived += archived;
+            archiveError = error ?? archiveError;
+            if (archived > 0 || error is not null)
+            {
+                // measured after a failure too: the days before the failing one may have been enough
+                await _store.CompactAsync(cancellationToken);
+                size = databaseSizeBytes();
+                if (error is null || size <= settings.MaxDatabaseBytes)
+                {
+                    continue;
+                }
             }
 
             var oldest = await _store.GetOldestDataDayAsync(cancellationToken);
@@ -233,7 +257,21 @@ public sealed class Archiver
             }
             size = next;
         }
-        return new SizeCapResult(daysDropped, rowsDeleted, spansDeleted, size);
+        return new SizeCapResult(daysDropped, rowsDeleted, spansDeleted, size, daysArchived, archiveError);
+    }
+
+    /// <summary>Archives what is due and hands a failure back, so the cap can both report it and go on.</summary>
+    private async Task<(int Archived, Exception? Error)> TryArchiveAsync(
+        DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return ((await RunArchiveAsync(now, cancellationToken)).Count, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return (0, ex);
+        }
     }
 
     /// <summary>Returns every extracted day to cold, however recently it was read.</summary>

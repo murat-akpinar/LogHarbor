@@ -10,6 +10,9 @@ public sealed class ArchiverTests : IDisposable
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-07-13T12:00:00Z");
 
+    /// <summary>For the cap tests about dropping: every seeded day is still too young to archive.</summary>
+    private static readonly DateTimeOffset BeforeAnyDayIsDue = DateTimeOffset.Parse("2026-05-20T12:00:00Z");
+
     private readonly string _dbPath =
         Path.Combine(Path.GetTempPath(), $"logharbor-test-{Guid.NewGuid():N}.db");
 
@@ -506,7 +509,7 @@ public sealed class ArchiverTests : IDisposable
         await SeedTwoOldDaysAndOneRecentAsync();
         await SetSizeCapAsync(1); // any real database exceeds one byte
 
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(BeforeAnyDayIsDue, () => _db.GetDatabaseSizeBytes());
 
         Assert.True(result.DaysDropped >= 2, $"expected the old days to go, dropped {result.DaysDropped}");
         var remaining = await _eventStore.QueryAsync(new EventQuery(null, null, null, null, 100));
@@ -519,7 +522,7 @@ public sealed class ArchiverTests : IDisposable
         await SeedTwoOldDaysAndOneRecentAsync();
         await SetSizeCapAsync(0);
 
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
 
         Assert.Equal(0, result.DaysDropped);
         var remaining = await _eventStore.QueryAsync(new EventQuery(null, null, null, null, 100));
@@ -532,7 +535,7 @@ public sealed class ArchiverTests : IDisposable
         await SeedTwoOldDaysAndOneRecentAsync();
         await SetSizeCapAsync(long.MaxValue);
 
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
 
         Assert.False(result.RemovedAnything);
         var remaining = await _eventStore.QueryAsync(new EventQuery(null, null, null, null, 100));
@@ -548,7 +551,7 @@ public sealed class ArchiverTests : IDisposable
         Assert.Equal(2, (await _archiver.RunArchiveAsync(Now)).Count);
 
         await SetSizeCapAsync(1);
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
 
         Assert.Equal(1, result.DaysDropped); // 2026-07-12, the only day with rows
         Assert.Equal(["2026-05-02", "2026-05-01"], (await _archiveStore.ListAsync()).Select(s => s.Day));
@@ -585,7 +588,7 @@ public sealed class ArchiverTests : IDisposable
         var ceiling = (settled + extracted) / 2;
         await SetSizeCapAsync(ceiling);
 
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
 
         Assert.Equal(0, result.DaysDropped);
         Assert.Equal(3, Directory.GetFiles(_archiveDir, "*.br").Length);
@@ -599,7 +602,7 @@ public sealed class ArchiverTests : IDisposable
     {
         await SetSizeCapAsync(1);
 
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
 
         Assert.Equal(0, result.DaysDropped);
     }
@@ -641,7 +644,7 @@ public sealed class ArchiverTests : IDisposable
         // a ceiling that only the oldest day (or two) needs to go to satisfy
         await SetSizeCapAsync(before * 3 / 4);
 
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(BeforeAnyDayIsDue, () => _db.GetDatabaseSizeBytes());
 
         Assert.True(result.RemovedAnything, "expected the cap to drop something");
         Assert.Equal(0, await CountDayAsync("2026-06-01"));
@@ -649,6 +652,56 @@ public sealed class ArchiverTests : IDisposable
             "the newest day must survive a cap that only needed the oldest one gone");
         Assert.True(result.DatabaseSizeBytes <= before * 3 / 4,
             $"expected to fit under the ceiling, ended at {result.DatabaseSizeBytes}");
+    }
+
+    /// <summary>
+    /// The cap runs hourly and the archive job daily, so the day's first pass reached days that were
+    /// due for compression and deleted them for good, although compressing them was enough to fit.
+    /// </summary>
+    [Fact]
+    public async Task SizeCap_ArchivesDaysThatAreDue_InsteadOfDroppingThem()
+    {
+        await SeedThreeFatDaysAsync();
+        await _archiveStore.CompactAsync();
+        var ceiling = _db.GetDatabaseSizeBytes() * 3 / 4;
+        await SetSizeCapAsync(ceiling);
+
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
+
+        Assert.Equal(0, result.DaysDropped);
+        Assert.Equal(["2026-06-03", "2026-06-02", "2026-06-01"],
+            (await _archiveStore.ListAsync()).Select(s => s.Day));
+        Assert.True(result.DatabaseSizeBytes <= ceiling, $"ended at {result.DatabaseSizeBytes}, over {ceiling}");
+        await HydrateAsync("2026-06-01");
+        Assert.Equal(400, await CountDayAsync("2026-06-01"));
+    }
+
+    /// <summary>
+    /// The ceiling protects the disk, and a full disk is what makes archiving fail. A failure must
+    /// not switch the brake off, and must reach the log.
+    /// </summary>
+    [Fact]
+    public async Task SizeCap_StillDropsDays_AndReportsWhy_WhenArchivingFails()
+    {
+        await SeedThreeFatDaysAsync();
+        await _archiveStore.CompactAsync();
+        var ceiling = _db.GetDatabaseSizeBytes() * 3 / 4;
+        await SetSizeCapAsync(ceiling);
+        await File.WriteAllTextAsync(_archiveDir, "a file where the archive directory should be");
+        try
+        {
+            var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
+
+            Assert.IsAssignableFrom<IOException>(result.ArchiveError);
+            Assert.Equal(0, result.DaysArchived);
+            Assert.True(result.DatabaseSizeBytes <= ceiling, $"ended at {result.DatabaseSizeBytes}, over {ceiling}");
+            Assert.Equal(0, await CountDayAsync("2026-06-01"));
+            Assert.Equal(400, await CountDayAsync("2026-06-03"));
+        }
+        finally
+        {
+            File.Delete(_archiveDir);
+        }
     }
 
     private static Span MakeSpan(string day, int index, string? attributes = null) =>
@@ -683,7 +736,7 @@ public sealed class ArchiverTests : IDisposable
         var ceiling = _db.GetDatabaseSizeBytes() * 3 / 4;
         await SetSizeCapAsync(ceiling);
 
-        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
 
         var remaining = await _eventStore.QueryAsync(new EventQuery(null, null, null, null, 100));
         Assert.Equal("recent log", Assert.Single(remaining.Events).Message);
@@ -700,7 +753,7 @@ public sealed class ArchiverTests : IDisposable
         await new SqliteSpanStore(_db).WriteBatchAsync([MakeSpan("2026-05-01", 0), MakeSpan("2026-05-02", 0)]);
         await SetSizeCapAsync(1);
 
-        await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+        await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
 
         Assert.Equal(0, CountSpans("2026-05-01"));
         Assert.Equal(0, CountSpans("2026-05-02"));
