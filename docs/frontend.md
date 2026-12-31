@@ -519,6 +519,7 @@ superpowers/specs/2026-12-31-traffic-view-design.md.
   * TrafficMap draws with the trace map's layout and boxes (lib/serviceMapLayout.ts,
     StopFrame). Thickness is calls relative to the busiest link; red means any call failed.
     Colours go by the application list, so they differ from the ones inside a single trace.
+    MapLegend under it says so in words: only red is a judgement.
   * While Live is on, a request that was not in the previous answer travels its hops as a dot
     (hooks/useArrivals.ts, .traffic-dot). Changing application, range or Live starts over
     with none. With reduced motion there are no dots, only the row's flash.

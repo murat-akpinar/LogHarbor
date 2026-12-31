@@ -13,6 +13,7 @@ import { SectionBlock } from '../ui/SectionBlock'
 import { Select } from '../ui/Select'
 import { EmptyState, ErrorState, Skeleton } from '../ui/States'
 import { RecentRequests } from './RecentRequests'
+import { MapLegend } from './MapLegend'
 import { TrafficMap } from './TrafficMap'
 
 const APP_PARAM = 'app'
@@ -106,14 +107,17 @@ function Pictures({ traffic, arrived, chosen, onChoose }: ChoiceProps & { traffi
         {traffic.mapTooLarge ? (
           <EmptyState title={t.traffic.mapTooLarge} />
         ) : (
-          <TrafficMap
-            stops={traffic.stops}
-            links={traffic.links}
-            arrived={arrived}
-            colorOf={colorOf}
-            chosen={chosen}
-            onChoose={onChoose}
-          />
+          <>
+            <TrafficMap
+              stops={traffic.stops}
+              links={traffic.links}
+              arrived={arrived}
+              colorOf={colorOf}
+              chosen={chosen}
+              onChoose={onChoose}
+            />
+            <MapLegend />
+          </>
         )}
       </SectionBlock>
       <SectionBlock title={t.traffic.recent} index={2}>

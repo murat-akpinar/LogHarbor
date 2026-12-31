@@ -207,3 +207,24 @@ it('does not set requests moving when another application is chosen or Live is s
   fireEvent.click(screen.getByRole('button', { name: /live/i }))
   await waitFor(() => expect(moving(container)).toEqual([]))
 })
+
+it('says what the colours and lines of the map mean', async () => {
+  open()
+
+  const legend = await screen.findByRole('list', { name: 'What the map shows' })
+  expect([...legend.children].map((item) => item.textContent)).toEqual([
+    'Red: at least one call failed',
+    'Other colours: tell applications apart',
+    'Thicker line: more calls',
+    'Dashed box: outside system, sends no traces',
+    'Moving dot: a request that just arrived',
+  ])
+})
+
+it('explains no map when there is none', async () => {
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ mapTooLarge: true, stops: [], links: [] }))
+  open()
+
+  await screen.findByText('Too many services for one map. Choose an application.')
+  expect(screen.queryByRole('list', { name: 'What the map shows' })).toBeNull()
+})
