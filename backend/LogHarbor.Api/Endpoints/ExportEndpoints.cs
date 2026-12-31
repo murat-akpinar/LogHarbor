@@ -1,12 +1,13 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LogHarbor.Core.Events;
 using LogHarbor.Core.Query;
 using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Api.Endpoints;
 
-public static class ExportEndpoints
+public static partial class ExportEndpoints
 {
     private const int PageSize = 1000;
     private const int DefaultLimit = 10_000;
@@ -170,13 +171,15 @@ public static class ExportEndpoints
         {
             return "";
         }
-        // log content is untrusted: a leading =, +, - or @ would execute as a formula
-        // when the file is opened in a spreadsheet (rules.md: log messages are untrusted input)
-        if (value[0] is '=' or '+' or '-' or '@')
-        {
-            value = "'" + value;
-        }
-        return "\"" + value.Replace("\"", "\"\"") + "\"";
+        return "\"" + FormulaStart().Replace(value, "'").Replace("\"", "\"\"") + "\"";
     }
 
+    /// <summary>
+    /// Where a spreadsheet could see a cell begin with =, +, - or @ and run it: log content is
+    /// untrusted. Not only at the start of the value: Excel splits on the system's list separator,
+    /// ';' in Turkish and most of Europe, and our quotes then sit mid-cell and protect nothing. The
+    /// optional quotes are ones such a cell would open with, which the spreadsheet drops.
+    /// </summary>
+    [GeneratedRegex("""(?<=^|[;\t\r\n])(?="*[=+\-@])""", RegexOptions.CultureInvariant)]
+    private static partial Regex FormulaStart();
 }

@@ -149,8 +149,10 @@ GET /api/events/export
     format  'json' | 'csv', default 'json'
     limit   default 10000, max 100000
   200: file download (Content-Disposition attachment), paged internally in the same
-  order as the search. CSV cells that start with =, +, - or @ are prefixed with a
-  leading ' to defuse spreadsheet formula injection from untrusted log content.
+  order as the search. In CSV a ' goes before =, +, - or @ at the start of a cell, and
+  after a ;, tab or line break inside one, to defuse spreadsheet formula injection from
+  untrusted log content: Excel splits on ; where that is the system's list separator, as in
+  Turkish. The JSON export keeps the exact text.
   409: the range contains archived days, named in the detail. They would be missing
   from the file with no visible gap, so the export refuses rather than writing a
   quietly incomplete download — extract them first (POST /api/archive/hydrate).

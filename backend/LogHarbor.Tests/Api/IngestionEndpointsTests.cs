@@ -280,6 +280,28 @@ public sealed class IngestionEndpointsTests : IDisposable
         Assert.Equal("b7ad6b7169203331", matched.GetProperty("spanId").GetString());
     }
 
+    /// <summary>
+    /// Excel splits a .csv on the system's list separator, which is ';' in Turkish and most of
+    /// Europe. The quotes then sit in the middle of a cell and protect nothing, so a cell can also
+    /// begin after a ';' or a line break inside the message.
+    /// </summary>
+    [Theory]
+    [InlineData("=1+1", "\"'=1+1\"")]
+    [InlineData("order;=1+1", "\"order;'=1+1\"")]
+    [InlineData("order;\"=1+1", "\"order;'\"\"=1+1\"")]
+    [InlineData("order\n@SUM(1)", "\"order\n'@SUM(1)\"")]
+    [InlineData("order\r+1", "\"order\r'+1\"")]
+    [InlineData("order\t-1", "\"order\t'-1\"")]
+    [InlineData("a=1; b=2, c-d", "\"a=1; b=2, c-d\"")]
+    public async Task CsvExport_LeavesNoCellThatStartsAFormula(string message, string expectedCell)
+    {
+        var line = JsonSerializer.Serialize(
+            new Dictionary<string, string> { ["@t"] = "2026-07-13T10:00:00Z", ["@m"] = message });
+        await PostRawAsync(line, await CreateApiKeyAsync());
+
+        Assert.Contains($",{expectedCell},", await _client.GetStringAsync("/api/events/export?format=csv"));
+    }
+
     [Fact]
     public async Task CsvExport_IncludesTraceColumns()
     {
