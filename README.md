@@ -525,7 +525,7 @@ Environment variables (or `appsettings.json` under `LogHarbor:`):
 | `LogHarbor__RetentionDays` | 365 | Delete archived data older than N days |
 | `LogHarbor__Archive__CompressAfterDays` | 90 | Compress events older than N days (0 = off) |
 | `LogHarbor__Archive__HydrationKeepDays` | 1 | Keep an extracted archive day in the cache for N days |
-| `LogHarbor__Archive__MaxDatabaseBytes` | 0 (off) | Hard ceiling on the database file; over it the oldest days are dropped whatever their age. Any positive value must be at least 64 MB |
+| `LogHarbor__Archive__MaxDatabaseBytes` | 0 (off) | Hard ceiling on the database file; over it the oldest days in the database are dropped whatever their age; compressed archive files stay. Any positive value must be at least 64 MB |
 | `LogHarbor__ArchivePath` | `archive/` next to the database | Where compressed daily segments are written |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Seed the admin account on an empty user table |
 | `LogHarbor__AllowInsecureCookie` | `false` | Issue the session cookie without `Secure` so login works over plain HTTP (testing/LAN only; leave `false` behind an HTTPS proxy) |

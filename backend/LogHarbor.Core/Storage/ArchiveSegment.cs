@@ -76,8 +76,9 @@ public interface IArchiveStore
     /// <summary>Retention for disabled archiving: deletes hot events older than the UTC timestamp.</summary>
     Task<long> DeleteHotEventsBeforeAsync(string cutoffTimestamp, CancellationToken cancellationToken = default);
 
-    /// <summary>The earliest UTC day still holding data (hot events, segments or spans), or null when there
-    /// is none. The size cap walks forward from here, dropping whole days oldest-first.</summary>
+    /// <summary>The earliest UTC day with rows in the database (hot events or spans), or null when there
+    /// is none. The size cap walks forward from here, dropping whole days oldest-first; an archived day
+    /// is a file outside the database and does not count.</summary>
     Task<string?> GetOldestDataDayAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Reclaims free pages after archive/evict/retention deletions.</summary>

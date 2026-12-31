@@ -647,7 +647,7 @@ export const en = {
     deleteArchives: 'Delete archives older than',
     maxDatabase: 'Database size ceiling',
     maxDatabaseHint:
-      'Drops the oldest days once the database passes this, whatever their age. 0 disables it. Retention keeps data for a set time; this keeps the disk from running out before that time is up.',
+      'Drops the oldest days in the database once it passes this, whatever their age; archived days stay. 0 disables it. Retention keeps data for a set time; this keeps the disk from running out before that time is up.',
     megabytes: 'MB',
     days: 'days',
     saveArchive: 'Save archive settings',

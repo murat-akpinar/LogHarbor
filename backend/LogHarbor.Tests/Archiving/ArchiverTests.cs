@@ -539,23 +539,33 @@ public sealed class ArchiverTests : IDisposable
         Assert.Equal(6, remaining.Events.Count);
     }
 
-    /// <summary>An archived day exists only as a segment row plus a .br file, so the cap has to
-    /// remove both — a row without a file is the "file missing" state a restore produces.</summary>
+    /// <summary>Segment files are not part of the file the ceiling measures. Dropping them lost the
+    /// oldest history first and did not bring the database one byte closer to fitting.</summary>
     [Fact]
-    public async Task SizeCap_RemovesArchivedDaysAndTheirFiles()
+    public async Task SizeCap_KeepsArchivedDays_AndDropsWhatIsInTheDatabase()
     {
         await SeedTwoOldDaysAndOneRecentAsync();
-        var segments = await _archiver.RunArchiveAsync(Now);
-        Assert.NotEmpty(segments);
-        var files = Directory.GetFiles(_archiveDir, "*.br");
-        Assert.NotEmpty(files);
+        Assert.Equal(2, (await _archiver.RunArchiveAsync(Now)).Count);
 
         await SetSizeCapAsync(1);
         var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
 
-        Assert.True(result.DaysDropped > 0);
-        Assert.Empty(await _archiveStore.ListAsync());
-        Assert.Empty(Directory.GetFiles(_archiveDir, "*.br"));
+        Assert.Equal(1, result.DaysDropped); // 2026-07-12, the only day with rows
+        Assert.Equal(["2026-05-02", "2026-05-01"], (await _archiveStore.ListAsync()).Select(s => s.Day));
+        Assert.Equal(2, Directory.GetFiles(_archiveDir, "*.br").Length);
+        await HydrateAsync("2026-05-01");
+        var restored = await _eventStore.QueryAsync(new EventQuery(null, null, null, null, 100));
+        Assert.Equal(3, restored.Events.Count);
+    }
+
+    /// <summary>The forecast names the day the cap would drop next, so an archived day is not it.</summary>
+    [Fact]
+    public async Task OldestDataDay_IsTheOldestDayInTheDatabase()
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        await _archiver.RunArchiveAsync(Now);
+
+        Assert.Equal("2026-07-12", await _archiveStore.GetOldestDataDayAsync());
     }
 
     /// <summary>

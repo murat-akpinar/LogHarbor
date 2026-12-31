@@ -293,14 +293,10 @@ public sealed class SqliteArchiveStore : IArchiveStore
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        // hot rows and segments both count: after archiving, a day exists only as a segment,
-        // and late arrivals can leave hot rows for a day that already has one; spans count because
-        // they fill the same file
+        // spans count because they fill the same file as the events
         command.CommandText =
             "SELECT MIN(day) FROM (" +
             "  SELECT MIN(substr(timestamp, 1, 10)) AS day FROM events " +
-            "  UNION ALL " +
-            "  SELECT MIN(day) AS day FROM archive_segments " +
             "  UNION ALL " +
             "  SELECT MIN(substr(start_timestamp, 1, 10)) AS day FROM spans);";
         var value = await command.ExecuteScalarAsync(cancellationToken);

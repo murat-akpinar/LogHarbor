@@ -166,7 +166,7 @@ public sealed class Archiver
     }
 
     /// <summary>
-    /// Drops whole days oldest-first until the database fits under MaxDatabaseBytes.
+    /// Drops whole days from the database, oldest first, until it fits under MaxDatabaseBytes.
     /// </summary>
     /// <remarks>
     /// The emergency brake behind the three time settings. Those describe how long data
@@ -174,6 +174,9 @@ public sealed class Archiver
     /// take the server down while it still reported itself healthy. It deliberately overrides
     /// RetentionDays: keeping the configured history is worth less than staying able to accept
     /// the next event, and losing the oldest day is a better failure than losing all writes.
+    ///
+    /// Archived days stay: their files are not in the file being measured, so deleting them lost the
+    /// oldest history without freeing a byte of it. RetentionDays is what removes them.
     ///
     /// Extracted days go first and cost nothing: each is a second copy of a file that stays. Any
     /// viewer may extract, so without this, reading old days deleted the archive for good.
@@ -213,12 +216,6 @@ public sealed class Archiver
                 break; // nothing left to drop; the file is as small as it gets
             }
 
-            var segment = await _store.FindAsync(oldest, cancellationToken);
-            if (segment is not null)
-            {
-                await _store.DeleteSegmentAsync(oldest, cancellationToken);
-                File.Delete(SegmentPathOf(segment.FilePath));
-            }
             // everything before the NEXT day, i.e. exactly this day and anything older that
             // somehow survived — walking oldest-first means there should be nothing older
             var nextDayStart = SqliteArchiveStore.DayStart(SqliteArchiveStore.NextDay(oldest));
