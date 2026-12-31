@@ -31,7 +31,8 @@ range and Live are the app's shared ones, not a second pair with its own default
 - A **project** is `service.namespace`, OTel's own name for a group of services. An API key per
   project was the other way: it mixes them again behind a shared collector. A request that
   crosses projects belongs to each; a service that names none is under "No project".
-- While Live is on, requests that arrive are drawn as dots along their path. The first load,
+- While Live is on, requests that arrive are drawn as dots along their path; on a call that
+  failed the dot is red and stops short, so an outage shows where it is. The first load,
   another application and another range start with none.
 
 ## Approaches

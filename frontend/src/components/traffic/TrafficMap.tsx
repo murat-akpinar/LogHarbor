@@ -10,7 +10,7 @@ const FAILED = 'var(--color-level-error)'
 const MIN_WIDTH = 1.5
 const MAX_WIDTH = 6
 
-/** One hop takes as long as the lh-travel animation in index.css. */
+/** One hop takes as long as the lh-travel animation in index.css; lh-falter covers its way in that time too. */
 const HOP_MS = 700
 /** Requests that arrive in one refresh set off one after another, or they would hide each other. */
 const APART_MS = 200
@@ -27,7 +27,8 @@ interface TrafficMapProps {
 
 type Routes = ReturnType<typeof layoutServiceMap>['routes']
 
-/** The way each new request went, one dot a call, the next setting off as the last one lands. */
+/** The way each new request went, one dot a call, the next setting off as the last one lands.
+ *  A failed call stops short of what it called, whatever became of the request. */
 function Arrivals({ requests, routes }: { requests: TrafficRequest[]; routes: Routes }) {
   return requests.flatMap((request, order) =>
     request.hops.map((hop, step) => {
@@ -37,8 +38,8 @@ function Arrivals({ requests, routes }: { requests: TrafficRequest[]; routes: Ro
           key={`${request.traceId} ${linkKey(hop)}`}
           data-arrival={request.traceId}
           r={5}
-          fill={request.failed ? FAILED : 'var(--color-fg)'}
-          className="traffic-dot pointer-events-none"
+          fill={hop.failed ? FAILED : 'var(--color-fg)'}
+          className={`traffic-dot pointer-events-none ${hop.failed ? 'traffic-dot-failed' : ''}`}
           style={{
             offsetPath: `path("${routePath(route)}")`,
             '--delay': `${order * APART_MS + step * HOP_MS}ms`,

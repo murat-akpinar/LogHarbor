@@ -135,8 +135,8 @@ public sealed class TrafficSummarizerTests
             (newest.Name, newest.Service, newest.DurationMs, newest.Failed, newest.Start));
         Assert.Equal(
             [
-                new TrafficHop("gateway", "auth"), new TrafficHop("gateway", "payments"),
-                new TrafficHop("payments", "stripe"),
+                new TrafficHop("gateway", "auth", false), new TrafficHop("gateway", "payments", true),
+                new TrafficHop("payments", "stripe", true),
             ],
             newest.Hops);
     }
@@ -176,8 +176,8 @@ public sealed class TrafficSummarizerTests
         var summary = Summarize(null,
             Call("a", "1", null, "x"), Call("a", "2", "1", "y"), Call("a", "3", "2", "x"));
 
-        Assert.Equal([new TrafficHop("x", "y"), new TrafficHop("y", "x")],
-            summary.Links.Select(l => new TrafficHop(l.From, l.To)));
+        Assert.Equal([new TrafficHop("x", "y", false), new TrafficHop("y", "x", false)],
+            summary.Links.Select(l => new TrafficHop(l.From, l.To, false)));
     }
 
     [Fact]

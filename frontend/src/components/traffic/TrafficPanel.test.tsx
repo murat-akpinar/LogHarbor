@@ -18,7 +18,9 @@ vi.mock('../../api/stats', () => ({
 
 const request = (traceId: string, failed = false): TrafficRequest => ({
   traceId, start: '2026-07-24T00:05:00.0000000Z', name: 'POST /checkout', service: 'gateway',
-  durationMs: 293, failed, hops: [{ from: 'gateway', to: 'payments' }, { from: 'payments', to: 'stripe' }],
+  durationMs: 293, failed, hops: [
+    { from: 'gateway', to: 'payments', failed: false }, { from: 'payments', to: 'stripe', failed },
+  ],
 })
 
 const traffic = (over: Partial<Traffic> = {}): Traffic => ({
@@ -191,6 +193,25 @@ it('moves only the requests that arrive while it is open', async () => {
   await waitFor(() => expect(moving(container)).toEqual(['bb', 'bb']))
 })
 
+it('stops the dot short, in red, only on the call that failed', async () => {
+  const { container } = live()
+  await screen.findByRole('group', { name: 'Traffic map' })
+
+  // the request as a whole failed in one and recovered in the other: the dots look the same
+  const recovered = { ...request('cc', true), failed: false }
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ recent: [request('bb', true), recovered, request('aa')] }))
+  await refresh()
+
+  await waitFor(() => expect(moving(container)).toEqual(['bb', 'bb', 'cc', 'cc']))
+  const dots = [...container.querySelectorAll('[data-arrival]')]
+  expect(dots.map((dot) => [dot.getAttribute('fill'), dot.classList.contains('traffic-dot-failed')])).toEqual([
+    ['var(--color-fg)', false],
+    ['var(--color-level-error)', true],
+    ['var(--color-fg)', false],
+    ['var(--color-level-error)', true],
+  ])
+})
+
 it('does not set requests moving when another application is chosen or Live is switched off', async () => {
   const { container } = live()
   await screen.findByRole('group', { name: 'Traffic map' })
@@ -218,7 +239,7 @@ it('says what the colours and lines of the map mean', async () => {
     'Other colours: tell applications apart',
     'Thicker line: more calls',
     'Dashed box: outside system, sends no traces',
-    'Moving dot: a request that just arrived',
+    'Moving dot: a request that just arrived; red and stopping short where a call failed',
   ])
 })
 

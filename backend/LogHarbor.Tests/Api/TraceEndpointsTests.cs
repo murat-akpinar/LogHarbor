@@ -90,6 +90,34 @@ public sealed class TraceEndpointsTests : IDisposable
         Assert.Equal("worker", await Ask("&project="));
     }
 
+    [Fact]
+    public async Task Traffic_SaysWhichHopFailed_NotOnlyWhichRequest()
+    {
+        const string at = "2026-07-20T10:00:00.0000000Z";
+        static string Later(int ms) => $"2026-07-20T10:00:00.{ms:000}0000Z";
+        await _factory.Services.GetRequiredService<ISpanStore>().WriteBatchAsync(
+        [
+            // the shop goes on without its cache: the call failed, the request did not
+            new Span(0, "eeee", "s1", null, "GET /products", "server", "shop", at, 20, "ok", null, null, at),
+            new Span(0, "eeee", "s2", "s1", "INCR", "client", "shop", Later(1), 5, "error", null,
+                """{"peer.service":"shop-redis"}""", at),
+            // tried again and answered: one line on the map, and it is red there too
+            new Span(0, "eeee", "s3", "s1", "INCR", "client", "shop", Later(2), 5, "ok", null,
+                """{"peer.service":"shop-redis"}""", at),
+            new Span(0, "eeee", "s4", "s1", "SELECT", "client", "shop", Later(3), 5, "ok", null,
+                """{"peer.service":"shop-db"}""", at),
+        ]);
+
+        var answer = await _client.GetFromJsonAsync<JsonElement>(
+            "/api/stats/traffic?from=2026-07-20T10:00:00Z&to=2026-07-20T10:10:00Z");
+
+        var request = answer.GetProperty("recent").EnumerateArray().Single();
+        Assert.False(request.GetProperty("failed").GetBoolean());
+        Assert.Equal(
+            """[{"from":"shop","to":"shop-redis","failed":true},{"from":"shop","to":"shop-db","failed":false}]""",
+            request.GetProperty("hops").GetRawText());
+    }
+
     [Theory]
     [InlineData("from=nope&to=2026-07-18T10:10:00Z")]
     [InlineData("from=2026-07-18T10:10:00Z&to=2026-07-18T10:00:00Z")]

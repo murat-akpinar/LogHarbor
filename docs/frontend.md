@@ -524,7 +524,8 @@ superpowers/specs/2026-12-31-traffic-view-design.md.
     Colours go by the application list, so they differ from the ones inside a single trace.
     MapLegend under it says so in words: only red is a judgement.
   * While Live is on, a request that was not in the previous answer travels its hops as a dot
-    (hooks/useArrivals.ts, .traffic-dot). Changing application, range or Live starts over
+    (hooks/useArrivals.ts, .traffic-dot). On a hop whose call failed it is red and stops short
+    (.traffic-dot-failed), whether or not the request recovered; its other hops stay plain. Changing application, range or Live starts over
     with none, and so does another project. With reduced motion there are no dots, only the row's flash.
   * A row in the list opens the trace page. Its link carries no from/to, because those would
     pin the shared range and switch Live off for the way back.

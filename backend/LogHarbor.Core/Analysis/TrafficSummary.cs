@@ -12,7 +12,8 @@ public sealed record TrafficStop(string Name, bool External, int Column, long Ca
 
 public sealed record TrafficLink(string From, string To, long Calls, long Failed);
 
-public sealed record TrafficHop(string From, string To);
+/// <summary>Failed when any call of the request over this link did, as on the map.</summary>
+public sealed record TrafficHop(string From, string To, bool Failed);
 
 public sealed record TrafficRequest(
     string TraceId, string Start, string Name, string Service, double DurationMs, bool Failed,
@@ -239,8 +240,8 @@ public static class TrafficSummarizer
         request.Calls
             .Where(call => call.From is not null)
             .OrderBy(call => call.Start, StringComparer.Ordinal)
-            .Select(call => new TrafficHop(call.From!, call.To))
-            .Distinct()
+            .GroupBy(call => (From: call.From!, call.To))
+            .Select(link => new TrafficHop(link.Key.From, link.Key.To, link.Any(call => call.Failed)))
             .Take(MaxHops)
             .ToList());
 }

@@ -369,7 +369,7 @@ export const tr: Messages = {
     legendColors: 'Diğer renkler: uygulamaları ayırır',
     legendThick: 'Kalın çizgi: daha çok çağrı',
     legendDashed: 'Kesik çizgili kutu: iz göndermeyen dış sistem',
-    legendDot: 'Hareketli nokta: yeni gelen istek',
+    legendDot: 'Hareketli nokta: yeni gelen istek; çağrı hatalıysa kırmızı olur ve varmadan durur',
     calls: (name: string, calls: string, failed: string) => `${name}: ${calls} çağrı, ${failed} hatalı`,
     requestFailed: 'hatalı',
   },

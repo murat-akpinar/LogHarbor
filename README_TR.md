@@ -280,7 +280,7 @@ Sonda yoksa pano da yok.
 
 **Trafik** sekmesi, OpenTelemetry izi gönderen bütün istekleri tek bir canlı haritada gösterir:
 üstte dakikadaki istek, hata oranı ve p95, altta son istekler. Çok kullanılan yol kalın, hatalı yol
-kırmızıdır; yeni istekler çizgilerde akar. Yalnızca bir uygulamadan geçen istekleri görmek için onu
+kırmızıdır; yeni istekler çizgilerde akar, hatalı çağrıda kırmızı olup yarı yolda durur. Yalnızca bir uygulamadan geçen istekleri görmek için onu
 seç ya da kutusuna tıkla; bir isteği oynatmak için listede ona tıkla. Haritanın altında renklerin
 açıklaması vardır: yalnızca kırmızı sorun demektir, diğer renkler uygulamaları ayırır.
 

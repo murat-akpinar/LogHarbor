@@ -207,7 +207,7 @@ export interface TrafficRequest {
   service: string
   durationMs: number
   failed: boolean
-  hops: { from: string; to: string }[]
+  hops: { from: string; to: string; failed: boolean }[]
 }
 
 /** Every traced request of a window. `from` is where the figures really begin, later than asked

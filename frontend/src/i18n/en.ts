@@ -375,7 +375,7 @@ export const en = {
     legendColors: 'Other colours: tell applications apart',
     legendThick: 'Thicker line: more calls',
     legendDashed: 'Dashed box: outside system, sends no traces',
-    legendDot: 'Moving dot: a request that just arrived',
+    legendDot: 'Moving dot: a request that just arrived; red and stopping short where a call failed',
     calls: (name: string, calls: string, failed: string) => `${name}: ${calls} calls, ${failed} failed`,
     requestFailed: 'failed',
   },
