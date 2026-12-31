@@ -73,4 +73,14 @@ public sealed class LdapLoginLoggingTests : IAsyncLifetime
         var line = Assert.Single(_logs.Messages, message => message.Contains("LDAP sign-in refused"));
         Assert.True(line.Length < 200, $"log line was {line.Length} characters");
     }
+
+    [Fact]
+    public async Task TheLine_SaysWhereTheAttemptCameFrom()
+    {
+        _client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.7");
+        await AttemptAsync("ada");
+
+        var line = Assert.Single(_logs.Messages, message => message.Contains("LDAP sign-in refused"));
+        Assert.StartsWith("LDAP sign-in refused for ada from 203.0.113.7: ", line);
+    }
 }

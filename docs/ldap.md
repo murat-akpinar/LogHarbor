@@ -47,9 +47,9 @@ groups" are both answers an attacker would like:
 
 ```
 warn: LogHarbor.Ldap[0]
-      LDAP sign-in refused for jdoe: in none of the configured groups (1 membership(s) found)
+      LDAP sign-in refused for jdoe from 10.0.0.5: in none of the configured groups (1 membership(s) found)
 warn: LogHarbor.Ldap[0]
-      LDAP sign-in refused for jdoe: the directory rejected the credentials
+      LDAP sign-in refused for jdoe from 10.0.0.5: the directory rejected the credentials
 ```
 
 That line is where to look when someone says they cannot sign in, and the two reasons above

@@ -56,6 +56,10 @@ POST /api/auth/password  body { currentPassword, newPassword }  changes the call
                          and ends the account's other sessions; this one gets a new cookie
                          204 | 400 (newPassword under 8 chars, or same as the current one)
                          401 (no session, or currentPassword wrong) | 429, rate limited like login
+A refused sign-in or a wrong currentPassword is one warning in the server log: the username, cut to
+64 characters, and the client address, never the password. The address names X-Forwarded-For too when
+the request carries it; that part is the client's own claim. A 429 is not logged.
+
 GET  /api/auth/status    200: { "authRequired": bool, "authenticated": bool, "username": string|null,
                                 "role": "admin"|"viewer", "mustChangePassword": bool,
                                 "ldapEnabled": bool }

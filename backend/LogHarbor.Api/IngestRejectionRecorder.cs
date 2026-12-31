@@ -64,7 +64,7 @@ public sealed class IngestRejectionRecorder
     /// <summary>Who sent it, for the rejection that has no API key to name. The socket address
     /// is what actually connected; X-Forwarded-For is the client's own claim, so both are kept
     /// and neither decides anything — this string is only ever displayed.</summary>
-    private static string? ClientOf(HttpContext context)
+    public static string? ClientOf(HttpContext context)
     {
         var remote = context.Connection.RemoteIpAddress?.ToString();
         var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();

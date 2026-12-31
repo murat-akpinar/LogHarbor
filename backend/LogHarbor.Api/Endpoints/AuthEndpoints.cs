@@ -21,6 +21,8 @@ public static class AuthEndpoints
 
     private const int MaxLoggedUsernameLength = 64;
 
+    private const string AuthLogCategory = "LogHarbor.Auth";
+
     public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
     public static void MapAuth(this IEndpointRouteBuilder app)
@@ -76,10 +78,17 @@ public static class AuthEndpoints
         var viaDirectory = string.Equals(request.Method, LdapMethod, StringComparison.OrdinalIgnoreCase);
         var user = viaDirectory
             ? await AuthenticateLdapAsync(
-                request, settingsStore, ldap, loggerFactory.CreateLogger("LogHarbor.Ldap"), cancellationToken)
+                request, IngestRejectionRecorder.ClientOf(context), settingsStore, ldap,
+                loggerFactory.CreateLogger("LogHarbor.Ldap"), cancellationToken)
             : await userStore.AuthenticateAsync(request.Username, request.Password, cancellationToken);
         if (user is null)
         {
+            if (!viaDirectory)
+            {
+                loggerFactory.CreateLogger(AuthLogCategory).LogWarning(
+                    "Sign-in refused for {Username} from {Client}: wrong username or password",
+                    ForLog(request.Username), IngestRejectionRecorder.ClientOf(context));
+            }
             return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Invalid credentials");
         }
 
@@ -116,6 +125,7 @@ public static class AuthEndpoints
     /// </remarks>
     private static async Task<User?> AuthenticateLdapAsync(
         LoginRequest request,
+        string? client,
         ISettingsStore settingsStore,
         ILdapAuthenticator ldap,
         ILogger logger,
@@ -134,7 +144,8 @@ public static class AuthEndpoints
         // the caller gets 401 and nothing else whichever of these it was; the operator needs to
         // know which, or a misconfigured baseDn is indistinguishable from a typo'd password
         logger.LogWarning(
-            "LDAP sign-in refused for {Username}: {Reason}", ForLog(request.Username), result.Failure);
+            "LDAP sign-in refused for {Username} from {Client}: {Reason}",
+            ForLog(request.Username), client, result.Failure);
         return null;
     }
 
@@ -168,6 +179,7 @@ public static class AuthEndpoints
         HttpContext context,
         IUserStore userStore,
         AuthService authService,
+        ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var username = context.User.Identity?.Name;
@@ -195,6 +207,9 @@ public static class AuthEndpoints
         var user = await userStore.AuthenticateAsync(username, request.CurrentPassword, cancellationToken);
         if (user is null)
         {
+            loggerFactory.CreateLogger(AuthLogCategory).LogWarning(
+                "Password change refused for {Username} from {Client}: wrong current password",
+                ForLog(username), IngestRejectionRecorder.ClientOf(context));
             return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Invalid credentials");
         }
 
