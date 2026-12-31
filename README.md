@@ -58,8 +58,13 @@ or without compose:
 
 ```bash
 docker build -t logharbor .
-docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data logharbor
+docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
+  --cap-drop ALL --log-driver local logharbor
 ```
+
+`--log-driver local` caps the container's own log at 100 MB, which Docker otherwise keeps
+forever, and `--cap-drop ALL` drops privileges LogHarbor does not use. `docker-compose.yml`
+already sets both.
 
 Open http://localhost:5000 and sign in with **admin / admin**. LogHarbor immediately asks for a
 new password and refuses every other request until you set one, so the default never survives
@@ -106,7 +111,7 @@ Or add it to the `environment:` block in `docker-compose.yml`, then `docker comp
 
 ```yaml
     environment:
-      - LogHarbor__AllowInsecureCookie=true
+      LogHarbor__AllowInsecureCookie: "true"
 ```
 
 Now log in with **admin / admin** over HTTP and set a new password when prompted. Leave this off
@@ -120,7 +125,7 @@ address:
 
 ```yaml
     environment:
-      - LogHarbor__KnownProxies__0=172.18.0.2     # the proxy, as LogHarbor sees it
+      LogHarbor__KnownProxies__0: 172.18.0.2     # the proxy, as LogHarbor sees it
 ```
 
 Without it, every request arrives wearing the proxy's address, and the login rate limiter —

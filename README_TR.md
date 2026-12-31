@@ -59,8 +59,13 @@ compose olmadan:
 
 ```bash
 docker build -t logharbor .
-docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data logharbor
+docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
+  --cap-drop ALL --log-driver local logharbor
 ```
+
+`--log-driver local`, container'ın kendi logunu 100 MB ile sınırlar; Docker onu yoksa sonsuza
+kadar saklar. `--cap-drop ALL`, LogHarbor'ın kullanmadığı yetkileri bırakır. `docker-compose.yml`
+ikisini de zaten içeriyor.
 
 http://localhost:5000 adresini aç ve **admin / admin** ile gir. LogHarbor hemen yeni bir parola
 ister ve o parolayı belirleyene kadar başka hiçbir isteğe cevap vermez; yani varsayılan parola
@@ -108,7 +113,7 @@ Ya da `docker-compose.yml` içindeki `environment:` bloğuna ekle, sonra `docker
 
 ```yaml
     environment:
-      - LogHarbor__AllowInsecureCookie=true
+      LogHarbor__AllowInsecureCookie: "true"
 ```
 
 Artık düz HTTP üzerinden **admin / admin** ile girip istendiğinde yeni parolanı belirleyebilirsin.
@@ -123,7 +128,7 @@ adresine ayarla:
 
 ```yaml
     environment:
-      - LogHarbor__KnownProxies__0=172.18.0.2     # LogHarbor'ın gördüğü haliyle proxy
+      LogHarbor__KnownProxies__0: 172.18.0.2     # LogHarbor'ın gördüğü haliyle proxy
 ```
 
 Bu olmadan her istek proxy'nin adresiyle gelir ve giriş hız sınırı — istemci başına dakikada on

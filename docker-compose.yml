@@ -8,13 +8,22 @@ services:
     volumes:
       - logharbor-data:/data
     environment:
-      - LOGHARBOR_ADMIN_PASSWORD=${LOGHARBOR_ADMIN_PASSWORD:-}
-#     - LogHarbor__AllowInsecureCookie=true # For HTTP
-#     - LogHarbor__KnownProxies__0=172.18.0.2 # Behind a reverse proxy: its address, or one
+      LOGHARBOR_ADMIN_PASSWORD: ${LOGHARBOR_ADMIN_PASSWORD:-}
+#     LogHarbor__AllowInsecureCookie: "true" # For HTTP
+#     LogHarbor__KnownProxies__0: 172.18.0.2 # Behind a reverse proxy: its address, or one
 #       client's ten wrong passwords lock out everyone (README "Behind a reverse proxy")
     # health status is inherited from the Dockerfile HEALTHCHECK (GET /healthz)
+    # the image runs as a non-root user on a port above 1024, so it needs no capability at all
+    cap_drop:
+      - ALL
     security_opt:
       - no-new-privileges:true
+    # Docker's default driver never rotates, and refused requests are logged; this one keeps
+    # 5 files of 20 MB, compressed
+    logging:
+      driver: local
+    # ASP.NET Core gives open requests up to 30 s to finish; Compose would kill it after 10
+    stop_grace_period: 30s
     restart: unless-stopped
 
 volumes:
