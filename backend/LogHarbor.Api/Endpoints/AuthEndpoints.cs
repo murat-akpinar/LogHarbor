@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using LogHarbor.Api.Auth;
 using LogHarbor.Core.Auth;
+using LogHarbor.Core.Events;
 using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Api.Endpoints;
@@ -149,9 +150,7 @@ public static class AuthEndpoints
         {
             return "(empty)";
         }
-        var clean = new string(username.Take(MaxLoggedUsernameLength)
-            .Select(c => char.IsControl(c) ? '?' : c).ToArray());
-        return username.Length > MaxLoggedUsernameLength ? clean + "…" : clean;
+        return DisplayName.Clean(username, MaxLoggedUsernameLength);
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext context)

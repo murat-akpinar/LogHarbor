@@ -10,12 +10,12 @@ public static class DisplayName
 {
     public const int MaxLength = 100;
 
-    public static string Clean(string name)
+    public static string Clean(string name, int maxLength = MaxLength)
     {
         var clean = new StringBuilder();
         foreach (var rune in name.EnumerateRunes())
         {
-            if (clean.Length + rune.Utf16SequenceLength > MaxLength)
+            if (clean.Length + rune.Utf16SequenceLength > maxLength)
             {
                 break;
             }

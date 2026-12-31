@@ -57,37 +57,20 @@ public sealed class LdapLoginLoggingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DirectionCharacterInTheUsername_CannotReorderTheLogLine()
+    {
+        await AttemptAsync("kotu\u202Eesrever");
+
+        var line = Assert.Single(_logs.Messages, message => message.Contains("LDAP sign-in refused"));
+        Assert.DoesNotContain('\u202E', line);
+    }
+
+    [Fact]
     public async Task OverlongUsername_IsTruncatedInTheLog()
     {
         await AttemptAsync(new string('a', 500));
 
         var line = Assert.Single(_logs.Messages, message => message.Contains("LDAP sign-in refused"));
         Assert.True(line.Length < 200, $"log line was {line.Length} characters");
-    }
-
-    private sealed class CapturingLoggerProvider : ILoggerProvider
-    {
-        public List<string> Messages { get; } = [];
-
-        public ILogger CreateLogger(string categoryName) => new Capturing(Messages);
-
-        public void Dispose() { }
-
-        private sealed class Capturing(List<string> messages) : ILogger
-        {
-            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-
-            public bool IsEnabled(LogLevel logLevel) => true;
-
-            public void Log<TState>(
-                LogLevel logLevel, EventId eventId, TState state, Exception? exception,
-                Func<TState, Exception?, string> formatter)
-            {
-                lock (messages)
-                {
-                    messages.Add(formatter(state, exception));
-                }
-            }
-        }
     }
 }

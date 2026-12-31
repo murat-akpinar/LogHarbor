@@ -1,3 +1,4 @@
+using LogHarbor.Core.Events;
 using LogHarbor.Core.Storage;
 using LogHarbor.Core.Telemetry;
 
@@ -10,6 +11,10 @@ namespace LogHarbor.Api;
 /// </summary>
 public sealed class IngestRejectionRecorder
 {
+    // a rejected request needs no key, so its text is written by anyone who can reach the port:
+    // uncapped, a loop of 20 KB headers filled the disk through the log
+    private const int MaxTextLength = 200;
+
     private readonly IIngestRejectionStore _store;
     private readonly ILogger<IngestRejectionRecorder> _logger;
 
@@ -25,9 +30,10 @@ public sealed class IngestRejectionRecorder
         HttpContext context, string reason, string? detail, CancellationToken cancellationToken)
     {
         var apiKeyId = ApiKeyIdOf(context);
-        var path = context.Request.Path.ToString();
+        var path = DisplayName.Clean(context.Request.Path.ToString(), MaxTextLength);
         var client = ClientOf(context);
-        var userAgent = context.Request.Headers.UserAgent.ToString();
+        var userAgent = DisplayName.Clean(context.Request.Headers.UserAgent.ToString(), MaxTextLength);
+        detail = detail is null ? null : DisplayName.Clean(detail, MaxTextLength);
 
         // the key id, never the token (rules.md SECURITY)
         _logger.LogWarning(
@@ -66,7 +72,7 @@ public sealed class IngestRejectionRecorder
         {
             return remote;
         }
-        var claimed = forwarded.Split(',')[0].Trim();
+        var claimed = DisplayName.Clean(forwarded.Split(',')[0].Trim());
         return remote is null ? claimed : $"{claimed} via {remote}";
     }
 }
