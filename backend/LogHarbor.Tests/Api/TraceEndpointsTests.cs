@@ -91,6 +91,35 @@ public sealed class TraceEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Traffic_ABusyProject_NeitherShortensNorHidesAQuietOne()
+    {
+        const string window = "from=2026-07-21T10:00:00Z&to=2026-07-21T10:10:00Z";
+        static Span Tick(string trace, string start, string? project) =>
+            new(0, trace, "s1", null, "tick", "server", "web", start, 5, "ok", null, null, start, project);
+        await _factory.Services.GetRequiredService<ISpanStore>().WriteBatchAsync(
+        [
+            Tick("quiet", "2026-07-21T10:00:01.0000000Z", "quiet"),
+            Tick("nameless", "2026-07-21T10:00:02.0000000Z", null),
+            // one more than a single answer reads, all of it newer than the quiet project's request
+            .. Enumerable.Range(0, 20_001).Select(i =>
+                Tick($"busy{i}", $"2026-07-21T10:05:00.{i:0000000}Z", "busy")),
+        ]);
+
+        async Task<JsonElement> Ask(string choice) =>
+            await _client.GetFromJsonAsync<JsonElement>($"/api/stats/traffic?{window}{choice}");
+        static (long, bool) Read(JsonElement answer) =>
+            (answer.GetProperty("requests").GetProperty("total").GetInt64(), answer.GetProperty("truncated").GetBoolean());
+
+        Assert.Equal((1, false), Read(await Ask("&project=quiet")));
+        Assert.Equal((1, false), Read(await Ask("&project=")));
+        Assert.Equal((20_000, true), Read(await Ask("&project=busy")));
+        var all = await Ask("");
+        Assert.Equal((20_000, true), Read(all));
+        // still offered: otherwise nobody could choose it
+        Assert.Equal(["", "busy", "quiet"], all.GetProperty("projects").EnumerateArray().Select(p => p.GetString()));
+    }
+
+    [Fact]
     public async Task Traffic_SaysWhichHopFailed_NotOnlyWhichRequest()
     {
         const string at = "2026-07-20T10:00:00.0000000Z";

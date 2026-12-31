@@ -333,13 +333,15 @@ GET /api/stats/traffic
   project keeps the requests that touched a service of that project (service.namespace), whole,
   so a request between two projects is in both. project= with nothing after it means the
   services that name none; leave it out for all. stop is looked for among what project keeps.
-  projects lists the ones seen in the window (busiest 100, by name) whatever is chosen, with ""
+  projects lists the ones seen in the window (100 at most, the busiest first in line, by name)
+  whatever is chosen and however few spans were read, with ""
   for services without one. applications lists the services that reported a span in the window
   (busiest 100, by name), those of the project alone when one is chosen, whatever stop says.
   Two projects with a service of the same name share one stop until one of them is chosen.
   calls are arrivals at a stop; a service's internal spans are not counted. external: named
   only by its caller (peer.service, db.system.name, db.system, messaging.system).
-  Limits: the newest 20,000 spans are read. Past that truncated is true and `from` is later
+  Limits: the newest 20,000 spans are read, those of the project alone when one is chosen, so
+  a busy project does not shorten a quiet one's window. Past that truncated is true and `from` is later
   than asked for; requests before it are left out whole, so a rate must divide by from..to
   of the answer. Past 40 stops or 120 links mapTooLarge is true and both lists are empty.
   recent holds the newest 20 requests, hops their links in the order they were reached;

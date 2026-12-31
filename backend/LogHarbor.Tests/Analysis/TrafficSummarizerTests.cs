@@ -19,7 +19,7 @@ public sealed class TrafficSummarizerTests
     private static TrafficSummary Summarize(string? stop, params TrafficSpan[] spans) => InProject(null, stop, spans);
 
     private static TrafficSummary InProject(string? project, string? stop, params TrafficSpan[] spans) =>
-        TrafficSummarizer.Summarize(new TrafficSpans(spans, From, false), To, project, stop, buckets: 10);
+        TrafficSummarizer.Summarize(new TrafficSpans(spans, From, false, []), To, project, stop, buckets: 10);
 
     /// <summary>gateway -> payments -> stripe, and gateway -> auth.</summary>
     private static TrafficSpan[] Checkout(string trace, double at, bool declined = false) =>
@@ -226,7 +226,7 @@ public sealed class TrafficSummarizerTests
     {
         var end = DateTimeOffset.MaxValue;
 
-        var summary = TrafficSummarizer.Summarize(new TrafficSpans([], end.AddTicks(-2), false), end, project: null, stop: null, 10);
+        var summary = TrafficSummarizer.Summarize(new TrafficSpans([], end.AddTicks(-2), false, []), end, project: null, stop: null, 10);
 
         Assert.Equal(10, summary.Buckets.Count);
     }
@@ -302,6 +302,20 @@ public sealed class TrafficSummarizerTests
 
         Assert.Equal(["", "shop"], Summarize(null, spans).Projects);
         Assert.Equal(["a"], Traces(InProject("shop", null, spans)));
+    }
+
+    [Fact]
+    public void ProjectsWithoutARequestInTheRead_AreListedAfterTheBusiest()
+    {
+        TrafficSpan[] spans = [Call("a", "1", null, "web", project: "shop")];
+        var many = Enumerable.Range(0, 150).Select(i => $"a{i:000}").Append("shop").ToList();
+
+        var few = TrafficSummarizer.Summarize(new TrafficSpans(spans, From, true, ["", "hr", "shop"]), To, null, null, 10);
+        Assert.Equal(["", "hr", "shop"], few.Projects);
+        // the one with requests keeps its place when the list is full
+        var full = TrafficSummarizer.Summarize(new TrafficSpans(spans, From, true, many), To, null, null, 10);
+        Assert.Equal(100, full.Projects.Count);
+        Assert.Contains("shop", full.Projects);
     }
 
     [Fact]

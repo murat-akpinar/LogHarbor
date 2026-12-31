@@ -148,32 +148,79 @@ public sealed class SqliteSpanStore : ISpanStore
         $"substr(s.service, 1, {MaxReadNameLength}), {PeerColumn}, s.start_timestamp, s.duration_ms, s.status_code, " +
         $"substr(s.project, 1, {MaxReadNameLength})";
 
-    // The window's own spans come first and always fit. What the same traces have outside it is
+    private const string InWindow = "s.start_timestamp >= @from AND s.start_timestamp < @to";
+
+    // The window's own spans come first and always fit. What the same traces have elsewhere is
     // limited apart from them: a sender that reuses one trace id brings its whole history along,
     // and under one shared limit that history pushed everybody else's requests out.
-    private static readonly string TrafficQuery =
-        $"SELECT {TrafficColumns} FROM spans s WHERE s.start_timestamp >= @from AND s.start_timestamp < @to " +
+    private static string TrafficQuery(string own) =>
+        $"SELECT {TrafficColumns} FROM spans s WHERE {own} " +
         "UNION ALL " +
         $"SELECT * FROM (SELECT {TrafficColumns} " +
-        "FROM (SELECT DISTINCT trace_id FROM spans WHERE start_timestamp >= @from AND start_timestamp < @to) t " +
+        $"FROM (SELECT DISTINCT s.trace_id FROM spans s WHERE {own}) t " +
         "CROSS JOIN spans s ON s.trace_id = t.trace_id " +
-        "WHERE s.start_timestamp < @from OR s.start_timestamp >= @to LIMIT @maxSpans);";
+        $"WHERE NOT ({own}) LIMIT @maxSpans);";
+
+    /// <summary>Names are whatever a sender wrote, so what is walked to find a window's is capped.
+    /// Past it a name is listed only when its spans are among those read, and can still be chosen.</summary>
+    private const int MaxStoredProjects = 1000;
+
+    /// <summary>Stored spellings of one shown name (DisplayName) read together. SQLite refuses an
+    /// expression a thousand terms deep, and one is the normal case.</summary>
+    private const int MaxSpellings = 100;
+
+    // jumps from one name to the next in ix_spans_project; DISTINCT would read every span
+    private static readonly string ProjectsQuery =
+        "WITH RECURSIVE named(project) AS (SELECT MIN(project) FROM spans UNION ALL " +
+        "SELECT (SELECT MIN(s.project) FROM spans s WHERE s.project > named.project) FROM named " +
+        $"WHERE named.project IS NOT NULL LIMIT {MaxStoredProjects}) " +
+        $"SELECT n.project, substr(n.project, 1, {MaxReadNameLength}) FROM named n WHERE n.project IS NOT NULL " +
+        $"AND EXISTS (SELECT 1 FROM spans s WHERE s.project = n.project AND {InWindow}) " +
+        $"UNION ALL SELECT NULL, NULL WHERE EXISTS (SELECT 1 FROM spans s WHERE s.project IS NULL AND {InWindow});";
 
     public async Task<TrafficSpans> GetTrafficAsync(
-        DateTimeOffset from, DateTimeOffset to, int maxSpans, CancellationToken cancellationToken = default)
+        DateTimeOffset from, DateTimeOffset to, int maxSpans, string? project = null,
+        CancellationToken cancellationToken = default)
     {
         using var connection = _db.OpenConnection();
-        // one snapshot for both reads: spans arriving in between would pass the limit just measured
+        // one snapshot for all reads: spans arriving in between would pass the limit just measured
         using var transaction = connection.BeginTransaction(deferred: true);
-        var newestLeftOut = await FindNewestLeftOutAsync(connection, from, to, maxSpans, cancellationToken);
-        var start = newestLeftOut?.AddTicks(1) ?? from;
+        var stored = await ReadProjectsAsync(connection, from, to, cancellationToken);
+        var projects = stored.Select(name => name.Shown).Distinct().ToList();
+        // the name itself first: both caps keep what sorts first, and whoever holds an ingestion
+        // key could fill them with other names until this one was not looked for at all
+        string?[] asChosen = project is null ? [] : project.Length == 0 ? [null, ""] : [project];
+        var spellings = asChosen
+            .Union(stored.Where(name => name.Shown == project).Select(name => name.Stored))
+            .Take(MaxSpellings)
+            .ToList();
 
         using var command = connection.CreateCommand();
-        command.CommandText = TrafficQuery;
-        command.Parameters.AddWithValue("@from", ClefParser.FormatTimestamp(start));
+        var own = InWindow;
+        if (project is not null)
+        {
+            // IS and not =, so that it finds the spans without a project as well
+            own += $" AND ({string.Join(" OR ", spellings.Select((_, index) => $"s.project IS @project{index}"))})";
+            for (var index = 0; index < spellings.Count; index++)
+            {
+                command.Parameters.AddWithValue($"@project{index}", (object?)spellings[index] ?? DBNull.Value);
+            }
+        }
+        command.Parameters.AddWithValue("@from", ClefParser.FormatTimestamp(from));
         command.Parameters.AddWithValue("@to", ClefParser.FormatTimestamp(to));
         command.Parameters.AddWithValue("@maxSpans", maxSpans);
 
+        var newestLeftOut = await FindNewestLeftOutAsync(command, own, cancellationToken);
+        var start = newestLeftOut?.AddTicks(1) ?? from;
+        command.Parameters["@from"].Value = ClefParser.FormatTimestamp(start);
+        command.CommandText = TrafficQuery(own);
+        return new TrafficSpans(
+            await ReadTrafficAsync(command, cancellationToken), start, newestLeftOut is not null, projects);
+    }
+
+    private static async Task<List<TrafficSpan>> ReadTrafficAsync(
+        SqliteCommand command, CancellationToken cancellationToken)
+    {
         var spans = new List<TrafficSpan>();
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
@@ -190,21 +237,34 @@ public sealed class SqliteSpanStore : ISpanStore
                 reader.GetString(8) == "error",
                 reader.IsDBNull(9) ? null : reader.GetString(9)));
         }
-        return new TrafficSpans(spans, start, newestLeftOut is not null);
+        return spans;
     }
 
-    /// <summary>Start of the newest span that does not fit in maxSpans; null when all of them fit.</summary>
-    private static async Task<DateTimeOffset?> FindNewestLeftOutAsync(
-        SqliteConnection connection, DateTimeOffset from, DateTimeOffset to, int maxSpans,
-        CancellationToken cancellationToken)
+    /// <summary>The projects with a span in the window, as stored and as shown; none is null and "".</summary>
+    private static async Task<List<(string? Stored, string Shown)>> ReadProjectsAsync(
+        SqliteConnection connection, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
         using var command = connection.CreateCommand();
-        command.CommandText =
-            "SELECT start_timestamp FROM spans WHERE start_timestamp >= @from AND start_timestamp < @to " +
-            "ORDER BY start_timestamp DESC LIMIT 1 OFFSET @maxSpans;";
+        command.CommandText = ProjectsQuery;
         command.Parameters.AddWithValue("@from", ClefParser.FormatTimestamp(from));
         command.Parameters.AddWithValue("@to", ClefParser.FormatTimestamp(to));
-        command.Parameters.AddWithValue("@maxSpans", maxSpans);
+
+        var projects = new List<(string? Stored, string Shown)>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            projects.Add(reader.IsDBNull(0) ? (null, "") : (reader.GetString(0), DisplayName.Clean(reader.GetString(1))));
+        }
+        return projects;
+    }
+
+    /// <summary>Start of the newest span that does not fit in @maxSpans; null when all of them fit.</summary>
+    private static async Task<DateTimeOffset?> FindNewestLeftOutAsync(
+        SqliteCommand command, string own, CancellationToken cancellationToken)
+    {
+        command.CommandText =
+            $"SELECT s.start_timestamp FROM spans s WHERE {own} " +
+            "ORDER BY s.start_timestamp DESC LIMIT 1 OFFSET @maxSpans;";
         return await command.ExecuteScalarAsync(cancellationToken) is string text
             && TimestampParsing.TryParseUtc(text, out var start) ? start : null;
     }

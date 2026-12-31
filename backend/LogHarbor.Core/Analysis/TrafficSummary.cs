@@ -83,7 +83,12 @@ public static class TrafficSummarizer
             ClefParser.FormatTimestamp(read.From),
             ClefParser.FormatTimestamp(to),
             read.Truncated,
-            Busiest(requests, MaxProjects, request => request.Applications.Select(application => application.Project)),
+            Busiest(requests, MaxProjects, request => request.Applications.Select(application => application.Project))
+                // a project can be in the window and not among the spans read
+                .Union(read.Projects)
+                .Take(MaxProjects)
+                .Order(StringComparer.Ordinal)
+                .ToList(),
             Busiest(inProject, MaxApplications, request => request.Applications
                 .Where(application => application.Service != NoService
                     && (project is null || application.Project == project))

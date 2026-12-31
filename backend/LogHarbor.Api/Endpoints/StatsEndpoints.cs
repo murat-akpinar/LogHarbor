@@ -225,7 +225,7 @@ public static class StatsEndpoints
             return Problems.BadRequest("Invalid query", $"project and stop must be at most {DisplayName.MaxLength} characters.");
         }
 
-        var spans = await spanStore.GetTrafficAsync(fromValue, toValue, MaxTrafficSpans, cancellationToken);
+        var spans = await spanStore.GetTrafficAsync(fromValue, toValue, MaxTrafficSpans, project, cancellationToken);
         var chosen = string.IsNullOrEmpty(stop) ? null : stop;
         return Results.Ok(TrafficSummarizer.Summarize(spans, toValue, project, chosen, buckets));
     }

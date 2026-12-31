@@ -46,7 +46,8 @@ range and Live are the app's shared ones, not a second pair with its own default
 
 ## Limits
 
-- The newest 20,000 spans of the window. When there are more, the window is shortened to
+- The newest 20,000 spans of the window, or of the chosen project in it: with fifty projects one
+  shared limit left each a few minutes of an hour. When there are more, the window is shortened to
   what they cover, `truncated` is set, the page says so, and the rates use the shorter window.
 - Past 40 stops or 120 links there is no map, only a note to choose an application.
 - Names are cleaned of control and direction characters and cut to 100 characters, on the server.

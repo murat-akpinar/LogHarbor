@@ -7,8 +7,10 @@ public sealed record TrafficSpan(
     string StartTimestamp, double DurationMs, bool Failed, string? Project = null);
 
 /// <summary>Every trace that touched [From, to), with its spans from outside it. When Truncated,
-/// From is later than what was asked for.</summary>
-public sealed record TrafficSpans(IReadOnlyList<TrafficSpan> Spans, DateTimeOffset From, bool Truncated);
+/// From is later than what was asked for. Projects are all those with a span in the window as asked
+/// for, by the name a reader sees; spans without one count as "".</summary>
+public sealed record TrafficSpans(IReadOnlyList<TrafficSpan> Spans, DateTimeOffset From, bool Truncated,
+    IReadOnlyList<string> Projects);
 
 public interface ISpanStore
 {
@@ -20,9 +22,12 @@ public interface ISpanStore
 
     /// <summary>The traces with a span in [from, to). Past maxSpans spans the window is shortened
     /// from its old end, so what is returned is complete rather than sampled. At most maxSpans more
-    /// come from outside the window, enough unless a sender keeps reusing one trace id.</summary>
+    /// come from outside the window, enough unless a sender keeps reusing one trace id. With a project
+    /// only its own spans count towards the window's limit, and its traces still come whole; "" means
+    /// the spans without one.</summary>
     Task<TrafficSpans> GetTrafficAsync(
-        DateTimeOffset from, DateTimeOffset to, int maxSpans, CancellationToken cancellationToken = default);
+        DateTimeOffset from, DateTimeOffset to, int maxSpans, string? project = null,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Deletes spans that started before cutoffUtc; returns the count removed.</summary>
     Task<long> DeleteSpansOlderThanAsync(string cutoffUtc, CancellationToken cancellationToken = default);

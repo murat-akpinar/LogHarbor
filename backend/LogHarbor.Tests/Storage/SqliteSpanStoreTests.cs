@@ -59,7 +59,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             "FROM pragma_index_list('spans') i ORDER BY 1);";
 
         Assert.Equal(
-            "ix_spans_start(start_timestamp),ux_spans_identity(trace_id,span_id)",
+            "ix_spans_project(project,start_timestamp),ix_spans_start(start_timestamp),ux_spans_identity(trace_id,span_id)",
             command.ExecuteScalar());
     }
 
@@ -186,6 +186,51 @@ public sealed class SqliteSpanStoreTests : IDisposable
         var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 10);
 
         Assert.Equal(peer, read.Spans.Single().Peer);
+    }
+
+    [Fact]
+    public async Task GetTraffic_OfOneProject_BringsItsTracesWhole_AndCountsOnlyItsOwnSpans()
+    {
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("shop", "2026-07-18T10:00:01.0000000Z", traceId: "both") with { Project = "shop" },
+            MakeSpan("hr", "2026-07-18T10:00:02.0000000Z", traceId: "both", parent: "shop") with { Project = "hr" },
+            MakeSpan("x", "2026-07-18T10:00:03.0000000Z", traceId: "xxxx") with { Project = "hr" },
+            // the same name to a reader, stored with a character nobody sees
+            MakeSpan("y", "2026-07-18T10:00:04.0000000Z", traceId: "yyyy") with { Project = "sh\u202Eop" },
+            MakeSpan("z", "2026-07-18T10:00:05.0000000Z", traceId: "zzzz"),
+            MakeSpan("w", "2026-07-18T11:00:00.0000000Z", traceId: "wwww") with { Project = "elsewhen" },
+        ]);
+
+        async Task<TrafficSpans> Read(string? project) =>
+            await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 2, project);
+
+        var shop = await Read("shop");
+        Assert.Equal(["hr", "shop", "y"], shop.Spans.Select(s => s.SpanId).Order());
+        Assert.False(shop.Truncated);
+        Assert.Equal(["", "hr", "shop"], shop.Projects.Order(StringComparer.Ordinal));
+        Assert.Equal(["z"], (await Read("")).Spans.Select(s => s.SpanId));
+        Assert.Empty((await Read("elsewhen")).Spans);
+        Assert.Empty((await Read("nobody' OR 1=1 --")).Spans);
+        Assert.True((await Read(null)).Truncated);
+    }
+
+    [Theory]
+    [InlineData("shop", "shop", 1_200, false)]
+    [InlineData("shop", "shop", 150, true)]
+    [InlineData("", null, 150, true)]
+    public async Task GetTraffic_OtherNames_CannotHideAProject(string chosen, string? stored, int others, bool lookAlike)
+    {
+        // all of them sort before the real one; the look-alikes also read the same on screen
+        string Other(int i) => lookAlike ? new string('\u0001', i + 1) + chosen : $"!{i:0000}";
+        await _store.WriteBatchAsync(Enumerable.Range(0, others)
+            .Select(i => MakeSpan("s", "2026-07-18T10:00:02.0000000Z", traceId: $"t{i}") with { Project = Other(i) })
+            .Append(MakeSpan("real", "2026-07-18T10:00:01.0000000Z") with { Project = stored })
+            .ToList());
+
+        var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 5_000, chosen);
+
+        Assert.Contains("real", read.Spans.Select(s => s.SpanId));
     }
 
     [Fact]
