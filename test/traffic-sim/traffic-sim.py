@@ -16,12 +16,14 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 URL = os.environ.get("LOGHARBOR_URL", "http://127.0.0.1:5000")
 API_KEY = os.environ.get("LOGHARBOR_API_KEY", "")
 EVENTS_PER_DAY = float(os.environ.get("EVENTS_PER_DAY", "10000"))
 WEEKEND_FACTOR = float(os.environ.get("WEEKEND_FACTOR", "0.5"))
+# one distributed trace per this many seconds; 0 turns them off
+TRACE_SECONDS = float(os.environ.get("TRACE_SECONDS", "60"))
 
 # Relative traffic per UTC hour. Each curve is divided by its own mean at use, so editing a
 # shape never changes the daily total.
@@ -169,6 +171,97 @@ def build_event(service, level, timestamp):
     return event
 
 
+def _step(service, name, start, duration, *children, peer=None, error=None):
+    """One call in a trace. `start` is ms after its parent began. `peer` is what a client call
+    went to (attribute, value), the way OTel instrumentation names a database or a broker."""
+    return {"service": service, "name": name, "start": start, "duration": duration,
+            "children": children, "peer": peer, "error": error}
+
+
+def checkout_steps():
+    """A checkout through ten stops. The database is slow in some runs, the payment
+    provider fails in others: a trace view is only worth testing on requests that went wrong."""
+    mood = random.choices(["ok", "slow-db", "retry", "declined"], weights=[45, 25, 20, 10])[0]
+    r = random.uniform
+    redis, postgres = ("db.system.name", "redis"), ("db.system.name", "postgresql")
+    stripe, kafka = ("peer.service", "stripe"), ("messaging.system", "kafka")
+
+    auth = r(25, 40)
+    select = r(170, 260) if mood == "slow-db" else r(20, 45)
+    pricing = r(35, 50)
+    tax_at = max(select, pricing) + 16
+    tax = r(30, 45)
+    cart = tax_at + tax + 6
+    charge = r(35, 60)
+    calls = [_step("payments", "POST /v1/charges", 6, charge, peer=stripe,
+                   error="503 Service Unavailable" if mood in ("retry", "declined") else None)]
+    pay = charge + 12
+    if mood in ("retry", "declined"):
+        again = r(30, 50)
+        calls.append(_step("payments", "POST /v1/charges", charge + 20, again, peer=stripe,
+                           error="402 card_declined" if mood == "declined" else None))
+        pay = charge + 20 + again + 6
+    cart_at, pay_at = auth + 8, auth + 8 + cart + 6
+    steps = [
+        _step("auth", "auth.verify", 5, auth, _step("auth", "GET session", 7, r(8, 14), peer=redis)),
+        _step("cart", "cart.load", cart_at, cart,
+              _step("cart", "SELECT cart_items", 10, select, peer=postgres),
+              _step("pricing", "pricing.quote", 12, pricing,
+                    _step("pricing", "MGET prices", 14, r(10, 18), peer=redis)),
+              _step("tax", "tax.calculate", tax_at, tax)),
+        _step("payments", "payments.charge", pay_at, pay, *calls,
+              error="payment declined" if mood == "declined" else None),
+    ]
+    total = pay_at + pay + 4
+    if mood != "declined":
+        steps.append(_step("gateway", "INSERT orders", total, 14, peer=postgres))
+        steps.append(_step("gateway", "orders publish", total + 6, 9, peer=kafka))
+        total += 20
+    return _step("gateway", "POST /checkout", 0, total, *steps,
+                 error="payment declined" if mood == "declined" else None)
+
+
+def build_trace(root, ended):
+    """An OTLP/JSON export that finished at `ended`, plus the log lines its services wrote."""
+    trace_id = f"{random.getrandbits(128) | 1:032x}"
+    began = ended - timedelta(milliseconds=root["duration"])
+    spans, logs = {}, []
+
+    def visit(step, parent_id, parent_start):
+        span_id = f"{random.getrandbits(64) | 1:016x}"
+        start = parent_start + timedelta(milliseconds=step["start"])
+        end = start + timedelta(milliseconds=step["duration"])
+        attributes = [{"key": "traffic.source", "value": {"stringValue": "traffic-sim"}}]
+        if step["peer"]:
+            attributes.append({"key": step["peer"][0], "value": {"stringValue": step["peer"][1]}})
+        spans.setdefault(step["service"], []).append({
+            "traceId": trace_id, "spanId": span_id, "parentSpanId": parent_id, "name": step["name"],
+            "kind": 3 if step["peer"] else 2,
+            "startTimeUnixNano": str(int(start.timestamp() * 1e6) * 1000),
+            "endTimeUnixNano": str(int(end.timestamp() * 1e6) * 1000),
+            "status": {"code": 2, "message": step["error"]} if step["error"] else {},
+            "attributes": attributes,
+        })
+        log = {"@t": iso(end), "Source": "traffic-sim", "Service": step["service"],
+               "@tr": trace_id, "@sp": span_id}
+        if not parent_id:
+            method, path = step["name"].split(" ")
+            logs.append({**log, "@l": "Error" if step["error"] else "Information",
+                         "@mt": "Handled {Method} {Path} in {Elapsed} ms", "Method": method, "Path": path,
+                         "Elapsed": round(step["duration"]), "StatusCode": 402 if step["error"] else 200})
+        elif step["error"]:
+            logs.append({**log, "@l": "Warning", "@mt": "{Call} failed: {Reason}",
+                         "Call": step["name"], "Reason": step["error"]})
+        for child in step["children"]:
+            visit(child, span_id, start)
+
+    visit(root, "", began)
+    return {"resourceSpans": [
+        {"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": service}}]},
+         "scopeSpans": [{"spans": group}]}
+        for service, group in spans.items()]}, logs
+
+
 def dry_run():
     """Print the shape without sending: config, the weekday rate table, and sample events."""
     print(f"URL={URL}  EVENTS_PER_DAY={EVENTS_PER_DAY:.0f}  WEEKEND_FACTOR={WEEKEND_FACTOR}")
@@ -187,24 +280,38 @@ def dry_run():
     for _ in range(10):
         service = random.choice(names)
         print(json.dumps(build_event(service, pick_level(service), iso(datetime.now(timezone.utc)))))
+    print("\nsample trace and its log lines:")
+    export, logs = build_trace(checkout_steps(), datetime.now(timezone.utc))
+    print(json.dumps(export))
+    for log in logs:
+        print(json.dumps(log))
 
 
-def post(event):
-    """POST one CLEF event; raise unless the server answers 201."""
+def post(body, path="/api/events/raw", content_type="application/vnd.serilog.clef", expected=201):
+    """POST one JSON document (a CLEF event by default); raise unless the server answers as expected."""
     request = urllib.request.Request(
-        f"{URL}/api/events/raw",
-        data=json.dumps(event).encode("utf-8"),
+        f"{URL}{path}",
+        data=json.dumps(body).encode("utf-8"),
         method="POST",
-        headers={"Content-Type": "application/vnd.serilog.clef", "X-LogHarbor-ApiKey": API_KEY},
+        headers={"Content-Type": content_type, "X-LogHarbor-ApiKey": API_KEY},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
-        if response.status != 201:
+        if response.status != expected:
             raise RuntimeError(f"HTTP {response.status}")
+
+
+def post_trace():
+    """Send one checkout: its spans first, so a log line never points at a trace that is not there."""
+    export, logs = build_trace(checkout_steps(), datetime.now(timezone.utc))
+    post(export, "/v1/traces", "application/json", expected=200)
+    for log in logs:
+        post(log)
 
 
 def run():
     """Stream until killed. Ingest failures back off but never stop the run."""
     backoff = 1.0
+    next_trace = 0.0
     while True:
         rates = {name: service_rate(name, datetime.now(timezone.utc)) for name in SERVICES}
         time.sleep(random.expovariate(sum(rates.values())))
@@ -212,6 +319,9 @@ def run():
         event = build_event(service, pick_level(service), iso(datetime.now(timezone.utc)))
         try:
             post(event)
+            if TRACE_SECONDS > 0 and time.monotonic() >= next_trace:
+                post_trace()
+                next_trace = time.monotonic() + TRACE_SECONDS
             backoff = 1.0
         except (urllib.error.URLError, RuntimeError, OSError) as error:
             # a week-long run must survive a container restart, so never exit on ingest failure

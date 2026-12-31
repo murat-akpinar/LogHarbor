@@ -22,6 +22,11 @@ Four services, each with its own rhythm, all tagged `Source="traffic-sim"` and `
 heatmap gets both a daytime band and a weekend gap. `db` carries `Elapsed`, the property
 `slow-operations` defaults to, so the Analysis page's "Slower than usual" card sees real data.
 
+About once a minute it also sends a distributed trace over OTLP: `POST /checkout` through gateway,
+auth, cart, pricing, tax and payments, calling postgres, redis, stripe and kafka. Some runs have a
+slow query, some a payment retry, some a declined card. Open one from the log line
+`Handled POST /checkout …` with **View trace**, or find them with `Path = '/checkout'`.
+
 Arrivals are Poisson, one event per request, so live tail trickles like a real service instead of
 clumping once a minute. At the default budget that is ~2.5 events/min at night and ~11.6 at the
 midday peak.
@@ -97,6 +102,7 @@ or find it with `Source = 'traffic-sim'`.
 | `LOGHARBOR_API_KEY` | — | ingestion key |
 | `EVENTS_PER_DAY` | 10000 | weekday budget; the hourly curve is normalized so its shape never changes this total |
 | `WEEKEND_FACTOR` | 0.5 | Saturday/Sunday multiplier |
+| `TRACE_SECONDS` | 60 | seconds between traces; 0 sends none |
 
 Traffic mix, service shares and templates are constants at the top of `traffic-sim.py`
 (`DAY_CURVE`, `WORKER_CURVE`, `SERVICES`, `LEVEL_WEIGHTS`).
