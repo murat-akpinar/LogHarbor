@@ -175,6 +175,9 @@ public sealed class Archiver
     /// RetentionDays: keeping the configured history is worth less than staying able to accept
     /// the next event, and losing the oldest day is a better failure than losing all writes.
     ///
+    /// Extracted days go first and cost nothing: each is a second copy of a file that stays. Any
+    /// viewer may extract, so without this, reading old days deleted the archive for good.
+    ///
     /// A day goes whole, spans included: they fill the same file, and a cap that could only drop
     /// logs would delete every one of them without getting under a ceiling the spans exceed.
     ///
@@ -196,6 +199,14 @@ public sealed class Archiver
         var size = databaseSizeBytes();
         while (size > settings.MaxDatabaseBytes)
         {
+            // checked every round, not once: an extraction can finish while this pass is running
+            if (await EvictAllAsync(cancellationToken))
+            {
+                await _store.CompactAsync(cancellationToken);
+                size = databaseSizeBytes();
+                continue;
+            }
+
             var oldest = await _store.GetOldestDataDayAsync(cancellationToken);
             if (oldest is null)
             {
@@ -226,6 +237,19 @@ public sealed class Archiver
             size = next;
         }
         return new SizeCapResult(daysDropped, rowsDeleted, spansDeleted, size);
+    }
+
+    /// <summary>Returns every extracted day to cold, however recently it was read.</summary>
+    private async Task<bool> EvictAllAsync(CancellationToken cancellationToken)
+    {
+        var hydrated = (await _store.ListAsync(cancellationToken))
+            .Where(segment => segment.Status == SegmentStatus.Hydrated)
+            .ToList();
+        foreach (var segment in hydrated)
+        {
+            await _store.EvictAsync(segment.Day, cancellationToken);
+        }
+        return hydrated.Count > 0;
     }
 
     /// <summary>Null when the day turned out to hold no events — no segment row, no file.</summary>

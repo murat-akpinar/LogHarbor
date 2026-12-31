@@ -21,6 +21,11 @@ together — until the file fits. It runs on the scheduler's HOURLY tick, not th
 volume filling up cannot wait until tomorrow. 0 disables it, which is the default: a setting
 that deletes history should not arrive unannounced.
 
+Extracted days go before any of that. They sit in the same file but only duplicate segments that
+stay on disk, so over the ceiling all of them return to cold, however recently they were read,
+and a day is dropped only if the file still does not fit. An extraction near the ceiling can
+therefore be undone within the hour; extract the day again or raise the ceiling.
+
 Losing the oldest day is the better failure. Running out of disk was measured to stop every
 write while the server still reported itself healthy (fix.md item 1).
 
@@ -110,6 +115,7 @@ Trigger: user extracts a day from the Settings page archive list, or POST
 
 Eviction job (hourly): delete events_cache rows whose segment has
 last_accessed_at older than HydrationKeepDays; segment reverts to cold.
+Over MaxDatabaseBytes the same happens to every hydrated segment, whatever its last access.
 
 --- STORAGE TABLES ---
 

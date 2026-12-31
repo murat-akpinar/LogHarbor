@@ -558,6 +558,31 @@ public sealed class ArchiverTests : IDisposable
         Assert.Empty(Directory.GetFiles(_archiveDir, "*.br"));
     }
 
+    /// <summary>
+    /// Extracted days are a second copy of what their files hold, and any viewer may extract. While
+    /// they counted towards the ceiling, reading old days deleted the archive for good.
+    /// </summary>
+    [Fact]
+    public async Task SizeCap_ClearsExtractedCopies_BeforeDroppingAnyArchivedDay()
+    {
+        await SeedThreeFatDaysAsync();
+        await _archiver.RunArchiveAsync(Now);
+        await _archiveStore.CompactAsync();
+        var settled = _db.GetDatabaseSizeBytes();
+        await HydrateAsync("2026-06-01", "2026-06-02", "2026-06-03");
+        var extracted = _db.GetDatabaseSizeBytes();
+        Assert.True(extracted > settled * 2, $"extraction must grow the file: {settled} -> {extracted}");
+        var ceiling = (settled + extracted) / 2;
+        await SetSizeCapAsync(ceiling);
+
+        var result = await _archiver.RunSizeCapAsync(() => _db.GetDatabaseSizeBytes());
+
+        Assert.Equal(0, result.DaysDropped);
+        Assert.Equal(3, Directory.GetFiles(_archiveDir, "*.br").Length);
+        Assert.All(await _archiveStore.ListAsync(), s => Assert.Equal(SegmentStatus.Cold, s.Status));
+        Assert.True(result.DatabaseSizeBytes <= ceiling, $"ended at {result.DatabaseSizeBytes}, over {ceiling}");
+    }
+
     /// <summary>An empty database cannot be shrunk any further; the loop must end, not spin.</summary>
     [Fact]
     public async Task SizeCap_StopsWhenThereIsNothingLeftToDrop()
