@@ -45,4 +45,23 @@ public sealed class ExceptionLocationTests
         Assert.Null(ExceptionLocation.FromText("System.Net.SocketException: boom\n   at Api.Dial()"));
         Assert.Null(ExceptionLocation.FromText("CustomFailure"));
     }
+
+    /// <summary>Anyone holding an ingestion key writes this text, and it is parsed each time the
+    /// Exceptions page opens. 256 KB is the default event limit.</summary>
+    [Theory]
+    [InlineData(" in x")]
+    [InlineData("File \"x")]
+    [InlineData("(x")]
+    [InlineData("x.a")]
+    [InlineData("1")]
+    public async Task CraftedText_IsParsedQuickly(string repeated)
+    {
+        var text = string.Concat(Enumerable.Repeat(repeated, 256 * 1024 / repeated.Length));
+
+        var parsing = Task.Run(() => ExceptionLocation.FromText(text));
+
+        Assert.True(await Task.WhenAny(parsing, Task.Delay(TimeSpan.FromSeconds(2))) == parsing,
+            "still parsing after 2 seconds");
+        Assert.Null(await parsing);
+    }
 }
