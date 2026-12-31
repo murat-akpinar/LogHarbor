@@ -5,6 +5,7 @@ import { getEvents } from '../../api/events'
 import { LevelBadge } from '../LevelBadge'
 import { formatTimestamp } from '../../lib/dates'
 import { exceptionStartsWith, quote } from '../../lib/filter'
+import { visibleLine, visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
 
 interface ExceptionContextPanelProps {
@@ -40,11 +41,11 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
         <p className="text-xs font-medium tracking-wider text-fg-muted uppercase">{t.exceptions.latestOccurrence}</p>
         <p className="mt-1 text-sm text-fg">
           <span className="mr-2 whitespace-nowrap text-fg-muted">{formatTimestamp(latest.timestamp, lang)}</span>
-          {latest.message}
+          {visibleText(latest.message)}
         </p>
         {latest.exception && (
           <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-surface-inset p-2 text-xs whitespace-pre-wrap text-fg">
-            {latest.exception}
+            {visibleText(latest.exception)}
           </pre>
         )}
       </div>
@@ -69,7 +70,7 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
               >
                 <span className="whitespace-nowrap text-xs text-fg-muted">{formatTimestamp(event.timestamp, lang)}</span>
                 <LevelBadge level={event.level} />
-                <span className="min-w-0 truncate text-fg">{event.message}</span>
+                <span className="min-w-0 truncate text-fg">{visibleLine(event.message)}</span>
               </li>
             ))}
           </ul>

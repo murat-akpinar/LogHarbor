@@ -1,3 +1,5 @@
+import { visibleText } from '../lib/visibleText'
+
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 
 const KEY_CLASS = 'text-fg-muted'
@@ -15,7 +17,7 @@ function Primitive({ value }: { value: string | number | boolean | null }) {
     return value === REDACTED ? (
       <span className="rounded bg-level-warning/12 px-1 py-0.5 text-level-warning">{REDACTED}</span>
     ) : (
-      <span className="break-all text-fg">"{value}"</span>
+      <span className="break-all text-fg">"{visibleText(value)}"</span>
     )
   }
   return <span className="text-accent">{String(value)}</span>
@@ -25,7 +27,7 @@ function Entry({ name, value }: { name: string; value: Json }) {
   if (value === null || typeof value !== 'object') {
     return (
       <div className="py-0.5">
-        <span className={KEY_CLASS}>{name}</span>
+        <span className={KEY_CLASS}>{visibleText(name)}</span>
         <span className="text-fg-subtle">: </span>
         <Primitive value={value} />
       </div>
@@ -38,7 +40,7 @@ function Entry({ name, value }: { name: string; value: Json }) {
   return (
     <details className="py-0.5">
       <summary className="cursor-pointer">
-        <span className={KEY_CLASS}>{name}</span>
+        <span className={KEY_CLASS}>{visibleText(name)}</span>
         <span className="text-fg-subtle">
           {' '}
           {Array.isArray(value) ? `[${entries.length}]` : `{${entries.length}}`}

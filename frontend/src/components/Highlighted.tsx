@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { visibleText } from '../lib/visibleText'
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -10,8 +11,9 @@ interface HighlightedProps {
 }
 
 /** Wraps term matches in <mark>, built from React text nodes (never innerHTML) since log content is untrusted. */
-export function Highlighted({ text, terms }: HighlightedProps): ReactNode {
-  const nonEmptyTerms = terms.filter((term) => term.length > 0)
+export function Highlighted({ text: raw, terms }: HighlightedProps): ReactNode {
+  const text = visibleText(raw)
+  const nonEmptyTerms = terms.map(visibleText).filter((term) => term.length > 0)
   if (nonEmptyTerms.length === 0) {
     return text
   }

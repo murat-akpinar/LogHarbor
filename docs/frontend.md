@@ -553,6 +553,10 @@ section with "View trace", per-property rows with filter/copy actions (nested
 values keep the JSON tree), an "events around this" control that narrows the
 range to ±2 minutes, and the raw JSON collapsed behind a disclosure.
 
+Event text (message, exception, properties, service) is shown without control and direction
+characters in the list, the detail and the trace (lib/visibleText.ts); line breaks and tabs stay.
+Filters and copy buttons use the exact value, and the raw JSON spells the characters out (\u202e).
+
 Restyled 2026-07-31, having been skipped by the visual pass on the grounds that
 the reference's two-column layout does not fit 28rem without losing the
 click-to-filter rows. It did not need that layout, it needed the app's own:

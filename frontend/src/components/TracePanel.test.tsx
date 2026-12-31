@@ -381,3 +381,19 @@ it('stops indenting a deep trace before the names leave their column', async () 
   // the level is still told, now that the indent no longer does
   expect(label.textContent).toMatch(/^59/)
 })
+
+it('shows a trace built from hostile logs without their invisible characters', async () => {
+  vi.mocked(getEvents).mockResolvedValue({
+    events: [
+      makeEvent({ id: 1, spanId: 'b7ad6b7169203331', message: 'pay\u202Ement', properties: '{"Service":"che\\u202Eckout"}' }),
+      makeEvent({ id: 2, message: 'no\u202E span' }),
+    ],
+    hasMore: false,
+    archivedDays: [],
+  })
+  renderPanel()
+
+  expect(await screen.findByText('checkout')).toBeDefined()
+  expect(screen.getByText('payment')).toBeDefined()
+  expect(document.body.innerHTML).not.toContain('\u202E')
+})

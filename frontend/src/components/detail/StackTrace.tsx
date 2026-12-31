@@ -1,5 +1,6 @@
 import { groupFrames, parseStackTrace, shortPath } from '../../lib/stackTrace'
 import type { StackFrame } from '../../lib/stackTrace'
+import { visibleText } from '../../lib/visibleText'
 import { Highlighted } from '../Highlighted'
 import { useI18n } from '../../i18n'
 
@@ -52,8 +53,9 @@ function FrameRow({ frame, highlightTerms }: { frame: StackFrame; highlightTerms
  * each, and the raw text is one click away — a viewer that cannot be checked against what
  * actually arrived is a viewer nobody should trust.
  */
-export function StackTrace({ text, highlightTerms }: StackTraceProps) {
+export function StackTrace({ text: raw, highlightTerms }: StackTraceProps) {
   const { t, lang } = useI18n()
+  const text = visibleText(raw)
   const stack = parseStackTrace(text)
 
   // nothing recognisable in it: show what arrived, exactly as before

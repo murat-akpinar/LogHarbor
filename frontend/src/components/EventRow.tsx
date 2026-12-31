@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Event } from '../types'
 import { formatRelative, formatTimestamp } from '../lib/dates'
+import { visibleLine } from '../lib/visibleText'
 import { LEVEL_CHART } from '../lib/levels'
 import { useI18n } from '../i18n'
 import { LevelBadge } from './LevelBadge'
@@ -32,7 +33,7 @@ function columnValues(propertiesJson: string | null, columns: string[]): string[
   return columns.map((column) => {
     const value = properties[column]
     if (value === undefined || value === null) return ''
-    return typeof value === 'object' ? JSON.stringify(value) : String(value)
+    return visibleLine(typeof value === 'object' ? JSON.stringify(value) : String(value))
   })
 }
 
@@ -84,7 +85,7 @@ export function EventRow({
         </span>
       ))}
       <span className="min-w-0 flex-1 truncate text-fg">
-        <Highlighted text={event.message} terms={highlightTerms} />
+        <Highlighted text={visibleLine(event.message)} terms={highlightTerms} />
       </span>
     </button>
   )

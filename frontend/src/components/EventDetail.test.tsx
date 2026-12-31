@@ -137,3 +137,24 @@ it('keeps the raw JSON collapsed until asked for', () => {
   expect(details).not.toBeNull()
   expect((details as HTMLDetailsElement).open).toBe(false)
 })
+
+// whoever holds an ingestion key writes all of this; U+202E turns the text after it around
+it('shows a hostile event without its invisible characters, and filters by the exact value', () => {
+  const onFilter = vi.fn()
+  renderDetail({
+    ...base,
+    message: 'line one\nadm\u202Enimda\u0007',
+    exception: 'Boom: b\u202Ead\n   at A.B\u202E() in C:\\src\\Or\u202Eder.cs:line 42',
+    properties: JSON.stringify({ Service: 'che\u202Eckout', 'Us\u202Eer': 'a\u202Eda', Nested: { 'k\u202Eey': 'v\u202Eal' } }),
+  }, { onFilter })
+
+  expect(document.body.textContent).not.toMatch(/(?!\n)[\p{Cc}\p{Cf}]/u)
+  expect(document.body.innerHTML).not.toMatch(/(?!\n)[\p{Cc}\p{Cf}]/u)
+  // a line break is part of the message, not a trick
+  expect(document.body.textContent).toContain('line one\nadmnimda')
+  // the raw JSON is there to be checked against what arrived, so it names the character
+  expect([...document.querySelectorAll('pre')].at(-1)!.textContent).toContain('adm\\u202enimda\\u0007')
+
+  screen.getByRole('button', { name: 'Service: checkout' }).click()
+  expect(onFilter).toHaveBeenCalledWith("Service = 'che\u202Eckout'")
+})

@@ -4,6 +4,7 @@ import { useTraceEvents } from '../hooks/useTraceEvents'
 import { useTrace } from '../hooks/useTrace'
 import { buildTraceLayout, buildSpanWaterfall } from '../lib/trace'
 import { ALERT_LEVELS, LEVEL_HEX } from '../lib/levels'
+import { visibleLine } from '../lib/visibleText'
 import { useI18n } from '../i18n'
 import { SpanTimeline } from './SpanTimeline'
 import type { TimelineDot, TimelineRow } from './SpanTimeline'
@@ -38,7 +39,7 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
       key: String(event.id),
       atMs: Date.parse(event.timestamp),
       color: LEVEL_HEX[event.level],
-      label: t.trace.dotAria(event.level, event.message),
+      label: t.trace.dotAria(event.level, visibleLine(event.message)),
       // the one thing a reader scanning a trace is looking for is where it went wrong
       lit: ALERT_LEVELS.includes(event.level),
       onClick: () => onSelectEvent(event),
@@ -67,14 +68,14 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
   // when the whole trace is spanless the noSpanIds message already explains the
   // single row, so the "(no span)" label would be noise
   const rowLabel = (spanId: string | null, label: string) =>
-    spanId === null ? (allSpanless ? '' : t.trace.noSpan) : label
+    spanId === null ? (allSpanless ? '' : t.trace.noSpan) : visibleLine(label)
 
   const rows: TimelineRow[] = layout.spans.map((span) => ({
     key: span.spanId ?? 'no-span',
-    labelTitle: span.spanId ? `${span.label} — ${span.spanId}` : rowLabel(span.spanId, span.label),
+    labelTitle: span.spanId ? `${visibleLine(span.label)} — ${span.spanId}` : rowLabel(span.spanId, span.label),
     label: (
       <>
-        {span.service && <span className="mr-1 font-mono text-fg-subtle">{span.service}</span>}
+        {span.service && <span className="mr-1 font-mono text-fg-subtle">{visibleLine(span.service)}</span>}
         {rowLabel(span.spanId, span.label)}
       </>
     ),

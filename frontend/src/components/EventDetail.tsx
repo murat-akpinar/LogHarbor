@@ -4,6 +4,7 @@ import { formatRelative, formatTimestamp } from '../lib/dates'
 import { exceptionLocation } from '../lib/exceptionLocation'
 import { parseStackTrace } from '../lib/stackTrace'
 import { propertyEquals } from '../lib/filter'
+import { escapeInvisible, visibleText } from '../lib/visibleText'
 import { LEVEL_HEX } from '../lib/levels'
 import { useI18n } from '../i18n'
 import { Button } from './ui/Button'
@@ -136,7 +137,7 @@ export function EventDetail({
 }: EventDetailProps) {
   const { t, lang } = useI18n()
   const properties = parseProperties(event.properties)
-  const location = event.exception ? exceptionLocation(event.exception) : null
+  const location = event.exception ? exceptionLocation(visibleText(event.exception)) : null
   // whether the trace parsed into frames at all decides which of the two shapes is drawn
   const readable = event.exception !== null && parseStackTrace(event.exception).frames.length > 0
   const propertyCount = Object.keys(properties).length
@@ -213,12 +214,12 @@ export function EventDetail({
                 type="button"
                 onClick={() => onFilter?.(propertyEquals(key, text))}
                 disabled={!onFilter}
-                aria-label={`${key}: ${text}`}
+                aria-label={`${key}: ${visibleText(text)}`}
                 title={onFilter ? t.detail.filterBy(key) : undefined}
                 className="rounded-full border border-border bg-surface-inset px-2 py-0.5 font-mono text-xs transition-all duration-200 enabled:hover:border-accent/40 enabled:hover:bg-accent/10 enabled:hover:text-accent"
               >
                 <span className="text-fg-subtle">{key}: </span>
-                <span className="text-fg">{text}</span>
+                <span className="text-fg">{visibleText(text)}</span>
               </button>
             ))}
           </div>
@@ -275,7 +276,7 @@ export function EventDetail({
             {t.detail.rawJson}
           </summary>
           <pre className="rounded-well overflow-x-auto bg-surface-inset p-3 font-mono text-xs leading-relaxed text-fg-muted">
-            {JSON.stringify(event, null, 2)}
+            {escapeInvisible(JSON.stringify(event, null, 2))}
           </pre>
         </details>
       </div>

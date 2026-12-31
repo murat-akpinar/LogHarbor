@@ -1,6 +1,7 @@
 import type { Json } from '../JsonTree'
 import { JsonTree, REDACTED } from '../JsonTree'
 import { propertyEquals } from '../../lib/filter'
+import { visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
 import { CopyButton } from './CopyButton'
 
@@ -24,6 +25,7 @@ export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
     <div className="flex flex-col divide-y divide-white/[0.04]">
       {scalars.map(([key, value]) => {
         const text = value === null ? 'null' : String(value)
+        const name = visibleText(key)
         return (
           // the row lights up under the pointer, which is what says its two actions are there
           // at all — they stay hidden otherwise, because forty rows times two glyphs is noise
@@ -31,8 +33,8 @@ export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
             key={key}
             className="group -mx-1 flex items-baseline gap-2 rounded-md px-1 py-1 transition-colors duration-150 hover:bg-surface-hover"
           >
-            <span className="w-28 shrink-0 truncate font-mono text-xs text-fg-subtle" title={key}>
-              {key}
+            <span className="w-28 shrink-0 truncate font-mono text-xs text-fg-subtle" title={name}>
+              {name}
             </span>
             {/* the server wrote this one, not the application: a reader has to be able to tell
                 "the field was empty" from "this server refused to keep it" */}
@@ -41,7 +43,7 @@ export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
                 text === REDACTED ? 'text-level-warning' : 'text-fg'
               }`}
             >
-              {text}
+              {visibleText(text)}
             </span>
             <span className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               {/* nothing to filter by: every redacted row holds the same placeholder, so the
@@ -50,8 +52,8 @@ export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
                 <button
                   type="button"
                   onClick={() => onFilter(propertyEquals(key, text))}
-                  aria-label={t.detail.filterBy(key)}
-                  title={t.detail.filterBy(key)}
+                  aria-label={t.detail.filterBy(name)}
+                  title={t.detail.filterBy(name)}
                   className="rounded px-1.5 py-0.5 text-xs text-fg-muted transition-colors hover:bg-surface-raised hover:text-accent"
                 >
                   ⌕
