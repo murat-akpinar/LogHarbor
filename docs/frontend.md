@@ -58,7 +58,8 @@ archive-setting changes) are hidden; the Users section under Settings is admin-o
 --- FOLDER STRUCTURE ---
 
 frontend/src/
-  api/          typed API client (fetch wrappers per resource: events.ts, signals.ts, ...)
+  api/          typed API client (fetch wrappers per resource: events.ts, signals.ts, ...). client.ts
+                gives up on a request after 30 seconds and says so; a timed-out query is not retried
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
   pages/        EventsPage, DashboardPage, RequestsPage, ExceptionsPage, AnalysisPage,
                 SignalsPage, AlertsPage, SettingsPage

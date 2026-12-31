@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { shouldRetry } from './api/client'
 import { LoginGate } from './components/LoginGate'
 import { NavBar } from './components/NavBar'
 import { TimeRangeProvider } from './hooks/TimeRangeProvider'
@@ -25,7 +26,7 @@ import { LanguageProvider } from './i18n'
 // reader had been on seconds earlier — work the answer to which had not changed yet.
 function makeQueryClient() {
   return new QueryClient({
-    defaultOptions: { queries: { staleTime: 10_000 } },
+    defaultOptions: { queries: { staleTime: 10_000, retry: shouldRetry } },
   })
 }
 

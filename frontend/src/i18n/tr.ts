@@ -29,6 +29,7 @@ export const tr: Messages = {
     close: 'Kapat',
     dismiss: 'Kapat',
     retry: 'Yeniden dene',
+    requestTimedOut: (seconds: number) => `Sunucu ${seconds} saniye içinde yanıt vermedi.`,
   },
   onboarding: {
     title: 'İlk logunu gönder',

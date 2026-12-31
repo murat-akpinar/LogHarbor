@@ -1,12 +1,42 @@
+import { detectLang } from '../i18n/context'
+import { en } from '../i18n/en'
+import { tr } from '../i18n/tr'
+
+// Longer than the slowest answer that is still one: an LDAP test waits up to 10 s per step.
+const TIMEOUT_SECONDS = 30
+const MAX_RETRIES = 3
+
+/** The server took the request and never finished answering it. */
+class RequestTimeoutError extends Error {}
+
+/** React Query's default of three retries, except after a timeout: each one would add another
+ * full wait before the page could say that anything is wrong. */
+export function shouldRetry(failureCount: number, error: Error): boolean {
+  return !(error instanceof RequestTimeoutError) && failureCount < MAX_RETRIES
+}
+
 interface ProblemDetails {
   title?: string
   detail?: string
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // covers reading the body too: the signal stays attached to the response
+  const signal = AbortSignal.timeout(TIMEOUT_SECONDS * 1000)
+  try {
+    return await send<T>(path, { ...init, signal })
+  } catch (error) {
+    if (!signal.aborted) throw error
+    // no component is at hand to ask for the language; this reads the choice they all follow
+    const messages = detectLang() === 'tr' ? tr : en
+    throw new RequestTimeoutError(messages.common.requestTimedOut(TIMEOUT_SECONDS), { cause: error })
+  }
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: { 'Content-Type': 'application/json', ...init.headers },
   })
   if (!response.ok) {
     const problem: ProblemDetails | null = await response.json().catch(() => null)

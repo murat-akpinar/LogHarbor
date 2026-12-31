@@ -27,6 +27,7 @@ export const en = {
     close: 'Close',
     dismiss: 'Dismiss',
     retry: 'Try again',
+    requestTimedOut: (seconds: number) => `No answer from the server in ${seconds} seconds.`,
   },
   onboarding: {
     title: 'Send your first log',
