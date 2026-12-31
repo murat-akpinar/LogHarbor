@@ -12,8 +12,8 @@ forwarder — ingests into LogHarbor without a Seq-compatible sink.
 
 Spans are stored by trace_id and rendered as a waterfall on the Events page when the
 filter is exactly @TraceId = '...' (the detail pane's "View trace" button). A span with
-no usable trace/span id, or larger than MaxEventBytes, is dropped and reported in the
-response's partial_success.rejected_spans. Spans are retained by RetentionDays and are
+no usable trace/span id, or larger than MaxEventBytes with its service.name, is dropped
+and reported in the response's partial_success.rejected_spans. Spans are retained by RetentionDays and are
 never archived.
 
 Not implemented: OTLP/gRPC (:4317) and the metrics signal; POST /v1/metrics answers 404
@@ -76,7 +76,13 @@ Dotted attribute keys are first-class in filters: service.name = 'checkout-api'
 
 200 with ExportLogsServiceResponse (same encoding as the request)
   partial_success set when records were dropped (rejected_log_records +
-  error_message) — today that means single records over MaxEventBytes
+  error_message): a record over MaxEventBytes counting its resource attributes, or
+  more than 262,144 records in one request (fewer once the service.name copies below
+  count). Also set, with 0 rejected, when copies of the resource attributes pass 64 MB
+  in one request: the remaining records are stored with service.name as their only
+  resource attribute. 8192 records reach that with a
+  resource of about 8 KB; send smaller batches. On /v1/traces, spans are dropped once
+  they and their copies of service.name pass the same 64 MB
 400 unparseable body | 401 bad key | 404 unknown /v1 path
 413 over MaxBatchBytes | 415 unsupported content type | 429 rate limited
 

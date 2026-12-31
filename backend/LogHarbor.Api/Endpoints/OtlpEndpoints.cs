@@ -82,18 +82,19 @@ public static class OtlpEndpoints
             System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, "otlp");
 
         var response = new ExportLogsServiceResponse();
-        if (result.RejectedLogRecords > 0)
+        // also set when every record was stored but some lost resource attributes
+        if (result.ErrorMessage is not null)
         {
             // partial_success rides inside a 200 and most exporters never look at it, so a
             // dropped record here is every bit as silent as an outright 4xx
             await rejections.RecordAsync(httpRequest.HttpContext,
                 RejectionReasons.InvalidPayload,
-                $"{result.RejectedLogRecords} log record(s) dropped: {result.ErrorMessage}",
+                result.ErrorMessage,
                 cancellationToken);
             response.PartialSuccess = new ExportLogsPartialSuccess
             {
                 RejectedLogRecords = result.RejectedLogRecords,
-                ErrorMessage = result.ErrorMessage ?? "",
+                ErrorMessage = result.ErrorMessage,
             };
         }
         // the response mirrors the request's encoding, per the OTLP/HTTP spec

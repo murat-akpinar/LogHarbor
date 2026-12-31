@@ -108,14 +108,15 @@ Example Seq raw events body (Timestamp required; MessageTemplate/Message/Excepti
 POST /v1/logs
   OTLP/HTTP log ingestion (docs/ingestion-otlp.md). X-LogHarbor-ApiKey header;
   Content-Type application/x-protobuf or application/json.
-  200 ExportLogsServiceResponse (partial_success when records were dropped),
+  200 ExportLogsServiceResponse (partial_success when records were dropped or stored
+  without most of their resource attributes; the limits are in docs/ingestion-otlp.md),
   400/401/413/415/429 as for CLEF ingestion.
 
 POST /v1/traces
   OTLP/HTTP trace ingestion (docs/ingestion-otlp.md). Same header and encodings as
   /v1/logs; spans land in the spans table (read them via GET /api/traces/{id}).
   200 ExportTraceServiceResponse (partial_success.rejected_spans when spans were
-  dropped for a missing id or exceeding MaxEventBytes), 400/401/413/415/429 as above.
+  dropped for a missing id or for passing a size limit), 400/401/413/415/429 as above.
 
 --- EVENTS (SEARCH) ---
 

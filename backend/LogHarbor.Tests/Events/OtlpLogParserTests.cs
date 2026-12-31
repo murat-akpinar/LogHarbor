@@ -315,6 +315,123 @@ public sealed class OtlpLogParserTests
     }
 
     [Fact]
+    public void ResourceAttributes_CountTowardsTheRecordsSize()
+    {
+        var record = new LogRecord { TimeUnixNano = TenAm };
+
+        var result = OtlpLogParser.Parse(
+            Wrap(record, Attr("blob", new string('x', MaxEventBytes + 1))), ServerTime, MaxEventBytes);
+
+        Assert.Empty(result.Events);
+        Assert.Equal(1, result.RejectedLogRecords);
+        Assert.Contains("MaxEventBytes", result.ErrorMessage);
+    }
+
+    // Each record passes MaxEventBytes alone; it is the copies that add up. '<' is stored as
+    // six characters, so a limit that only counted wire bytes would let six times as much in.
+    [Theory]
+    [InlineData('x')]
+    [InlineData('<')]
+    public void ManyEmptyRecords_CannotMultiplyALargeResource(char filler)
+    {
+        var request = Wrap(new LogRecord(), Attr("blob", new string(filler, 200 * 1024)));
+        var records = request.ResourceLogs[0].ScopeLogs[0].LogRecords;
+        for (var i = 1; i < 1_000; i++)
+        {
+            records.Add(new LogRecord());
+        }
+
+        var result = OtlpLogParser.Parse(request, ServerTime, MaxEventBytes);
+
+        Assert.InRange(result.Events.Sum(e => (long)(e.Properties?.Length ?? 0)), 1, 64L * 1024 * 1024);
+        Assert.Contains("resource attributes", result.ErrorMessage);
+    }
+
+    // An OTLP client must not retry a partial success, so dropping the record would lose a
+    // legitimate log for good over attributes its neighbours already carry.
+    [Fact]
+    public void PastTheCopyLimit_RecordsKeepTheirOwnAttributesAndServiceName()
+    {
+        var request = Wrap(new LogRecord(),
+            Attr("service.name", "checkout-api"), Attr("blob", new string('x', 200 * 1024)));
+        var records = request.ResourceLogs[0].ScopeLogs[0].LogRecords;
+        for (var i = 1; i < 1_000; i++)
+        {
+            records.Add(new LogRecord());
+        }
+        records[999].Attributes.Add(Attr("own", "kept"));
+
+        var result = OtlpLogParser.Parse(request, ServerTime, MaxEventBytes);
+
+        Assert.Equal(1_000, result.Events.Count);
+        Assert.Equal(0, result.RejectedLogRecords);
+        Assert.Equal("""{"service.name":"checkout-api","own":"kept"}""", result.Events[999].Properties);
+    }
+
+    [Fact]
+    public void CopyLimit_IsSharedByEveryResourceInTheRequest()
+    {
+        var request = new ExportLogsServiceRequest();
+        for (var i = 0; i < 500; i++)
+        {
+            request.ResourceLogs.Add(
+                Wrap(new LogRecord(), Attr("blob", new string('x', 200 * 1024))).ResourceLogs[0]);
+        }
+
+        var result = OtlpLogParser.Parse(request, ServerTime, MaxEventBytes);
+
+        Assert.InRange(result.Events.Sum(e => (long)(e.Properties?.Length ?? 0)), 1, 64L * 1024 * 1024);
+    }
+
+    // Two bytes each on the wire, nothing in the JSON since they share the key "", and one more
+    // step of work for every record in the request.
+    [Fact]
+    public void EmptyResourceAttributes_CountTowardsTheRecordsSize()
+    {
+        var empty = Enumerable.Range(0, 200_000).Select(_ => new KeyValue()).ToArray();
+
+        var result = OtlpLogParser.Parse(Wrap(new LogRecord(), empty), ServerTime, MaxEventBytes);
+
+        Assert.Equal(1, result.RejectedLogRecords);
+        Assert.Contains("MaxEventBytes", result.ErrorMessage);
+    }
+
+    // An empty record is two bytes on the wire and a full row in the database.
+    [Fact]
+    public void EmptyRecords_AreCappedPerRequest()
+    {
+        var request = Wrap(new LogRecord());
+        var records = request.ResourceLogs[0].ScopeLogs[0].LogRecords;
+        for (var i = 1; i < 300_000; i++)
+        {
+            records.Add(new LogRecord());
+        }
+
+        var result = OtlpLogParser.Parse(request, ServerTime, MaxEventBytes);
+
+        Assert.Equal(262_144, result.Events.Count);
+        Assert.Equal(37_856, result.RejectedLogRecords);
+        Assert.Contains("smaller batches", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void FullCollectorBatch_WithARichResource_IsKeptWhole()
+    {
+        // the Collector's default batch is 8192 records; 4 KB is a generous Kubernetes resource
+        var request = Wrap(new LogRecord(), Attr("k8s", new string('x', 4 * 1024)));
+        var records = request.ResourceLogs[0].ScopeLogs[0].LogRecords;
+        for (var i = 1; i < 8_192; i++)
+        {
+            records.Add(new LogRecord());
+        }
+
+        var result = OtlpLogParser.Parse(request, ServerTime, MaxEventBytes);
+
+        Assert.Equal(8_192, result.Events.Count);
+        Assert.Equal(0, result.RejectedLogRecords);
+    }
+
+    [Fact]
     public void IngestedAt_IsServerTime()
     {
         var record = new LogRecord { TimeUnixNano = TenAm };

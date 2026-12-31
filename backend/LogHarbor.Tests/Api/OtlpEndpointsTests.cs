@@ -181,6 +181,35 @@ public sealed class OtlpEndpointsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // Nothing was rejected, so without the message the sender could not tell that attributes went
+    [Fact]
+    public async Task ResourceCopyLimit_IsReported_ThoughEveryRecordIsStored()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("LogHarbor:MaxBatchBytes", "1048576");
+            builder.UseSetting("LogHarbor:MaxEventBytes", "262144");
+        });
+        using var client = factory.CreateClient();
+        var created = await (await client.PostAsJsonAsync("/api/apikeys", new { title = "big" }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+        var export = BuildRequest(Enumerable.Range(0, 400).Select(_ => new LogRecord()).ToArray());
+        export.ResourceLogs[0].Resource.Attributes.Add(Attr("blob", new string('x', 200 * 1024)));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/logs")
+        {
+            Content = new ByteArrayContent(export.ToByteArray()),
+        };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
+        request.Headers.Add("X-LogHarbor-ApiKey", created.GetProperty("token").GetString());
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var reply = ExportLogsServiceResponse.Parser.ParseFrom(await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(0, reply.PartialSuccess?.RejectedLogRecords);
+        Assert.Contains("resource attributes", reply.PartialSuccess?.ErrorMessage);
+    }
+
     [Fact]
     public async Task BatchOverMaxBatchBytes_Returns413()
     {

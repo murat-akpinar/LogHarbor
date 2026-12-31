@@ -96,4 +96,37 @@ public class OtlpTraceParserTests
         Assert.Empty(result.Spans);
         Assert.Equal(1, result.RejectedSpans);
     }
+
+    private static Span ValidSpan() => new()
+    {
+        TraceId = ByteString.CopyFrom(Convert.FromHexString(HexTrace)),
+        SpanId = ByteString.CopyFrom(Convert.FromHexString(HexSpan)),
+        Name = "s",
+    };
+
+    [Fact]
+    public void ServiceName_CountsTowardsTheSpansSize()
+    {
+        var result = OtlpTraceParser.Parse(
+            Request(ValidSpan(), new string('x', 262145)), DateTimeOffset.UtcNow, 262144);
+
+        Assert.Empty(result.Spans);
+        Assert.Equal(1, result.RejectedSpans);
+    }
+
+    [Fact]
+    public void ManySpans_CannotMultiplyALargeServiceName()
+    {
+        var request = Request(ValidSpan(), new string('x', 200 * 1024));
+        for (var i = 1; i < 1_000; i++)
+        {
+            request.ResourceSpans[0].ScopeSpans[0].Spans.Add(ValidSpan());
+        }
+
+        var result = OtlpTraceParser.Parse(request, DateTimeOffset.UtcNow, 262144);
+
+        Assert.InRange(result.Spans.Sum(s => (long)s.Service!.Length), 1, 64L * 1024 * 1024);
+        Assert.Equal(1_000, result.Spans.Count + result.RejectedSpans);
+        Assert.Contains("service.name", result.ErrorMessage);
+    }
 }

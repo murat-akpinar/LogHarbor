@@ -37,40 +37,107 @@ public static class OtlpLogParser
         ExportLogsServiceRequest request, DateTimeOffset serverTime, int maxEventBytes)
     {
         var events = new List<Event>();
-        long rejected = 0;
+        var drops = new DropCounts();
+        var copies = new ResourceCopyBudget();
+        var rows = new ResourceCopyBudget();
         var ingestedAt = ClefParser.FormatTimestamp(serverTime);
 
         foreach (var resourceLogs in request.ResourceLogs)
         {
-            foreach (var scopeLogs in resourceLogs.ScopeLogs)
+            var resource = ResourceCopy.Of(resourceLogs.Resource?.Attributes ?? [], maxEventBytes);
+            foreach (var record in resourceLogs.ScopeLogs.SelectMany(scope => scope.LogRecords))
             {
-                foreach (var record in scopeLogs.LogRecords)
+                if ((long)record.CalculateSize() + resource.WireBytes > maxEventBytes)
                 {
-                    if (record.CalculateSize() > maxEventBytes)
-                    {
-                        rejected++;
-                        continue;
-                    }
-                    events.Add(MapRecord(record, resourceLogs.Resource?.Attributes, serverTime, ingestedAt));
+                    drops.Oversized++;
+                    continue;
                 }
+                // Past the limit the log is still worth keeping: a partial success is never
+                // retried, so dropping it would lose it for good over repeated attributes.
+                var whole = copies.TrySpend(resource.Size);
+                if (!rows.TrySpend(ResourceCopyBudget.RowOverhead + (whole ? 0 : resource.ServiceSize)))
+                {
+                    drops.OverBudget++;
+                    continue;
+                }
+                drops.Trimmed += whole ? 0 : 1;
+                events.Add(MapRecord(
+                    record, whole ? resource.Attributes : resource.Service, serverTime, ingestedAt));
             }
         }
 
-        return new OtlpParseResult(events, rejected,
-            rejected > 0 ? $"{rejected} log record(s) exceeded MaxEventBytes ({maxEventBytes})." : null);
+        return new OtlpParseResult(
+            events, drops.Oversized + drops.OverBudget, drops.Describe(maxEventBytes));
+    }
+
+    /// <summary>A resource and what each record's copy of it costs, measured once per resource.</summary>
+    private sealed record ResourceCopy(
+        IReadOnlyList<KeyValue> Attributes, long WireBytes, long Size,
+        IReadOnlyList<KeyValue> Service, long ServiceSize)
+    {
+        public static ResourceCopy Of(IReadOnlyList<KeyValue> attributes, int maxEventBytes)
+        {
+            var wireBytes = WireSize(attributes);
+            if (wireBytes > maxEventBytes)
+            {
+                // every record is over the limit, so what a copy costs is never asked
+                return new ResourceCopy(attributes, wireBytes, wireBytes, [], 0);
+            }
+            var service = attributes.Where(a => a.Key == OtlpTraceParser.ServiceNameKey).ToList();
+            return new ResourceCopy(attributes, wireBytes, CopySize(attributes), service, CopySize(service));
+        }
+
+        // Tag and length prefix included: an empty attribute is two bytes, not zero, and millions
+        // of them would otherwise pass every limit while each record still walks them all
+        private static long WireSize(IEnumerable<KeyValue> attributes) =>
+            attributes.Sum(a => (long)TagSize + CodedOutputStream.ComputeMessageSize(a));
+
+        private const int TagSize = 1;
+
+        // JSON escaping can store one byte as six characters, and repeated keys collapse in the
+        // JSON but still cost work per record, so the larger of the two sizes counts
+        private static long CopySize(IReadOnlyList<KeyValue> attributes) => attributes.Count == 0
+            ? 0
+            : Math.Max(WireSize(attributes), OtlpValues.ToJsonObject(attributes).ToJsonString().Length);
+    }
+
+    private sealed class DropCounts
+    {
+        public long Oversized { get; set; }
+        public long OverBudget { get; set; }
+        public long Trimmed { get; set; }
+
+        public string? Describe(int maxEventBytes)
+        {
+            var reasons = new List<string>();
+            if (Oversized > 0)
+            {
+                reasons.Add($"{Oversized} log record(s) exceeded MaxEventBytes ({maxEventBytes}), " +
+                    "resource attributes included.");
+            }
+            if (OverBudget > 0)
+            {
+                reasons.Add($"{OverBudget} log record(s) were more than one request may store; " +
+                    "send smaller batches.");
+            }
+            if (Trimmed > 0)
+            {
+                reasons.Add($"{Trimmed} log record(s) stored with service.name as their only resource " +
+                    $"attribute: copies of the resource attributes passed {ResourceCopyBudget.MaxSize} " +
+                    "bytes; send smaller batches.");
+            }
+            return reasons.Count > 0 ? string.Join(" ", reasons) : null;
+        }
     }
 
     private static Event MapRecord(
-        LogRecord record, IEnumerable<KeyValue>? resourceAttributes,
+        LogRecord record, IReadOnlyList<KeyValue> resourceAttributes,
         DateTimeOffset serverTime, string ingestedAt)
     {
         var properties = new JsonObject();
-        if (resourceAttributes is not null)
+        foreach (var attribute in resourceAttributes)
         {
-            foreach (var attribute in resourceAttributes)
-            {
-                properties[attribute.Key] = OtlpValues.ToJsonNode(attribute.Value);
-            }
+            properties[attribute.Key] = OtlpValues.ToJsonNode(attribute.Value);
         }
 
         string? messageTemplate = null;

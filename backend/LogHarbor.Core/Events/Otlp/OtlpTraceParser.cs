@@ -1,3 +1,4 @@
+using System.Text;
 using Google.Protobuf;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Common.V1;
@@ -23,21 +24,31 @@ public static class OtlpTraceParser
         ExportTraceServiceRequest request, DateTimeOffset serverTime, int maxSpanBytes)
     {
         var spans = new List<Span>();
-        long rejected = 0;
+        long invalid = 0;
+        long overBudget = 0;
+        var budget = new ResourceCopyBudget();
         var ingestedAt = ClefParser.FormatTimestamp(serverTime);
 
         foreach (var resourceSpans in request.ResourceSpans)
         {
             var service = ResolveService(resourceSpans.Resource?.Attributes);
+            // the only part of the resource a span row keeps
+            var serviceBytes = service is null ? 0 : Encoding.UTF8.GetByteCount(service);
             foreach (var scopeSpans in resourceSpans.ScopeSpans)
             {
                 foreach (var span in scopeSpans.Spans)
                 {
                     var traceId = TraceIds.FromTraceBytes(span.TraceId);
                     var spanId = TraceIds.FromSpanBytes(span.SpanId);
-                    if (traceId is null || spanId is null || span.CalculateSize() > maxSpanBytes)
+                    if (traceId is null || spanId is null
+                        || (long)span.CalculateSize() + serviceBytes > maxSpanBytes)
                     {
-                        rejected++;
+                        invalid++;
+                        continue;
+                    }
+                    if (!budget.TrySpend(ResourceCopyBudget.RowOverhead + serviceBytes))
+                    {
+                        overBudget++;
                         continue;
                     }
                     spans.Add(MapSpan(span, traceId, spanId, service, serverTime, ingestedAt));
@@ -45,10 +56,23 @@ public static class OtlpTraceParser
             }
         }
 
-        return new OtlpTraceParseResult(spans, rejected,
-            rejected > 0
-                ? $"{rejected} span(s) rejected (missing id or exceeded MaxEventBytes {maxSpanBytes})."
-                : null);
+        return new OtlpTraceParseResult(spans, invalid + overBudget,
+            DescribeRejections(invalid, overBudget, maxSpanBytes));
+    }
+
+    private static string? DescribeRejections(long invalid, long overBudget, int maxSpanBytes)
+    {
+        var reasons = new List<string>();
+        if (invalid > 0)
+        {
+            reasons.Add($"{invalid} span(s) rejected (missing id or exceeded MaxEventBytes {maxSpanBytes}, service.name included).");
+        }
+        if (overBudget > 0)
+        {
+            reasons.Add($"{overBudget} span(s) dropped: rows and their copies of service.name passed " +
+                $"{ResourceCopyBudget.MaxSize} bytes; send smaller batches.");
+        }
+        return reasons.Count > 0 ? string.Join(" ", reasons) : null;
     }
 
     private static Span MapSpan(
