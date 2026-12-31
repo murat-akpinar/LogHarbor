@@ -65,7 +65,9 @@ builder.Services.AddSingleton<HydrationQueue>();
 builder.Services.AddHostedService<HydrationWorker>();
 
 builder.Services.AddSingleton<IAlertStore, SqliteAlertStore>();
-builder.Services.AddHttpClient();
+// the default client logging writes the whole address at Information, and for Slack or Discord the
+// path of that address is the credential. A failed call is still visible as the rule's lastError.
+builder.Services.AddHttpClient(nameof(HttpWebhookSender)).RemoveAllLoggers();
 builder.Services.AddSingleton<IWebhookSender, HttpWebhookSender>();
 builder.Services.AddSingleton<AlertEvaluator>();
 builder.Services.AddSingleton<FindingScanner>();
