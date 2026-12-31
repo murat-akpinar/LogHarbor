@@ -1,6 +1,6 @@
 # LogHarbor Test Tooling
 
-Six tools. Five of them put real events into a running LogHarbor; `perf-check` is the odd one
+Seven tools. Six of them put real events into a running LogHarbor; `perf-check` is the odd one
 out and brings its own. They answer different questions, so pick by what you want to find out —
 none of them is a replacement for the unit suites (`dotnet test backend`, `npm run test` in
 `frontend/`).
@@ -10,6 +10,7 @@ none of them is a replacement for the unit suites (`dotnet test backend`, `npm r
 | [`scripts/seed-demo.ps1`](scripts/seed-demo.ps1) | "What does a populated UI look like, right now?" | one-shot backfill: ~3000 events spread over the last 7 days |
 | [`traffic-sim/`](traffic-sim/README.md) | "What does LogHarbor feel like against a real stream?" | continuous daemon: ~10k events/day plus a trace a minute, four services, day/night rhythm, runs for days |
 | [`anomaly-test/`](anomaly-test/README.md) | "Does LogHarbor actually notice a slowdown?" | ramped `Elapsed` (60 → 600 ms) until slow-operations and an alert webhook fire |
+| [`outage-app/`](outage-app/README.md) | "When redis or the database goes down, does LogHarbor show it?" | continuous: a small app whose real redis and postgres are stopped in turn, one every five minutes |
 | [`db-query-sim/`](db-query-sim/README.md) | "What does a populated Queries page look like, right now?" | one-shot backfill: EF-shaped `Executed DbCommand` events with latency profiles + timeout errors |
 | [`load-char/`](load-char/README.md) | "Does the write path keep up under sustained load?" | two-phase burst: 300 then 1000 ev/s for ~20 min, CLEF + OTLP mixed, latency percentiles recorded — README carries the results |
 | [`perf-check/`](perf-check/README.md) | "Did the pages get slower since last month?" | starts its own server, seeds 18k events from a fixed seed, drives every page in a real browser, prints requests/bytes/settle time — README carries the baseline |
