@@ -30,17 +30,19 @@ is, so it has to actually come round. Turning LDAP off ends every directory sess
 request, and turning it back on does not revive them. Before this it slid, which meant an open tab renewed
 a revoked admin's role indefinitely.
 
-Seeding the first admin:
-  LOGHARBOR_ADMIN_PASSWORD set  -> that password, ready to use
-  nothing configured        -> admin/admin, with mustChangePassword
+Seeding the first admin, on an empty user table only:
+  LOGHARBOR_ADMIN_PASSWORD set  -> 'admin' with that password, ready to use
+  not set, or under 8 chars -> the server does not start, and says which variable to set
+There is no default password: with a known one, whoever reached a new server first chose the
+admin password. Once an account exists the variable is not read and not needed.
 
 mustChangePassword means the session can do nothing but change its own password: everything
 behind the auth gate answers 403 "Password change required" until POST /api/auth/password
 succeeds (which re-issues the cookie without the flag). /api/auth stays outside the gate, so
-login, logout and the change itself keep working. That is what makes a zero-configuration
-install safe: default credentials exist, but they cannot read a single log line.
+login, logout and the change itself keep working. Only a server first started before 2027-01
+can have such an account: it was seeded as admin/admin. Sign in and change it.
 LogHarbor:SeedDefaultAdmin=false turns the seeding off entirely (tests, and installs that manage
-the user table themselves).
+the user table themselves). Until an account exists or LDAP is on, such a server is open to anyone.
 
 POST /api/auth/login     body { username, password, method? }
                          method: 'standard' (default, the local user table) or 'ldap'

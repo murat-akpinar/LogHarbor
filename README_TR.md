@@ -52,7 +52,7 @@ başlat, giriş yap, anahtar oluştur, ilk log satırını ekranda gör.
 ## Hızlı başlangıç (Docker)
 
 ```bash
-docker compose up -d
+LOGHARBOR_ADMIN_PASSWORD='...' docker compose up -d
 ```
 
 compose olmadan:
@@ -60,6 +60,7 @@ compose olmadan:
 ```bash
 docker build -t logharbor .
 docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
+  -e LOGHARBOR_ADMIN_PASSWORD='...' \
   --cap-drop ALL --log-driver local logharbor
 ```
 
@@ -67,20 +68,14 @@ docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
 kadar saklar. `--cap-drop ALL`, LogHarbor'ın kullanmadığı yetkileri bırakır. `docker-compose.yml`
 ikisini de zaten içeriyor.
 
-http://localhost:5000 adresini aç ve **admin / admin** ile gir. LogHarbor hemen yeni bir parola
-ister ve o parolayı belirleyene kadar başka hiçbir isteğe cevap vermez; yani varsayılan parola
-ilk temastan sonra ortadan kalkar. Ardından **Settings** sayfasından bir API key oluştur —
-token **yalnızca bir kez** gösterilir.
+`...` yerine en az 8 karakterlik kendi parolanı yaz. http://localhost:5000 adresini aç ve
+**admin** kullanıcısı ile bu parolayla gir. Ardından
+**Settings** sayfasından bir API key oluştur — token **yalnızca bir kez** gösterilir.
 
-Ortam değişkeni yok, `.env` yok, açıkta kalan kurulum yok. Parolayı baştan kendin vermek
-istersen (elle müdahale edilmeyen kurulumlar için) bu adımı atlayabilirsin:
-
-```bash
-docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
-  -e LOGHARBOR_ADMIN_PASSWORD='parolan' logharbor
-```
-
-Her iki durumda da `admin` hesabı yalnızca ilk açılışta oluşturulur; sonraki hesaplar
+Varsayılan parola yok. `LOGHARBOR_ADMIN_PASSWORD` verilmezse yeni bir sunucu başlamaz ve nedenini
+loguna yazar: bilinen bir varsayılan olsaydı, sunucuya ilk ulaşan kişi yönetici parolasını
+belirlerdi. `admin` hesabı yalnızca ilk açılışta oluşturulur, sonraki açılışlarda bu değişken
+gerekmez; sonraki hesaplar
 (`admin` / `viewer` rolleri) Settings sayfasından yönetilir. Log gönderimi her zaman API key
 ile çalışır, bunlardan etkilenmez.
 
@@ -94,8 +89,7 @@ yapabilir — yönetici mi izleyici mi olduklarına grup üyelikleri karar verir
 Canlıda LogHarbor bir HTTPS reverse proxy arkasında çalışır; bu yüzden geliştirme dışında
 oturum çerezi `Secure` olarak verilir. Siteye düz HTTP ile **yerel ağ adresinden** —
 `http://192.168.1.50:5000` gibi — eriştiğinde giriş bozulur: istemci `Secure` çerezi saklamaz,
-giriş "tutmaz" ve **admin / admin** doğru olsa bile parola-değiştirme adımı yerine tekrar
-giriş ekranına düşersin. Sıfırdan bir kurulumda ölçüldü: giriş çağrısı `200` dönüyor, çerez
+giriş "tutmaz" ve parola doğru olsa bile tekrar giriş ekranına düşersin. Sıfırdan bir kurulumda ölçüldü: giriş çağrısı `200` dönüyor, çerez
 hiç saklanmıyor, sonraki istek kimliksiz kalıyor.
 
 `http://localhost:5000` bu sorunun örneği değil, istisnası: loopback güvenilir bir köken
@@ -106,17 +100,19 @@ HTTP testi için bu davranıştan `LogHarbor__AllowInsecureCookie=true` ile aç�
 
 ```bash
 docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
+  -e LOGHARBOR_ADMIN_PASSWORD='...' \
   -e LogHarbor__AllowInsecureCookie=true logharbor
 ```
 
-Ya da `docker-compose.yml` içindeki `environment:` bloğuna ekle, sonra `docker compose up -d`:
+Ya da `docker-compose.yml` içindeki `environment:` bloğuna ekle, sonra `docker compose up -d`
+(ilk açılışsa yukarıdaki gibi başına parolayı yazarak):
 
 ```yaml
     environment:
       LogHarbor__AllowInsecureCookie: "true"
 ```
 
-Artık düz HTTP üzerinden **admin / admin** ile girip istendiğinde yeni parolanı belirleyebilirsin.
+Artık düz HTTP üzerinden giriş yapabilirsin.
 Önünde TLS sonlandıran bir reverse proxy varsa bunu **kapalı bırak** (varsayılan) — orada çerez
 `Secure` kalmalı. Bu yalnızca bir test kolaylığıdır; güvendiğin yerel ağ dışına açılan hiçbir
 kurulumda kullanma.
@@ -152,7 +148,7 @@ yoksa ayarsız bırak.
 
 ```bash
 # terminal 1 — backend :5000 (Swagger arayüzü /swagger, yönetici oturumunun arkasında)
-dotnet run --project backend/LogHarbor.Api
+LOGHARBOR_ADMIN_PASSWORD='...' dotnet run --project backend/LogHarbor.Api
 
 # terminal 2 — frontend geliştirme sunucusu :5173, /api ve /hubs'ı backend'e yönlendirir
 cd frontend && npm install && npm run dev
@@ -165,8 +161,7 @@ bir arayüz gösterebilir. Docker imajında bu sorun yok: frontend'i kendi aşam
 `LogHarbor__DatabasePath` başka bir şey söylemedikçe veritabanı
 `backend/LogHarbor.Api/data/` altına düşer.
 
-**admin / admin** ile giriş yap ve istendiğinde yeni bir parola belirle — yukarıdaki Docker
-yolundaki gibi.
+**admin** kullanıcısı ile bu parolayla giriş yap — yukarıdaki Docker yolundaki gibi.
 
 Testler:
 
@@ -534,9 +529,9 @@ Ortam değişkenleri (ya da `appsettings.json` içinde `LogHarbor:` altında):
 | `LogHarbor__Archive__HydrationKeepDays` | 1 | Çıkarılan arşiv gününü önbellekte N gün tut |
 | `LogHarbor__Archive__MaxDatabaseBytes` | 0 (kapalı) | Veritabanı dosyası için sert tavan; aşılınca veritabanındaki en eski günler yaşlarına bakılmadan silinir; sıkıştırılmış arşiv dosyaları kalır. Pozitif bir değer en az 64 MB olmalı |
 | `LogHarbor__ArchivePath` | veritabanının yanında `archive/` | Sıkıştırılmış günlük parçaların yazıldığı yer |
-| `LogHarbor__SeedDefaultAdmin` | `true` | Kullanıcı tablosu boşsa admin hesabını oluştur |
+| `LogHarbor__SeedDefaultAdmin` | `true` | Kullanıcı tablosu boşsa admin hesabını oluştur. `false` iken boş bir sunucu, hesap açılana ya da LDAP etkinleşene kadar **herkese açıktır** |
 | `LogHarbor__AllowInsecureCookie` | `false` | Oturum çerezini `Secure` olmadan ver, böylece düz HTTP üzerinde giriş çalışır (yalnızca test/yerel ağ; HTTPS proxy arkasında `false` bırak) |
-| `LOGHARBOR_ADMIN_PASSWORD` | *(boş)* | Oluşturulan admin'in parolası; boşsa admin/admin ve ilk girişte değiştirilir |
+| `LOGHARBOR_ADMIN_PASSWORD` | *(boş)* | İlk yönetici hesabının parolası. En az 8 karakter, boş veritabanında zorunlu: verilmezse sunucu başlamaz. Hesap oluştuktan sonra okunmaz |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(boş)* | Ayarlanırsa LogHarbor kendi metriklerini (ingest hızı, sorgu gecikmesi, arşiv işi süresi, HTTP sunucu metrikleri) bu OTLP adresine gönderir; boşsa öz-telemetri tamamen kapalıdır |
 
 Arşiv ayarları Settings sayfasından da değiştirilebilir; oradaki değerler önceliklidir.

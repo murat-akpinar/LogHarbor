@@ -846,4 +846,4 @@ Live tail buffer: capped at 500 events in memory, oldest dropped
 --- DEV SETUP ---
 
 Vite dev server proxies /api and /hubs to http://localhost:5000
-npm run dev in frontend/, dotnet run in backend/ simultaneously
+npm run dev in frontend/, the backend beside it (README "Quick start (from source)")

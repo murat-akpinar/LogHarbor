@@ -51,7 +51,7 @@ container, sign in, create a key, see your first log line on screen.
 ## Quick start (Docker)
 
 ```bash
-docker compose up -d
+LOGHARBOR_ADMIN_PASSWORD='...' docker compose up -d
 ```
 
 or without compose:
@@ -59,6 +59,7 @@ or without compose:
 ```bash
 docker build -t logharbor .
 docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
+  -e LOGHARBOR_ADMIN_PASSWORD='...' \
   --cap-drop ALL --log-driver local logharbor
 ```
 
@@ -66,19 +67,14 @@ docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
 forever, and `--cap-drop ALL` drops privileges LogHarbor does not use. `docker-compose.yml`
 already sets both.
 
-Open http://localhost:5000 and sign in with **admin / admin**. LogHarbor immediately asks for a
-new password and refuses every other request until you set one, so the default never survives
-first contact. Then go to **Settings** and create an API key — the token is shown **once**.
+Put your own password in place of the `...`, at least 8 characters. Open http://localhost:5000
+and sign in as **admin** with it. Then go to **Settings**
+and create an API key — the token is shown **once**.
 
-No environment variable, no `.env`, no open instance. If you would rather pick the password up
-front (unattended deploys), set it and skip the change prompt:
-
-```bash
-docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
-  -e LOGHARBOR_ADMIN_PASSWORD='your-password' logharbor
-```
-
-Either way the `admin` account is seeded on first start only; further accounts (`admin` /
+There is no default password. Without `LOGHARBOR_ADMIN_PASSWORD` a new server does not start, and
+its log says so: with a known default, whoever reached it first would choose the admin password.
+The `admin` account is created on first start only, so later starts do not need the variable;
+further accounts (`admin` /
 `viewer` roles) are managed on the Settings page. Ingestion always uses API keys and is
 unaffected by any of this.
 
@@ -92,8 +88,8 @@ see [docs/ldap.md](docs/ldap.md).
 In production LogHarbor runs behind an HTTPS reverse proxy, so outside development the session
 cookie is issued with `Secure`. Reaching it over plain HTTP at **a LAN address** like
 `http://192.168.1.50:5000` then breaks login: the client drops the `Secure` cookie, the
-sign-in never sticks, and you land back on the login screen instead of the change-password
-step (even though **admin / admin** is correct). Measured on a fresh install — the login call
+sign-in never sticks, and you land back on the login screen even though the password is
+correct. Measured on a fresh install — the login call
 answers `200`, the cookie is never stored, and the next request is unauthenticated.
 
 `http://localhost:5000` is the exception, not an example of the problem: loopback counts as a
@@ -104,17 +100,19 @@ For HTTP testing, opt out explicitly with `LogHarbor__AllowInsecureCookie=true`.
 
 ```bash
 docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
+  -e LOGHARBOR_ADMIN_PASSWORD='...' \
   -e LogHarbor__AllowInsecureCookie=true logharbor
 ```
 
-Or add it to the `environment:` block in `docker-compose.yml`, then `docker compose up -d`:
+Or add it to the `environment:` block in `docker-compose.yml`, then `docker compose up -d` (with
+the password in front, as above, if this is the first start):
 
 ```yaml
     environment:
       LogHarbor__AllowInsecureCookie: "true"
 ```
 
-Now log in with **admin / admin** over HTTP and set a new password when prompted. Leave this off
+Now log in over HTTP. Leave this off
 (the default) whenever a reverse proxy terminates TLS in front of LogHarbor — the cookie must
 stay `Secure` there. It is a testing convenience, not for anything exposed beyond a trusted LAN.
 
@@ -150,7 +148,7 @@ Requires .NET 10 SDK and Node 22+.
 
 ```bash
 # terminal 1 — backend on :5000 (Swagger UI at /swagger, behind the admin session)
-dotnet run --project backend/LogHarbor.Api
+LOGHARBOR_ADMIN_PASSWORD='...' dotnet run --project backend/LogHarbor.Api
 
 # terminal 2 — frontend dev server on :5173, proxies /api and /hubs to the backend
 cd frontend && npm install && npm run dev
@@ -162,8 +160,7 @@ rebuilt it, so :5000 can show you an older UI than the source you just cloned. T
 image has no such problem: it builds the frontend in its own stage. The database lands in
 `backend/LogHarbor.Api/data/` unless `LogHarbor__DatabasePath` says otherwise.
 
-Sign in with **admin / admin** and set a new password when prompted, exactly as in the
-Docker path above.
+Sign in as **admin** with that password, exactly as in the Docker path above.
 
 Tests:
 
@@ -527,9 +524,9 @@ Environment variables (or `appsettings.json` under `LogHarbor:`):
 | `LogHarbor__Archive__HydrationKeepDays` | 1 | Keep an extracted archive day in the cache for N days |
 | `LogHarbor__Archive__MaxDatabaseBytes` | 0 (off) | Hard ceiling on the database file; over it the oldest days in the database are dropped whatever their age; compressed archive files stay. Any positive value must be at least 64 MB |
 | `LogHarbor__ArchivePath` | `archive/` next to the database | Where compressed daily segments are written |
-| `LogHarbor__SeedDefaultAdmin` | `true` | Seed the admin account on an empty user table |
+| `LogHarbor__SeedDefaultAdmin` | `true` | Seed the admin account on an empty user table. With `false`, an empty server is **open to anyone** until an account is created or LDAP is turned on |
 | `LogHarbor__AllowInsecureCookie` | `false` | Issue the session cookie without `Secure` so login works over plain HTTP (testing/LAN only; leave `false` behind an HTTPS proxy) |
-| `LOGHARBOR_ADMIN_PASSWORD` | *(unset)* | Password for the seeded admin; unset means admin/admin, changed at first login |
+| `LOGHARBOR_ADMIN_PASSWORD` | *(unset)* | Password of the first admin account. At least 8 characters, required on an empty database: without it the server does not start. Not read once an account exists |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(unset)* | When set, LogHarbor exports its own metrics (ingest rate, query latency, archive job duration, HTTP server metrics) to this OTLP endpoint; unset means self-telemetry is fully off |
 
 Archive settings are also editable at runtime on the Settings page, which takes precedence.

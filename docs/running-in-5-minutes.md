@@ -1,7 +1,7 @@
 # Running in 5 Minutes
 
 Zero to "my own log line is on the screen", one step at a time, no branching.
-Every command is copy-paste ready.
+Every command is copy-paste ready, except for the password you choose in step 1.
 
 ## 1. Start the server (1 min)
 
@@ -10,8 +10,12 @@ git clone https://github.com/murat-akpinar/LogHarbor.git
 cd LogHarbor
 docker build -t logharbor .
 docker run -d --name logharbor -p 5000:5000 -v logharbor-data:/data \
+  -e LOGHARBOR_ADMIN_PASSWORD='...' \
   -e LogHarbor__AllowInsecureCookie=true logharbor
 ```
+
+Put your own password in place of the `...`, at least 8 characters: it becomes the `admin`
+account's, and a new server does not start without one.
 
 `AllowInsecureCookie` lets the login cookie work over plain `http://` — right
 for trying it out on localhost or a LAN box. Remove it when LogHarbor sits
@@ -19,9 +23,8 @@ behind an HTTPS reverse proxy (README "Testing over plain HTTP").
 
 ## 2. Sign in (30 s)
 
-Open <http://localhost:5000> and sign in with **admin / admin**. LogHarbor
-immediately forces a password change and refuses everything else until you set
-one — pick a new password and you land on the Events page.
+Open <http://localhost:5000> and sign in as **admin** with the password from
+step 1. You land on the Events page.
 
 ## 3. First API key (30 s)
 

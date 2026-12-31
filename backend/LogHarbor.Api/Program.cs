@@ -233,18 +233,22 @@ if ((await app.Services.GetRequiredService<ISettingsStore>().GetLdapSettingsAsyn
 }
 
 // First start with an empty user table seeds the admin account, so LogHarbor is never reachable
-// without a login. LOGHARBOR_ADMIN_PASSWORD sets that password (secrets come from the environment,
-// never from committed config files, rules.md); with no environment at all, admin/admin is
-// seeded and the account can do nothing but change its own password (docs/api.md AUTH).
+// without a login. Its password comes from the environment and has no default: with a known one,
+// whoever reached the new server first chose the admin password (docs/api.md AUTH).
 var seedPassword = builder.Configuration["LOGHARBOR_ADMIN_PASSWORD"];
 if (builder.Configuration.GetValue("LogHarbor:SeedDefaultAdmin", true) || !string.IsNullOrEmpty(seedPassword))
 {
     var userStore = app.Services.GetRequiredService<IUserStore>();
     if (await userStore.CountAsync() == 0)
     {
-        var isDefault = string.IsNullOrEmpty(seedPassword);
-        await userStore.CreateAsync(
-            "admin", isDefault ? "admin" : seedPassword!, UserRole.Admin, mustChangePassword: isDefault);
+        if (string.IsNullOrWhiteSpace(seedPassword) || seedPassword.Length < AuthEndpoints.MinPasswordLength)
+        {
+            throw new InvalidOperationException(
+                "This database has no accounts yet. Set LOGHARBOR_ADMIN_PASSWORD to the password the " +
+                $"first admin account should get (at least {AuthEndpoints.MinPasswordLength} characters), " +
+                "then start LogHarbor again.");
+        }
+        await userStore.CreateAsync("admin", seedPassword, UserRole.Admin);
     }
 }
 

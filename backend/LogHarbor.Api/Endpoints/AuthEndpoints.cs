@@ -162,7 +162,7 @@ public static class AuthEndpoints
     }
 
     /// <summary>Changes the signed-in user's own password. Clears MustChangePassword, which is what
-    /// lets a seeded admin/admin account out of the gate (AuthPolicy).</summary>
+    /// lets an account still on the old admin/admin default out of the gate (AuthPolicy).</summary>
     private static async Task<IResult> ChangePasswordAsync(
         ChangePasswordRequest request,
         HttpContext context,

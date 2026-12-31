@@ -155,7 +155,7 @@ password_salt        TEXT      base64; new with every password, so a session kee
 password_hash        TEXT      base64, PBKDF2-SHA256 (LogHarbor.Core PasswordHasher)
 role                 TEXT      admin | viewer
 created_at           TEXT      UTC ISO-8601
-must_change_password INTEGER   0/1; set on the seeded admin/admin account, cleared by
+must_change_password INTEGER   0/1; set on admin/admin accounts seeded before 2027-01, cleared by
                                POST /api/auth/password. While 1, the session is refused
                                everywhere behind the auth gate (docs/api.md AUTH)
 

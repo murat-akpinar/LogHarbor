@@ -72,9 +72,8 @@ Self-telemetry:
 
 Auth:
   Multi-user accounts (admin / viewer roles), PBKDF2-hashed passwords, session cookie
-  First start seeds an admin account, so an install is never left open: LOGHARBOR_ADMIN_PASSWORD
-  when set, otherwise admin/admin flagged must-change — that session is refused everywhere
-  except /api/auth until it sets a real password (docs/api.md AUTH)
+  First start seeds an admin account, so an install is never left open. Its password is
+  LOGHARBOR_ADMIN_PASSWORD; without it an empty database refuses to start (docs/api.md AUTH)
   Ingestion is unaffected: it authenticates by API key, not by session
   Login and password-change endpoints rate limited against brute force
   Directory sign-in (LDAP/AD, docs/ldap.md): binds as the user themselves, reads their own
@@ -135,12 +134,12 @@ appsettings.json keys:
                                        RetentionDays, hourly (docs/archiving.md)
   LogHarbor:ArchivePath                 -> segment directory (default: archive/ next to the database)
   LogHarbor:SeedDefaultAdmin            -> seed the first admin account when the user table is
-                                       empty (default: true; admin/admin, must-change)
+                                       empty (default: true; needs the password below)
 Archive values are defaults only: values saved from the Settings page (stored in the
 settings table) take precedence at runtime.
 Environment only (secrets):
-  LOGHARBOR_ADMIN_PASSWORD              -> password for the seeded admin account (optional;
-                                       without it, admin/admin must be changed at first login)
+  LOGHARBOR_ADMIN_PASSWORD              -> password for the seeded admin account (required
+                                       on an empty database, not read after that)
 
 --- DEPLOYMENT MODEL ---
 

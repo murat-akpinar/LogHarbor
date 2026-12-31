@@ -14,7 +14,6 @@ public sealed class LogHarborApiFactory : WebApplicationFactory<Program>
     public const int LoginRateLimitPerMinute = 5;
 
     private readonly string? _adminPassword;
-    private readonly bool _seedDefaultAdmin;
     private readonly string? _environment;
     private readonly string? _otlpMetricsEndpoint;
 
@@ -24,18 +23,14 @@ public sealed class LogHarborApiFactory : WebApplicationFactory<Program>
     public string ArchivePath => _dbPath + "-archive";
 
     /// <param name="adminPassword">When set, the app starts with admin auth enabled.</param>
-    /// <param name="seedDefaultAdmin">Production seeds admin/admin; tests opt in, so the rest of
-    /// them keep exercising the no-users, no-auth path without logging in first.</param>
     /// <param name="environment">WebApplicationFactory defaults to Development; tests that pin
     /// production-only behavior (Swagger availability) pass "Production".</param>
     /// <param name="otlpMetricsEndpoint">When set, plays the OTEL_EXPORTER_OTLP_ENDPOINT env var
     /// so the app registers its OpenTelemetry metrics pipeline (off by default, like production).</param>
     public LogHarborApiFactory(
-        string? adminPassword = null, bool seedDefaultAdmin = false, string? environment = null,
-        string? otlpMetricsEndpoint = null)
+        string? adminPassword = null, string? environment = null, string? otlpMetricsEndpoint = null)
     {
         _adminPassword = adminPassword;
-        _seedDefaultAdmin = seedDefaultAdmin;
         _environment = environment;
         _otlpMetricsEndpoint = otlpMetricsEndpoint;
     }
@@ -59,7 +54,8 @@ public sealed class LogHarborApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("LogHarbor:MaxEventBytes", MaxEventBytes.ToString());
         builder.UseSetting("LogHarbor:IngestRateLimitPerMinute", RateLimitPerMinute.ToString());
         builder.UseSetting("LogHarbor:LoginRateLimitPerMinute", LoginRateLimitPerMinute.ToString());
-        builder.UseSetting("LogHarbor:SeedDefaultAdmin", _seedDefaultAdmin.ToString());
+        // off, so most tests use the no-users, no-auth path; on, an empty database needs a password
+        builder.UseSetting("LogHarbor:SeedDefaultAdmin", "false");
         if (_adminPassword is not null)
         {
             builder.UseSetting("LOGHARBOR_ADMIN_PASSWORD", _adminPassword);

@@ -2,6 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Tests.Api;
 
@@ -277,13 +281,68 @@ public sealed class AuthEnabledTests : IDisposable
     public void Dispose() => _factory.Dispose();
 }
 
-/// <summary>No environment at all: first start seeds admin/admin, locked to a password change.</summary>
-public sealed class DefaultAdminSeedTests : IDisposable
+/// <summary>
+/// An empty database used to be seeded with admin/admin, so whoever reached the server first chose
+/// the admin password. The operator names it now, or the server does not start.
+/// </summary>
+public sealed class FirstStartTests : IDisposable
 {
-    private readonly LogHarborApiFactory _factory = new(seedDefaultAdmin: true);
+    private readonly LogHarborApiFactory _factory = new();
+
+    /// <summary>The shipped configuration on the same database: seeding on.</summary>
+    private WebApplicationFactory<Program> Shipped(string password) =>
+        _factory.WithWebHostBuilder(builder => builder
+            .UseSetting("LogHarbor:SeedDefaultAdmin", "true")
+            .UseSetting("LOGHARBOR_ADMIN_PASSWORD", password));
+
+    /// <summary>Too short counts as missing: "admin" typed by hand is the old default again, and "..."
+    /// is what the documented commands hold until somebody fills it in.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("         ")]
+    [InlineData("admin")]
+    [InlineData("...")]
+    [InlineData("1234567")]
+    public async Task EmptyDatabase_WithoutAProperPassword_RefusesToStart_AndSaysWhatToSet(string password)
+    {
+        var refusal = Record.Exception(() => Shipped(password).CreateClient());
+
+        Assert.NotNull(refusal);
+        Assert.Contains("LOGHARBOR_ADMIN_PASSWORD", refusal.Message);
+        Assert.Equal(0, await _factory.Services.GetRequiredService<IUserStore>().CountAsync());
+    }
+
+    /// <summary>An upgrade or a restart: the accounts are there, so the variable is not needed.</summary>
+    [Fact]
+    public async Task DatabaseWithAccounts_StartsWhateverThePasswordSays()
+    {
+        await _factory.Services.GetRequiredService<IUserStore>().CreateAsync("alice", "password123", UserRole.Admin);
+
+        var response = await Shipped("short").CreateClient().GetAsync("/healthz");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    public void Dispose() => _factory.Dispose();
+}
+
+/// <summary>Servers installed before that still have the admin/admin account, locked to a password
+/// change until somebody makes it.</summary>
+public sealed class DefaultPasswordAccountTests : IAsyncLifetime
+{
+    private readonly LogHarborApiFactory _factory = new();
     private readonly HttpClient _client;
 
-    public DefaultAdminSeedTests() =>
+    public Task InitializeAsync() => _factory.Services.GetRequiredService<IUserStore>()
+        .CreateAsync("admin", "admin", UserRole.Admin, mustChangePassword: true);
+
+    public Task DisposeAsync()
+    {
+        _factory.Dispose();
+        return Task.CompletedTask;
+    }
+
+    public DefaultPasswordAccountTests() =>
         _client = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions
         {
             HandleCookies = true,
@@ -293,7 +352,7 @@ public sealed class DefaultAdminSeedTests : IDisposable
         _client.PostAsJsonAsync("/api/auth/login", new { username = "admin", password });
 
     [Fact]
-    public async Task AuthIsRequired_WithNoConfiguration()
+    public async Task AuthIsRequired()
     {
         var status = await _client.GetFromJsonAsync<JsonElement>("/api/auth/status");
 
@@ -338,7 +397,7 @@ public sealed class DefaultAdminSeedTests : IDisposable
     }
 
     [Fact]
-    public async Task Ingestion_IsNotBlockedByTheSeededAdmin()
+    public async Task Ingestion_IsNotBlockedByThePasswordChange()
     {
         // API keys cannot be created yet, but the ingestion gate must still be the key check,
         // not the password-change gate
@@ -357,6 +416,4 @@ public sealed class DefaultAdminSeedTests : IDisposable
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("Missing or invalid API key", problem.GetProperty("title").GetString());
     }
-
-    public void Dispose() => _factory.Dispose();
 }

@@ -8,6 +8,7 @@ services:
     volumes:
       - logharbor-data:/data
     environment:
+      # Required on the first start only, for the new admin account: at least 8 characters
       LOGHARBOR_ADMIN_PASSWORD: ${LOGHARBOR_ADMIN_PASSWORD:-}
       # Goes with read_only below: session keys and backup downloads are first written to the temp
       # directory. Not a tmpfs, as a backup is as large as the database and would sit in memory
