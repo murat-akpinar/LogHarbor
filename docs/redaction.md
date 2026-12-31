@@ -49,6 +49,15 @@ template names one:
     it is.
   * the event arrived pre-rendered with no template (CLEF @m alone): the value is
     replaced as text.
+  * the message or the template is itself a JSON object or array, as an OTLP log body that
+    is an object is stored: the names inside it are matched like any property's.
+    If one of those names cannot be read (half of a surrogate pair), the whole text is
+    replaced, and so is the message if rendering the template again gives no readable JSON.
+
+When a property is repeated, only its last value is stored, and the earlier ones are
+taken out of the message as well. The same goes for a resource attribute that a log
+record replaces with its own, and for the resource attributes a record is stored
+without because its request carried too many copies of them (docs/ingestion-otlp.md).
 
 A value shorter than 3 characters is not scrubbed out of a pre-rendered message.
 Two characters cannot be told from ordinary text by substring search, and blanking
@@ -57,6 +66,13 @@ shows as redacted. A template token has no such limit: it says where the value
 stands, however short it is. The rule does apply to a template's own text ("PIN 42"
 sent as the template) and to a token the renderer does not fill, such as a dotted
 name ("{user.pin}").
+
+One request has a limit on what this may cost: 50 million steps of searching
+(a character compared, a value tried), and 16 million characters of growth. No ordinary request comes near either.
+Past the first, or when a replacement would pass the second, a text that may hold a
+redacted value is replaced whole by "[redacted]"; a template rendered again keeps the
+tokens that no longer fit as {Name}. The event is stored either way, and its other
+properties are untouched.
 
 A request that cannot be parsed never reaches redaction, so the error in its 400,
 in the server log and in the recorded rejection says what is wrong without quoting
@@ -80,15 +96,15 @@ cannot be here" stops people looking at the places it cannot clean:
     worse than no rewrite at all.
   * **Free text.** It reads property *names*. A secret pasted into a message
     string that never was a property, or sitting inside an exception stack trace,
-    stays.
+    stays. The same goes for a template that is JSON only once its tokens are filled
+    ({"password":"hunter2","user":{User}}) when neither it nor its message can be read as
+    JSON.
   * **A copy that is written differently.** Text is searched for the exact characters
     of the value; an escaped, URL-encoded or reformatted copy is not found.
   * **A copy in another property.** It is taken out of the message, but a property
     whose name is not on the list keeps its value: a Path of "/x?token=abc123" stays.
-  * **A structured OTLP log body.** A body that is an object rather than a string is
-    stored as its JSON text in the message, and the names inside it are not matched.
-  * **A repeated top-level property.** The last value is the one kept and redacted; an
-    earlier one that the sender also wrote into the message stays there.
+  * **A repeated name inside a nested OTLP value.** The last value is the one kept and
+    redacted; an earlier one that the sender also wrote into the message stays there.
   * **Anything not on the list.** There is no built-in list. The card offers the
     usual names (password, authorization, cookie, token, secret, api_key,
     credential) as one-click suggestions, and each one is still a deliberate

@@ -14,17 +14,21 @@ internal static partial class MessageTemplateRenderer
     /// to the event's size also holds for a batch of many small ones.</summary>
     private const int MaxGrowth = 8;
 
-    public static string Render(string template, JsonElement? properties)
+    /// <param name="maxFilled">A further limit on the characters filled in, for a caller that
+    /// renders many events; tokens past it are left as they are.</param>
+    public static string Render(string template, JsonElement? properties, long maxFilled = long.MaxValue)
     {
         if (properties is not { ValueKind: JsonValueKind.Object } values)
         {
             return template;
         }
-        var remaining = MaxGrowth * ((long)template.Length + JsonMarshal.GetRawUtf8Value(values).Length);
+        var remaining = Math.Min(maxFilled,
+            MaxGrowth * ((long)template.Length + JsonMarshal.GetRawUtf8Value(values).Length));
+        Dictionary<string, JsonElement>? byName = null;
         return TemplateToken().Replace(template, match =>
         {
             if (remaining <= 0
-                || !values.TryGetProperty(match.Groups[1].Value, out var value)
+                || !(byName ??= ByName(values)).TryGetValue(match.Groups[1].Value, out var value)
                 || value.ValueKind == JsonValueKind.Null)
             {
                 return match.Value;
@@ -35,9 +39,21 @@ internal static partial class MessageTemplateRenderer
         });
     }
 
-    /// <summary>Whether a token that Render fills names one of these properties.</summary>
-    public static bool NamesAny(string template, HashSet<string> names) =>
-        TemplateToken().Matches(template).Any(match => names.Contains(match.Groups[1].Value));
+    /// <summary>JsonElement.TryGetProperty walks every property, and the sender picks how many
+    /// tokens ask. The last of a repeated name wins, as it does there.</summary>
+    private static Dictionary<string, JsonElement> ByName(JsonElement values)
+    {
+        var byName = new Dictionary<string, JsonElement>();
+        foreach (var property in values.EnumerateObject())
+        {
+            byName[property.Name] = property.Value;
+        }
+        return byName;
+    }
+
+    /// <summary>Whether a token that Render fills has one of the names asked for.</summary>
+    public static bool NamesAny(string template, Func<string, bool> isWanted) =>
+        TemplateToken().Matches(template).Any(match => isWanted(match.Groups[1].Value));
 
     // {UserId}, {@Order}, {Elapsed:0.00} etc.; unmatched tokens are left as-is
     [GeneratedRegex(@"\{@?\$?(\w+)(?:[:,][^{}]*)?\}")]

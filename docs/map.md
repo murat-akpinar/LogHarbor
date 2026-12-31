@@ -66,8 +66,8 @@ wwwroot/                      the built SPA in production (generated, not source
 --- BACKEND: DOMAIN (backend/LogHarbor.Core/) ---
 
 Events/     Event.cs, ClefParser.cs, SeqRawEventsParser.cs, Otlp/, MessageTemplateRenderer.cs,
-            EventRedactor.cs, Levels.cs, TimestampParsing.cs, TraceIds.cs, RoutePath.cs,
-            ExceptionLocation.cs, ServiceStatus.cs
+            EventRedactor.cs (+ SecretScrubber.cs), PropertyBag.cs, Levels.cs, TimestampParsing.cs,
+            TraceIds.cs, RoutePath.cs, ExceptionLocation.cs, ServiceStatus.cs
             -> parsing the wire formats and deriving fields from a raw event
 Query/      QueryTokenizer.cs -> QueryParser.cs -> SqlTranslator.cs (+ SqlLike.cs)
             -> the filter language becomes a parameterized WHERE clause; nothing else builds SQL

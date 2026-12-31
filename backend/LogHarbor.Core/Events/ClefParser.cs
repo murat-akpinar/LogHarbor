@@ -69,17 +69,19 @@ public static class ClefParser
         var message = GetString(root, "@m")
             ?? (messageTemplate is null ? "" : MessageTemplateRenderer.Render(messageTemplate, root));
 
+        var properties = ReadProperties(root);
         parsed = new Event(
             Id: 0,
             Timestamp: FormatTimestamp(timestamp),
             Level: Levels.FromAlias(GetString(root, "@l")),
             Message: message,
             MessageTemplate: messageTemplate,
-            Properties: ExtractProperties(root),
+            Properties: properties.Json,
             Exception: GetString(root, "@x"),
             IngestedAt: FormatTimestamp(serverTime),
             TraceId: TraceIds.NormalizeTrace(GetString(root, "@tr")),
-            SpanId: TraceIds.NormalizeSpan(GetString(root, "@sp")));
+            SpanId: TraceIds.NormalizeSpan(GetString(root, "@sp")),
+            Overridden: properties.OverriddenJson);
         error = null;
         return true;
     }
@@ -96,16 +98,16 @@ public static class ClefParser
             ? value.GetString()
             : null;
 
-    private static string? ExtractProperties(JsonElement root)
+    private static PropertyBag ReadProperties(JsonElement root)
     {
-        var properties = new JsonObject();
+        var properties = new PropertyBag();
         foreach (var property in root.EnumerateObject())
         {
             if (!property.Name.StartsWith('@'))
             {
-                properties[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+                properties.Set(property.Name, JsonNode.Parse(property.Value.GetRawText()));
             }
         }
-        return properties.Count > 0 ? properties.ToJsonString() : null;
+        return properties;
     }
 }

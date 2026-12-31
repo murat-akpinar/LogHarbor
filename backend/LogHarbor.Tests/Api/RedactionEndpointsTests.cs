@@ -124,6 +124,61 @@ public sealed class RedactionEndpointsTests : IDisposable
         Assert.Contains("ada", properties);
     }
 
+    private async Task IngestOtlpAsync(object body, HttpClient? client = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/v1/logs") { Content = JsonContent.Create(body) };
+        request.Headers.Add("X-LogHarbor-ApiKey", await CreateApiKeyAsync());
+        Assert.Equal(HttpStatusCode.OK, (await (client ?? _client).SendAsync(request)).StatusCode);
+    }
+
+    private static object Text(string key, string value) => new { key, value = new { stringValue = value } };
+
+    [Fact]
+    public async Task Configured_RedactsAnOtlpBodyThatIsAnObject()
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "password" } });
+
+        await IngestOtlpAsync(new { resourceLogs = new[] { new { scopeLogs = new[] { new { logRecords = new[] {
+            new { body = new { kvlistValue = new { values = new[] { Text("user", "ada"), Text("password", "hunter2") } } } },
+        } } } } } });
+
+        Assert.Equal("""{"user":"ada","password":"[redacted]"}""",
+            (await NewestEventAsync()).GetProperty("message").GetString());
+    }
+
+    /// <summary>Rendering a template again spells a shared resource attribute into every record,
+    /// so a small request could otherwise fill the memory. The limit is on the whole request:
+    /// each of these messages is within what one event may render to.</summary>
+    [Fact]
+    public async Task Configured_ASmallRequestDoesNotGrowWithoutLimit()
+    {
+        const int records = 40;
+        using var production = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("LogHarbor:MaxBatchBytes", "1048576");
+            builder.UseSetting("LogHarbor:MaxEventBytes", "262144");
+        });
+        using var client = production.CreateClient();
+        await client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "token" } });
+
+        await IngestOtlpAsync(new { resourceLogs = new[] { new {
+            resource = new { attributes = new[] { Text("Large", new string('x', 100_000)), Text("Token", "hunter2") } },
+            scopeLogs = new[] { new { logRecords = Enumerable.Range(0, records).Select(_ => new {
+                body = new { stringValue = "sent hunter2" },
+                attributes = new[] { Text("message_template.text",
+                    "sent {Token}" + string.Concat(Enumerable.Repeat("{Large}", 7))) },
+            }) } },
+        } } }, client);
+
+        var page = await client.GetFromJsonAsync<JsonElement>($"/api/events?count={records}");
+        var messages = page.GetProperty("events").EnumerateArray()
+            .Select(stored => stored.GetProperty("message").GetString()!).ToList();
+        Assert.Equal(records, messages.Count);
+        Assert.All(messages, message => Assert.StartsWith("sent [redacted]", message));
+        // 16 MB of growth for the request, and what was sent; without the limit this is 28 MB
+        Assert.InRange(messages.Sum(message => (long)message.Length), 0, 17L * 1024 * 1024);
+    }
+
     private const string TraceId = "0af7651916cd43dd8448eb211c80319c";
 
     private async Task<string> IngestSpanAndReadBackAsync()

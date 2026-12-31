@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LogHarbor.Core.Events;
+using LogHarbor.Core.Events.Otlp;
 
 namespace LogHarbor.Tests.Events;
 
@@ -374,5 +375,316 @@ public class EventRedactorTests
         var span = RedactSpan("call", """{"token":{"a":"first1","a":"second2"}}""", "token");
 
         Assert.Equal("""{"token":"[redacted]"}""", span.Attributes);
+    }
+
+    /// <summary>An OTLP body that is an object is stored as its JSON text, which has names to
+    /// match like any property bag.</summary>
+    [Theory]
+    [InlineData("""{"user":"ada","password":"hunter2"}""", """{"user":"ada","password":"[redacted]"}""")]
+    [InlineData("""[{"form":{"Pin":42}},7]""", """[{"form":{"Pin":"[redacted]"}},7]""")]
+    public void AMessageThatIsJson_IsRedactedByName(string message, string expected)
+    {
+        var denied = new[] { "password", "pin" };
+
+        Assert.Equal(expected, EventRedactor.Apply(Make(null, message), denied).Message);
+        Assert.Equal(expected, EventRedactor.Apply(Make("""{"Host":"web"}""", message), denied).Message);
+    }
+
+    [Fact]
+    public void AValueFoundInAJsonMessage_LeavesTheTemplateToo()
+    {
+        var stored = EventRedactor.Apply(
+            Make(null, """{"password":"hunter2"}""", """{"password":"hunter2"}"""), ["password"]);
+
+        Assert.Equal("""{"password":"[redacted]"}""", stored.Message);
+        Assert.DoesNotContain("hunter2", stored.MessageTemplate);
+    }
+
+    /// <summary>Text that only looks like JSON is text: it must not cost the batch.</summary>
+    [Theory]
+    [InlineData("[12:00] started")]
+    [InlineData("""{"a":"\ud800"}""")]
+    public void AMessageThatOnlyLooksLikeJson_IsLeftAlone(string message)
+    {
+        Assert.Equal(message, EventRedactor.Apply(Make(null, message), ["password"]).Message);
+    }
+
+    private static readonly DateTimeOffset ServerTime = new(2026, 8, 7, 10, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Only the last of a repeated property is stored, but the sender's message can
+    /// spell out any of them.</summary>
+    [Theory]
+    [InlineData("""{"@t":"2026-08-07T10:00:00Z","@m":"first1 second2","Password":"first1","Password":"second2"}""")]
+    [InlineData("""{"@t":"2026-08-07T10:00:00Z","@m":"first1 second2","Password":"first1","Password":"second2","Password":null}""")]
+    public void AnEarlierValueOfARepeatedClefProperty_LeavesTheMessage(string line)
+    {
+        Assert.True(ClefParser.TryParse(line, ServerTime, out var parsed, out _));
+
+        var stored = EventRedactor.Apply(parsed!, ["password"]);
+
+        Assert.Equal("[redacted] [redacted]", stored.Message);
+        Assert.Equal("""{"Password":"[redacted]"}""", stored.Properties);
+    }
+
+    [Fact]
+    public void AnEarlierValueOfARepeatedSeqProperty_LeavesTheMessage()
+    {
+        using var document = JsonDocument.Parse("""
+            {"Timestamp":"2026-08-07T10:00:00Z","Message":"first1 second2",
+             "Properties":{"Password":"first1","Password":"second2"}}
+            """);
+        Assert.True(SeqRawEventsParser.TryParseEvent(document.RootElement, ServerTime, out var parsed, out _));
+
+        Assert.Equal("[redacted] [redacted]", EventRedactor.Apply(parsed!, ["password"]).Message);
+    }
+
+    /// <summary>A record's attribute replaces the resource's one of the same name, which is a
+    /// repeat an ordinary OTLP sender produces.</summary>
+    [Fact]
+    public void AResourceValueARecordReplaced_LeavesTheMessage()
+    {
+        Assert.True(OtlpJson.TryParse("""
+            {"resourceLogs":[{"resource":{"attributes":[{"key":"token","value":{"stringValue":"first1"}}]},
+              "scopeLogs":[{"logRecords":[{"body":{"stringValue":"first1 second2"},
+                "attributes":[{"key":"token","value":{"stringValue":"second2"}}]}]}]}]}
+            """, out var request, out _));
+        var parsed = OtlpLogParser.Parse(request!, ServerTime, 262_144).Events.Single();
+
+        Assert.Equal("[redacted] [redacted]", EventRedactor.Apply(parsed, ["token"]).Message);
+    }
+
+    [Fact]
+    public void AnEarlierValueOfARepeatedSpanAttribute_LeavesTheName()
+    {
+        Assert.True(OtlpJson.TryParseTraces("""
+            {"resourceSpans":[{"scopeSpans":[{"spans":[{
+              "traceId":"0af7651916cd43dd8448eb211c80319c","spanId":"b7ad6b7169203331","name":"GET /first1/second2",
+              "attributes":[{"key":"token","value":{"stringValue":"first1"}},
+                            {"key":"token","value":{"stringValue":"second2"}}]}]}]}]}
+            """, out var request, out _));
+        var parsed = OtlpTraceParser.Parse(request!, ServerTime, 262_144).Spans.Single();
+
+        Assert.Equal("GET /[redacted]/[redacted]", EventRedactor.Apply(parsed, ["token"]).Name);
+    }
+
+    private static void AssertQuick(Event source, string secret)
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var stored = EventRedactor.Apply(source, ["token"]);
+
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(2), $"took {elapsed.Elapsed}");
+        Assert.DoesNotContain(secret, stored.Message);
+    }
+
+    /// <summary>The sender picks how many secrets there are and how long the text is, so the
+    /// work must not be one times the other.</summary>
+    [Fact]
+    public void ManyDifferentSecrets_AreScrubbedQuickly()
+    {
+        const string letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        var text = new string(new Random(1).GetItems(letters.AsSpan(), 130_000));
+        var secrets = Enumerable.Range(0, 20_000)
+            .Select(index => $"\"{(char)(0x4e00 + index % 9_000)}{(char)(0x4e00 + index / 100)}z\"");
+        AssertQuick(Make($$"""{"token":["hunter2",{{string.Join(',', secrets)}}]}""",
+            message: text + " hunter2"), "hunter2");
+    }
+
+    /// <summary>A match that fails only at its last character costs the length of the secret at
+    /// every position of the text. What cannot be searched in time is not kept.</summary>
+    [Fact]
+    public void LongSecretsThatAlmostMatchEverywhere_AreScrubbedQuickly()
+    {
+        var run = new string('a', 100_000);
+        AssertQuick(Make($$"""{"token":["{{run}}b","{{run}}c","hunter2"]}""",
+            message: run + run + " hunter2"), "hunter2");
+    }
+
+    /// <summary>The sender picks both the tokens and the properties they are looked up in.</summary>
+    [Fact]
+    public void ManyTokensAndManyProperties_AreRenderedQuickly()
+    {
+        var names = Enumerable.Range(0, 25_000).Select(index => $"\"p{index:x4}\":1");
+        var tokens = string.Concat(Enumerable.Repeat("{p0000}", 25_000));
+        AssertQuick(Make($$"""{"token":"hunter2",{{string.Join(',', names)}}}""",
+            message: "hunter2", template: tokens + "{token}"), "hunter2");
+    }
+
+    [Fact]
+    public void AJsonMessageWithATemplate_StaysTheMessage()
+    {
+        var stored = EventRedactor.Apply(
+            Make("""{"User":"ada"}""", """{"password":"hunter2","step":2}""", "Login {User}"), ["password"]);
+
+        Assert.Equal("""{"password":"[redacted]","step":2}""", stored.Message);
+        Assert.Equal("Login {User}", stored.MessageTemplate);
+    }
+
+    /// <summary>As deep as the parser accepts: a value that cannot be read must not be kept.</summary>
+    [Fact]
+    public void AnEarlierValueNestedAsDeepAsAllowed_LeavesTheMessage()
+    {
+        var deep = string.Concat(Enumerable.Repeat("[", 62)) + "{\"Password\":\"first1\"}"
+            + string.Concat(Enumerable.Repeat("]", 62));
+        Assert.True(ClefParser.TryParse(
+            $$"""{"@t":"2026-08-07T10:00:00Z","@m":"got first1","A":{{deep}},"A":1}""", ServerTime, out var parsed, out var error), error);
+
+        Assert.Equal("got [redacted]", EventRedactor.Apply(parsed!, ["password"]).Message);
+    }
+
+    /// <summary>The archive writes whole events, so a value kept only for redaction must not be
+    /// part of one that is written.</summary>
+    [Fact]
+    public void AReplacedValue_IsNeverSerialized()
+    {
+        Assert.True(ClefParser.TryParse(
+            """{"@t":"2026-08-07T10:00:00Z","@m":"hi","A":"first1","A":"second2"}""", ServerTime, out var parsed, out _));
+
+        Assert.DoesNotContain("first1", JsonSerializer.Serialize(parsed));
+    }
+
+    /// <summary>One request, one budget: once it is spent, a text a secret could be in is
+    /// replaced whole, and the events that hold none are stored as they came.</summary>
+    [Fact]
+    public void ASpentBudget_HidesTheTextAndLeavesOtherEventsAlone()
+    {
+        var budget = new RedactionBudget();
+        var run = new string('a', 100_000);
+        EventRedactor.Apply(Make($$"""{"token":"{{run}}b"}""", message: run + run), ["token"], budget);
+
+        var secret = EventRedactor.Apply(Make("""{"token":"hunter2","Id":7}""", "sent hunter2"), ["token"], budget);
+        var plain = EventRedactor.Apply(Make("""{"Id":7}""", "order 7"), ["token"], budget);
+
+        Assert.Equal("[redacted]", secret.Message);
+        Assert.Equal("7", Property(secret, "Id"));
+        Assert.Equal("order 7", plain.Message);
+    }
+
+    /// <summary>An application that logs serialized JSON as its template has the value in the
+    /// template only, and escaped: "+" and "&amp;" are written as \u002B and \u0026.</summary>
+    [Theory]
+    [InlineData("""{"token":"ab\u002Bcd=="}""", """{"token":"ab\u002Bcd=="}""", null)]
+    [InlineData("hello", """{"token":"hunter2"}""", null)]
+    [InlineData("""{"token":"ab\u002Bcd==","pin":42}""", """{"token":"ab\u002Bcd==","pin":{Pin}}""", """{"Pin":42}""")]
+    public void AJsonTemplate_IsRedactedByName(string message, string template, string? properties)
+    {
+        var stored = EventRedactor.Apply(Make(properties, message, template), ["token", "pin"]);
+
+        foreach (var text in new[] { stored.Message, stored.MessageTemplate! })
+        {
+            Assert.DoesNotContain("u002Bcd", text);
+            Assert.DoesNotContain("hunter2", text);
+            Assert.DoesNotContain("42", text);
+        }
+    }
+
+    /// <summary>JSON.stringify writes half a surrogate pair for a string cut inside an emoji.
+    /// The rest of the message still has names to match.</summary>
+    [Theory]
+    [InlineData("""{"note":"hi \ud83d","password":"hunter2"}""", """{"note":"hi \ud83d","password":"[redacted]"}""")]
+    [InlineData("""{"\ud83d":1,"password":"hunter2"}""", "[redacted]")]
+    public void AJsonMessageWithUnreadableText_KeepsNoSecret(string message, string expected)
+    {
+        Assert.Equal(expected, EventRedactor.Apply(Make(null, message), ["password"]).Message);
+    }
+
+    /// <summary>Past the copy limit a record is stored without its resource's attributes, and
+    /// its message can still spell one out.</summary>
+    [Fact]
+    public void AResourceValueLeftOutOfARecord_LeavesTheMessage()
+    {
+        var records = string.Join(',', Enumerable.Repeat("""{"body":{"stringValue":"sent hunter2"}}""", 400));
+        Assert.True(OtlpJson.TryParse("""
+            {"resourceLogs":[{"resource":{"attributes":[{"key":"token","value":{"stringValue":"hunter2"}},
+              {"key":"large","value":{"stringValue":"LARGE"}}]},
+              "scopeLogs":[{"logRecords":[RECORDS]}]}]}
+            """.Replace("LARGE", new string('x', 200_000)).Replace("RECORDS", records), out var request, out _));
+        var parsed = OtlpLogParser.Parse(request!, ServerTime, 262_144);
+        Assert.Contains("only resource attribute", parsed.ErrorMessage);
+        var budget = new RedactionBudget();
+
+        Assert.All(parsed.Events, item =>
+            Assert.Equal("sent [redacted]", EventRedactor.Apply(item, ["token"], budget).Message));
+    }
+
+    /// <summary>A name-matched value in a JSON message grows it like any other replacement, so
+    /// it counts against the same limit.</summary>
+    [Fact]
+    public void JsonMessages_ShareTheGrowthLimit()
+    {
+        var message = "[" + string.Join(',', Enumerable.Repeat("""{"pin":0}""", 200_000)) + "]";
+        var budget = new RedactionBudget();
+
+        var grown = Enumerable.Range(0, 12)
+            .Sum(_ => (long)EventRedactor.Apply(Make(null, message), ["pin"], budget).Message.Length - message.Length);
+
+        Assert.InRange(grown, long.MinValue, 16L * 1024 * 1024);
+    }
+
+    /// <summary>A resource full of secrets is copied into every record, and each copy has to be
+    /// made searchable before any text is searched.</summary>
+    [Fact]
+    public void ManySecretsInManyEvents_SpendTheBudget()
+    {
+        var secrets = string.Join(',', Enumerable.Range(0, 35_000)
+            .Select(index => $"\"{(char)('a' + index % 26)}{(char)('a' + index / 26 % 26)}{(char)(0x4e00 + index / 676)}\""));
+        var source = Make($$"""{"token":[{{secrets}}]}""", "sent");
+        var budget = new RedactionBudget();
+
+        var stored = Enumerable.Range(0, 250)
+            .Select(_ => EventRedactor.Apply(source, ["token"], budget)).ToList();
+
+        // counted, not timed: indexing all 250 took 10 s, and the first 12 are a few hundred ms
+        Assert.InRange(stored.Count(item => item.Message == "sent"), 1, 12);
+        Assert.All(stored, item => Assert.Equal("""{"token":"[redacted]"}""", item.Properties));
+    }
+
+    [Fact]
+    public void ASpentBudget_LeavesASpanWithoutSecretsAlone()
+    {
+        var budget = new RedactionBudget();
+        var run = new string('a', 100_000);
+        LogHarbor.Core.Storage.Span Named(string name, string? attributes) =>
+            new(0, "aaaa", "s1", null, name, "server", "web", "2026-07-18T10:00:00.0000000Z", 1,
+                "ok", "fine", attributes, "2026-07-18T10:00:00.0000000Z");
+
+        var secret = EventRedactor.Apply(Named(run + run, $$"""{"token":"{{run}}b"}"""), ["token"], budget);
+        var plain = EventRedactor.Apply(Named("GET /health", null), ["token"], budget);
+
+        Assert.Equal("[redacted]", secret.Name);
+        Assert.Equal(("GET /health", "fine"), (plain.Name, plain.StatusMessage));
+    }
+
+    /// <summary>A template with a bare token is JSON only once it is filled, and "[redacted]" is
+    /// not a JSON value: rendering it again must not undo what was redacted by name.</summary>
+    [Fact]
+    public void RenderingAgain_DoesNotBringBackWhatWasRedactedByName()
+    {
+        var stored = EventRedactor.Apply(
+            Make("""{"Cvv":123}""", """{"pin":7,"cvv":123}""", """{"pin":7,"cvv":{Cvv}}"""), ["pin", "cvv"]);
+
+        Assert.DoesNotContain("7", stored.Message);
+        Assert.DoesNotContain("123", stored.Message);
+    }
+
+    [Fact]
+    public void AMessageThatCannotBeRead_TakesItsTemplateWithIt()
+    {
+        var stored = EventRedactor.Apply(Make("""{"Step":5}""",
+            """{"\ud83d":1,"password":"hunter2","step":5}""",
+            """{"\ud83d":1,"password":"hunter2","step":{Step}}"""), ["password"]);
+
+        Assert.DoesNotContain("hunter2", stored.Message);
+        Assert.DoesNotContain("hunter2", stored.MessageTemplate);
+    }
+
+    /// <summary>The template says where the value stands, also when the record was stored
+    /// without the property.</summary>
+    [Fact]
+    public void AShortValueLeftOutOfARecord_LeavesATemplatedMessage()
+    {
+        var source = Make("""{"Host":"web"}""", "PIN 42 on web", "PIN {pin} on {Host}")
+            with { Withheld = """[{"pin":"42","Host":"web"},null]""" };
+
+        Assert.Equal("PIN {pin} on web", EventRedactor.Apply(source, ["pin"]).Message);
     }
 }

@@ -2,7 +2,6 @@ using Google.Protobuf;
 using OpenTelemetry.Proto.Collector.Logs.V1;
 using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Logs.V1;
-using System.Text.Json.Nodes;
 
 namespace LogHarbor.Core.Events.Otlp;
 
@@ -61,8 +60,9 @@ public static class OtlpLogParser
                     continue;
                 }
                 drops.Trimmed += whole ? 0 : 1;
-                events.Add(MapRecord(
-                    record, whole ? resource.Attributes : resource.Service, serverTime, ingestedAt));
+                var item = MapRecord(
+                    record, whole ? resource.Attributes : resource.Service, serverTime, ingestedAt);
+                events.Add(whole ? item : item with { Withheld = resource.Withheld });
             }
         }
 
@@ -75,6 +75,23 @@ public static class OtlpLogParser
         IReadOnlyList<KeyValue> Attributes, long WireBytes, long Size,
         IReadOnlyList<KeyValue> Service, long ServiceSize)
     {
+        private string? _withheld;
+
+        /// <summary>The attributes for redaction to look for in a record stored without them.</summary>
+        public string Withheld => _withheld ??= Describe(ToBag(Attributes));
+
+        private static string Describe(PropertyBag bag) => $"[{bag.Json ?? "null"},{bag.OverriddenJson ?? "null"}]";
+
+        private static PropertyBag ToBag(IReadOnlyList<KeyValue> attributes)
+        {
+            var bag = new PropertyBag();
+            foreach (var attribute in attributes)
+            {
+                bag.Set(attribute.Key, OtlpValues.ToJsonNode(attribute.Value));
+            }
+            return bag;
+        }
+
         public static ResourceCopy Of(IReadOnlyList<KeyValue> attributes, int maxEventBytes)
         {
             var wireBytes = WireSize(attributes);
@@ -94,11 +111,14 @@ public static class OtlpLogParser
 
         private const int TagSize = 1;
 
-        // JSON escaping can store one byte as six characters, and repeated keys collapse in the
-        // JSON but still cost work per record, so the larger of the two sizes counts
-        private static long CopySize(IReadOnlyList<KeyValue> attributes) => attributes.Count == 0
-            ? 0
-            : Math.Max(WireSize(attributes), OtlpValues.ToJsonObject(attributes).ToJsonString().Length);
+        // JSON escaping can store one byte as six characters, and empty values cost work per
+        // record without adding to the JSON, so the larger of the two sizes counts
+        private static long CopySize(IReadOnlyList<KeyValue> attributes)
+        {
+            var bag = ToBag(attributes);
+            return Math.Max(WireSize(attributes),
+                (long)(bag.Json?.Length ?? 0) + (bag.OverriddenJson?.Length ?? 0));
+        }
     }
 
     private sealed class DropCounts
@@ -134,10 +154,10 @@ public static class OtlpLogParser
         LogRecord record, IReadOnlyList<KeyValue> resourceAttributes,
         DateTimeOffset serverTime, string ingestedAt)
     {
-        var properties = new JsonObject();
+        var properties = new PropertyBag();
         foreach (var attribute in resourceAttributes)
         {
-            properties[attribute.Key] = OtlpValues.ToJsonNode(attribute.Value);
+            properties.Set(attribute.Key, OtlpValues.ToJsonNode(attribute.Value));
         }
 
         string? messageTemplate = null;
@@ -171,7 +191,7 @@ public static class OtlpLogParser
                     break;
                 default:
                     // record attributes win over resource attributes on key collision
-                    properties[attribute.Key] = OtlpValues.ToJsonNode(attribute.Value);
+                    properties.Set(attribute.Key, OtlpValues.ToJsonNode(attribute.Value));
                     break;
             }
         }
@@ -192,11 +212,12 @@ public static class OtlpLogParser
             Level: MapSeverity(record.SeverityNumber, record.SeverityText),
             Message: message,
             MessageTemplate: messageTemplate,
-            Properties: properties.Count > 0 ? properties.ToJsonString() : null,
+            Properties: properties.Json,
             Exception: ComposeException(exceptionType, exceptionMessage, exceptionStacktrace),
             IngestedAt: ingestedAt,
             TraceId: TraceIds.FromTraceBytes(record.TraceId),
-            SpanId: TraceIds.FromSpanBytes(record.SpanId));
+            SpanId: TraceIds.FromSpanBytes(record.SpanId),
+            Overridden: properties.OverriddenJson);
     }
 
     private static bool IsString(AnyValue? value) =>

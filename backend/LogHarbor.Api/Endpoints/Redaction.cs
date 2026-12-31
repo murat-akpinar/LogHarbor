@@ -32,7 +32,7 @@ internal static class Redaction
     }
 
     private static async Task<IReadOnlyList<T>> ApplyAsync<T>(
-        IReadOnlyList<T> batch, Func<T, IReadOnlyList<string>, T> redact,
+        IReadOnlyList<T> batch, Func<T, IReadOnlyList<string>, RedactionBudget?, T> redact,
         ISettingsStore settingsStore, CancellationToken cancellationToken)
     {
         if (batch.Count == 0)
@@ -40,8 +40,11 @@ internal static class Redaction
             return batch;
         }
         var settings = await settingsStore.GetRedactionSettingsAsync(cancellationToken);
-        return settings.Enabled
-            ? batch.Select(item => redact(item, settings.Properties)).ToList()
-            : batch;
+        if (!settings.Enabled)
+        {
+            return batch;
+        }
+        var budget = new RedactionBudget();
+        return batch.Select(item => redact(item, settings.Properties, budget)).ToList();
     }
 }

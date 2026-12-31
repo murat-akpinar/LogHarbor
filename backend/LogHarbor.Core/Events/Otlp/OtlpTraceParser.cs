@@ -2,7 +2,6 @@ using System.Text;
 using Google.Protobuf;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Common.V1;
-using System.Text.Json.Nodes;
 using LogHarbor.Core.Storage;
 using OtlpSpan = OpenTelemetry.Proto.Trace.V1.Span;
 using SpanKind = OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind;
@@ -86,10 +85,10 @@ public static class OtlpTraceParser
         OtlpSpan span, string traceId, string spanId, Origin origin,
         DateTimeOffset serverTime, string ingestedAt)
     {
-        var attributes = new JsonObject();
+        var attributes = new PropertyBag();
         foreach (var attribute in span.Attributes)
         {
-            attributes[attribute.Key] = OtlpValues.ToJsonNode(attribute.Value);
+            attributes.Set(attribute.Key, OtlpValues.ToJsonNode(attribute.Value));
         }
 
         var duration = span.EndTimeUnixNano > span.StartTimeUnixNano
@@ -108,9 +107,10 @@ public static class OtlpTraceParser
             DurationMs: duration,
             StatusCode: MapStatus(span.Status?.Code),
             StatusMessage: string.IsNullOrEmpty(span.Status?.Message) ? null : span.Status!.Message,
-            Attributes: attributes.Count > 0 ? attributes.ToJsonString() : null,
+            Attributes: attributes.Json,
             IngestedAt: ingestedAt,
-            Project: origin.Project);
+            Project: origin.Project,
+            Overridden: attributes.OverriddenJson);
     }
 
     private static string MapKind(SpanKind kind) => kind switch

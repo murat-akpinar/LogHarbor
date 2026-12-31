@@ -97,15 +97,17 @@ public static class SeqRawEventsParser
         var message = GetString(element, "Message")
             ?? (messageTemplate is null ? "" : MessageTemplateRenderer.Render(messageTemplate, properties));
 
+        var bag = ReadProperties(properties);
         parsed = new Event(
             Id: 0,
             Timestamp: ClefParser.FormatTimestamp(ClefParser.ClampFuture(timestamp, serverTime)),
             Level: Levels.FromAlias(GetString(element, "Level")),
             Message: message,
             MessageTemplate: messageTemplate,
-            Properties: SerializeProperties(properties),
+            Properties: bag.Json,
             Exception: GetString(element, "Exception"),
-            IngestedAt: ClefParser.FormatTimestamp(serverTime));
+            IngestedAt: ClefParser.FormatTimestamp(serverTime),
+            Overridden: bag.OverriddenJson);
         error = null;
         return true;
     }
@@ -122,17 +124,16 @@ public static class SeqRawEventsParser
 
     /// <summary>Re-serializes the bag so the stored column is compact regardless of how the
     /// client formatted the request, matching what the CLEF path writes.</summary>
-    private static string? SerializeProperties(JsonElement? properties)
+    private static PropertyBag ReadProperties(JsonElement? properties)
     {
-        if (properties is not { } bag)
+        var bag = new PropertyBag();
+        if (properties is { } sent)
         {
-            return null;
+            foreach (var property in sent.EnumerateObject())
+            {
+                bag.Set(property.Name, JsonNode.Parse(property.Value.GetRawText()));
+            }
         }
-        var result = new JsonObject();
-        foreach (var property in bag.EnumerateObject())
-        {
-            result[property.Name] = JsonNode.Parse(property.Value.GetRawText());
-        }
-        return result.Count > 0 ? result.ToJsonString() : null;
+        return bag;
     }
 }
