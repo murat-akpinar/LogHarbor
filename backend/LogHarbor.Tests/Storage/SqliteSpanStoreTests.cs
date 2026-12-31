@@ -169,6 +169,83 @@ public sealed class SqliteSpanStoreTests : IDisposable
         Assert.Equal(2000, span.StatusMessage!.Length);
     }
 
+    [Fact]
+    public async Task WriteBatch_DropsCharactersThatCanReorderOrHideText()
+    {
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("s", "2026-07-18T10:00:00.0000000Z") with
+            {
+                Name = "SELECT\r\n\tid \u202Emorf\u0007", Service = "check\u200Bout", Project = "sh\u202Eop",
+                StatusMessage = "first line\nsecond\u2066 line\u0000",
+            },
+            MakeSpan("t", "2026-07-18T10:00:01.0000000Z") with
+            {
+                Name = "\u202E", Service = "\u200B", Project = "\u0007", StatusMessage = "\u2066",
+            },
+        ]);
+
+        var spans = await _store.GetTraceAsync("aaaa");
+        // a line break or tab parted two words, so it leaves a space
+        Assert.Equal(("SELECT  id morf", "checkout", "shop", "first line second line"),
+            (spans[0].Name, spans[0].Service, spans[0].Project, spans[0].StatusMessage));
+        // nothing left to show is the same as not sent
+        Assert.Equal(("", null, null, null),
+            (spans[1].Name, spans[1].Service, spans[1].Project, spans[1].StatusMessage));
+        // this read returns the columns as they are stored
+        var stored = (await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 10)).Spans.Single(s => s.SpanId == "s");
+        Assert.Equal(("SELECT  id morf", "checkout", "shop"), (stored.Name, stored.Service, stored.Project));
+    }
+
+    [Fact]
+    public async Task WriteBatch_DoesNotSearchAllOfALongTextForSomethingToKeep()
+    {
+        // a resource's names are cleaned once per span, with the only write lock held
+        var padded = new string('\u200B', 5000) + "late";
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("s", "2026-07-18T10:00:00.0000000Z") with { Name = padded, Service = padded, StatusMessage = padded },
+        ]);
+
+        var span = Assert.Single(await _store.GetTraceAsync("aaaa"));
+        Assert.Equal(("", null, null), (span.Name, span.Service, span.StatusMessage));
+    }
+
+    [Fact]
+    public async Task GetTrace_CleansSpansStoredBeforeNamesWereCleaned()
+    {
+        await _store.WriteBatchAsync([MakeSpan("s", "2026-07-18T10:00:00.0000000Z")]);
+        using (var connection = _db.OpenConnection())
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText =
+                "UPDATE spans SET name = @text, service = @text, status_message = @text, project = @text;";
+            command.Parameters.AddWithValue("@text", "sh\u202Eop\u0007");
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        var span = Assert.Single(await _store.GetTraceAsync("aaaa"));
+        Assert.Equal(("shop", "shop", "shop", "shop"), (span.Name, span.Service, span.StatusMessage, span.Project));
+    }
+
+    /// <summary>Rows written before names were cleaned on the way in are still read.</summary>
+    private void StoreProjectUncleaned(IEnumerable<(string TraceId, string Project)> rows)
+    {
+        using var connection = _db.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE spans SET project = @project WHERE trace_id = @traceId;";
+        foreach (var (traceId, project) in rows)
+        {
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("@project", project);
+            command.Parameters.AddWithValue("@traceId", traceId);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        transaction.Commit();
+    }
+
     [Theory]
     [InlineData("client", """{"db.system":"postgresql"}""", "postgresql")]
     [InlineData("producer", """{"messaging.system":"kafka"}""", "kafka")]
@@ -197,10 +274,11 @@ public sealed class SqliteSpanStoreTests : IDisposable
             MakeSpan("hr", "2026-07-18T10:00:02.0000000Z", traceId: "both", parent: "shop") with { Project = "hr" },
             MakeSpan("x", "2026-07-18T10:00:03.0000000Z", traceId: "xxxx") with { Project = "hr" },
             // the same name to a reader, stored with a character nobody sees
-            MakeSpan("y", "2026-07-18T10:00:04.0000000Z", traceId: "yyyy") with { Project = "sh\u202Eop" },
+            MakeSpan("y", "2026-07-18T10:00:04.0000000Z", traceId: "yyyy"),
             MakeSpan("z", "2026-07-18T10:00:05.0000000Z", traceId: "zzzz"),
             MakeSpan("w", "2026-07-18T11:00:00.0000000Z", traceId: "wwww") with { Project = "elsewhen" },
         ]);
+        StoreProjectUncleaned([("yyyy", "sh\u202Eop")]);
 
         async Task<TrafficSpans> Read(string? project) =>
             await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 2, project);
@@ -227,6 +305,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             .Select(i => MakeSpan("s", "2026-07-18T10:00:02.0000000Z", traceId: $"t{i}") with { Project = Other(i) })
             .Append(MakeSpan("real", "2026-07-18T10:00:01.0000000Z") with { Project = stored })
             .ToList());
+        StoreProjectUncleaned(Enumerable.Range(0, others).Select(i => ($"t{i}", Other(i))));
 
         var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 5_000, chosen);
 

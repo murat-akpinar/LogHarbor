@@ -166,6 +166,30 @@ it('writes a suggested number as a number', async () => {
   expect(box().value).toBe('StatusCode = 500')
 })
 
+it('shows a suggested value without characters that reorder text, and filters by the value as stored', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['adm\u202Enimda\u0007'] })
+  const onCommit = bar()
+
+  type('User = adm')
+  await waitFor(() => expect(options()).toEqual(['admnimda']))
+  fireEvent.mouseDown(screen.getByText('admnimda'))
+  expect(box().value).toBe("User = 'adm\u202Enimda\u0007'")
+
+  enter()
+  await waitFor(() => expect(onCommit).toHaveBeenLastCalledWith("User = 'adm\u202Enimda\u0007'"))
+  expect(screen.getByRole('button', { name: 'User is admnimda' })).toBeDefined()
+  // the box is empty again, so it offers what was typed before
+  act(() => box().focus())
+  await waitFor(() => expect(options()).toEqual(["User = 'admnimda'"]))
+})
+
+it('shows a long value whole on its chip', () => {
+  const value = 'x'.repeat(300)
+  bar(`User = '${value}'`)
+
+  expect(screen.getByRole('button', { name: `User is ${value}` })).toBeDefined()
+})
+
 it('leaves Enter to the filter until a suggestion is picked', async () => {
   vi.mocked(suggest).mockResolvedValue({ suggestions: ['TimeoutMs'] })
   bar()

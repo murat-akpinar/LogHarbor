@@ -95,7 +95,8 @@ Autocomplete: the field, then the operator, then the value, by where the cursor 
   lib/suggestions.ts, the rest from /api/search/suggest. Names the query language cannot
   read are left out: they come from events and could spell a condition of their own. Arrow
   keys pick, Enter takes a picked one and otherwise applies the filter, Escape closes the
-  list and keeps the text.
+  list and keeps the text. Values, earlier filters and chips are shown without control and
+  direction characters (displayName in lib/serviceMap.ts); the filter uses the exact value.
 Export: JSON/CSV links next to the time range picker build a GET /api/events/export
   URL from the current filter/range; the browser handles the download natively
   via the response's Content-Disposition header, no fetch/blob code needed

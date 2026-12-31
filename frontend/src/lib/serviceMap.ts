@@ -52,8 +52,8 @@ const MAX_NAME = 100
 
 /** A sender's name made safe to put in a sentence: control and bidi characters can reorder the
  *  text around them, and nothing limits the length. */
-export function displayName(name: string): string {
-  return name.slice(0, MAX_NAME * 2).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').slice(0, MAX_NAME)
+export function displayName(name: string, maxLength = MAX_NAME): string {
+  return name.slice(0, maxLength * 2).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').slice(0, maxLength)
 }
 
 const serviceName = (span: SpanRecord) => (span.service && displayName(span.service)) || NO_SERVICE

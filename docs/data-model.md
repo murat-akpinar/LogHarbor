@@ -186,16 +186,17 @@ id               INTEGER   primary key (autoincrement)
 trace_id         TEXT      32 hex; indexed with span_id (ux_spans_identity, unique)
 span_id          TEXT      16 hex
 parent_span_id   TEXT      16 hex, nullable (null = root span)
-name             TEXT      cut to 1000 characters, as is service
+name             TEXT      cut to 1000 characters, as is service; both without
+                           control and direction characters (line breaks and tabs become spaces)
 kind             TEXT      internal | server | client | producer | consumer | unspecified
 service          TEXT      resource service.name, nullable
 start_timestamp  TEXT      UTC ISO-8601; indexed (ix_spans_start, for retention and the traffic map)
 duration_ms      REAL      (end - start) in ms, 0 when unknown
 status_code      TEXT      unset | ok | error
-status_message   TEXT      nullable, cut to 2000 characters
+status_message   TEXT      nullable, cut to 2000 characters, cleaned like name
 attributes       TEXT      JSON object, nullable
 ingested_at      TEXT
-project          TEXT      resource service.namespace, nullable, cut like name; null on spans
+project          TEXT      resource service.namespace, nullable, cut and cleaned like name; null on spans
                            stored before migration 020; indexed with start_timestamp
                            (ix_spans_project, for one project's traffic)
 

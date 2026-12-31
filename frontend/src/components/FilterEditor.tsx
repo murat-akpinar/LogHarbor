@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { suggest } from '../api/events'
 import { LEVELS } from '../lib/levels'
+import { displayName } from '../lib/serviceMap'
 import {
   ID_OPS, LEVEL_OPS, STRING_OPS, isFieldName, nullableBuiltin, type Chip, type FieldOp,
 } from '../lib/filterChips'
@@ -261,7 +262,8 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
                         : 'text-fg-muted hover:bg-surface-hover hover:text-fg'
                     }`}
                   >
-                    {candidate}
+                    {/* shown clean, picked as stored so that it matches */}
+                    {displayName(candidate)}
                   </button>
                 </li>
               ))}

@@ -68,6 +68,15 @@ it('draws value suggestions itself, as buttons on the card', async () => {
   expect((screen.getByPlaceholderText('value…') as HTMLInputElement).value).toBe('revenue-chart')
 })
 
+it('shows a value without characters that reorder text, and picks it as stored', async () => {
+  suggestFields(['ChartName'], ['rev\u202Eenue\u0007'])
+  renderEditor()
+  fireEvent.click(await screen.findByText('ChartName'))
+
+  fireEvent.mouseDown(await screen.findByRole('button', { name: 'revenue' }))
+  expect((screen.getByPlaceholderText('value…') as HTMLInputElement).value).toBe('rev\u202Eenue\u0007')
+})
+
 it('walks the value suggestions with the arrow keys, and only then takes Enter', async () => {
   const onSubmit = vi.fn()
   suggestFields(['ChartName'], ['revenue-chart', 'latency-chart'])

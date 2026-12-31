@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { validateFilter } from '../api/events'
 import { typedFilter } from '../lib/filterChips'
+import { displayName } from '../lib/serviceMap'
 import { getSuggestContext } from '../lib/suggestContext'
 import { completion, findSuggestions, stillFitting } from '../lib/suggestions'
 import type { Found } from '../lib/suggestions'
@@ -180,7 +181,8 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
                   index === highlightIndex ? 'bg-surface-hover text-fg' : 'text-fg-muted hover:bg-surface-hover'
                 }`}
               >
-                {suggestion}
+                {/* events' own text: shown clean, put in the filter as stored so that it matches */}
+                {displayName(suggestion)}
               </button>
             </li>
           ))}
@@ -199,7 +201,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
                 }}
                 className="block w-full truncate px-3 py-1.5 text-left font-mono text-fg-muted hover:bg-surface-hover"
               >
-                {entry}
+                {displayName(entry)}
               </button>
             </li>
           ))}

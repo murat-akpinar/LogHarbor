@@ -52,17 +52,16 @@ public sealed class SqliteSpanStore : ISpanStore
             traceId.Value = span.TraceId;
             spanId.Value = span.SpanId;
             parentSpanId.Value = (object?)span.ParentSpanId ?? DBNull.Value;
-            name.Value = Cut(span.Name, MaxNameLength);
+            name.Value = Clean(span.Name, MaxNameLength);
             kind.Value = span.Kind;
-            service.Value = span.Service is null ? DBNull.Value : Cut(span.Service, MaxNameLength);
+            service.Value = (object?)CleanOrNull(span.Service, MaxNameLength) ?? DBNull.Value;
             start.Value = span.StartTimestamp;
             duration.Value = span.DurationMs;
             statusCode.Value = span.StatusCode;
-            statusMessage.Value =
-                span.StatusMessage is null ? DBNull.Value : Cut(span.StatusMessage, MaxStatusMessageLength);
+            statusMessage.Value = (object?)CleanOrNull(span.StatusMessage, MaxStatusMessageLength) ?? DBNull.Value;
             attributes.Value = (object?)span.Attributes ?? DBNull.Value;
             ingestedAt.Value = span.IngestedAt;
-            project.Value = span.Project is null ? DBNull.Value : Cut(span.Project, MaxNameLength);
+            project.Value = (object?)CleanOrNull(span.Project, MaxNameLength) ?? DBNull.Value;
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -70,9 +69,18 @@ public sealed class SqliteSpanStore : ISpanStore
     }
 
     // Every page that lists spans reads these, and a sender may fill each up to MaxEventBytes. Cut
-    // here rather than in the parser: redaction runs in between and has to see secrets whole.
+    // and cleaned here rather than in the parser: redaction runs in between and has to see secrets
+    // as they were sent.
     private const int MaxNameLength = 1000;
     private const int MaxStatusMessageLength = 2000;
+
+    // A line break or tab parts two words, and dropping it like the rest would join them. Cut first:
+    // this runs once per span with the write lock held, on names one resource gives to all of them.
+    private static string Clean(string text, int maxLength) =>
+        DisplayName.Clean(Cut(text, maxLength * 2).ReplaceLineEndings(" ").Replace('\t', ' '), maxLength);
+
+    private static string? CleanOrNull(string? text, int maxLength) =>
+        text is not null && Clean(text, maxLength) is { Length: > 0 } clean ? clean : null;
 
     private static string Cut(string text, int maxLength)
     {
@@ -103,21 +111,22 @@ public sealed class SqliteSpanStore : ISpanStore
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
+            // cleaned again: rows from before names were cleaned on the way in stay for RetentionDays
             spans.Add(new Span(
                 reader.GetInt64(0),
                 reader.GetString(1),
                 reader.GetString(2),
                 reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.GetString(4),
+                Clean(reader.GetString(4), MaxNameLength),
                 reader.GetString(5),
-                reader.IsDBNull(6) ? null : reader.GetString(6),
+                CleanOrNull(reader.IsDBNull(6) ? null : reader.GetString(6), MaxNameLength),
                 reader.GetString(7),
                 reader.GetDouble(8),
                 reader.GetString(9),
-                reader.IsDBNull(10) ? null : reader.GetString(10),
+                CleanOrNull(reader.IsDBNull(10) ? null : reader.GetString(10), MaxStatusMessageLength),
                 reader.IsDBNull(11) ? null : reader.GetString(11),
                 reader.GetString(12),
-                reader.IsDBNull(13) ? null : reader.GetString(13)));
+                CleanOrNull(reader.IsDBNull(13) ? null : reader.GetString(13), MaxNameLength)));
         }
         return spans;
     }
