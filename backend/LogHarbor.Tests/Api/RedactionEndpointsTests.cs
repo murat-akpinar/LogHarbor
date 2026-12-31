@@ -124,6 +124,61 @@ public sealed class RedactionEndpointsTests : IDisposable
         Assert.Contains("ada", properties);
     }
 
+    private const string TraceId = "0af7651916cd43dd8448eb211c80319c";
+
+    private async Task<string> IngestSpanAndReadBackAsync()
+    {
+        var body = $$$"""
+            {"resourceSpans":[{
+              "resource":{"attributes":[{"key":"service.name","value":{"stringValue":"shop"}}]},
+              "scopeSpans":[{"spans":[{
+                "traceId":"{{{TraceId}}}","spanId":"b7ad6b7169203331","name":"GET /login/abc123xyz",
+                "startTimeUnixNano":"1785060000000000000","endTimeUnixNano":"1785060000050000000",
+                "status":{"code":2,"message":"token abc123xyz expired"},
+                "attributes":[{"key":"AccessToken","value":{"stringValue":"abc123xyz"}},
+                              {"key":"UserId","value":{"stringValue":"ada"}}]}]}]}]}
+            """;
+        var request = new HttpRequestMessage(HttpMethod.Post, "/v1/traces")
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-LogHarbor-ApiKey", await CreateApiKeyAsync());
+        Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(request)).StatusCode);
+        return await _client.GetStringAsync($"/api/traces/{TraceId}");
+    }
+
+    /// <summary>A span carries the same headers and parameters a log does, and its name and
+    /// status message can spell an attribute out just as a rendered message can.</summary>
+    [Fact]
+    public async Task Configured_RedactsSpansToo()
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "token" } });
+
+        var trace = await IngestSpanAndReadBackAsync();
+
+        Assert.DoesNotContain("abc123xyz", trace);
+        Assert.Contains("AccessToken", trace);
+        Assert.Contains("GET /login/[redacted]", trace);
+        Assert.Contains("token [redacted] expired", trace);
+        Assert.Contains("ada", trace);
+        Assert.Contains("shop", trace);
+    }
+
+    /// <summary>service.name is a property on a log and a column on a span; the list covers both.</summary>
+    [Fact]
+    public async Task Configured_RedactsTheSpansServiceNameWhenListed()
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "service.name" } });
+
+        Assert.DoesNotContain("shop", await IngestSpanAndReadBackAsync());
+    }
+
+    [Fact]
+    public async Task NothingConfigured_StoresTheSpanVerbatim()
+    {
+        Assert.Contains("token abc123xyz expired", await IngestSpanAndReadBackAsync());
+    }
+
     /// <summary>Two entries differing only in case are one rule: the match is case-insensitive,
     /// so a list that shows both is lying about what it does.</summary>
     [Fact]

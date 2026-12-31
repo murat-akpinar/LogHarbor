@@ -177,4 +177,64 @@ public class EventRedactorTests
 
         Assert.Same(source, EventRedactor.Apply(source, ["password"]));
     }
+
+    private static LogHarbor.Core.Storage.Span RedactSpan(
+        string name, string attributes, string denied, string? service = null, string? status = null) =>
+        EventRedactor.Apply(
+            new LogHarbor.Core.Storage.Span(0, "0af7651916cd43dd8448eb211c80319c", "b7ad6b7169203331", null,
+                name, "server", service, "2026-08-07T10:00:00.0000000Z", 1, "error", status, attributes,
+                "2026-08-07T10:00:00.0000000Z"),
+            [denied]);
+
+    /// <summary>"red" and "ted" both occur inside the placeholder. Replacing one value after the
+    /// other rewrote the placeholders already written, and enough such values grew a short name
+    /// until the process ran out of memory.</summary>
+    [Fact]
+    public void Scrubbing_NeverRewritesItsOwnPlaceholder()
+    {
+        var span = RedactSpan("red", """{"token1":"red","token2":"ted","token3":"red"}""", "token");
+
+        Assert.Equal("[redacted]", span.Name);
+    }
+
+    [Fact]
+    public void Scrubbing_LeavesNoTailWhenOneValueStartsAnother()
+    {
+        var span = RedactSpan("GET /x/abc123xyz789",
+            """{"token":"abc123","refresh_token":"abc123xyz789"}""", "token");
+
+        Assert.Equal("GET /x/[redacted]", span.Name);
+    }
+
+    /// <summary>OpenTelemetry captures headers as string arrays, so the value in the text is an
+    /// element of what was redacted rather than the whole of it.</summary>
+    [Fact]
+    public void Scrubbing_ReachesValuesInsideARedactedArrayOrObject()
+    {
+        var span = RedactSpan("call",
+            """{"http.request.header.authorization":["Bearer abc123"],"authorization":{"Pass":"hunter2"}}""",
+            "authorization", status: "rejected Bearer abc123 and hunter2");
+
+        Assert.Equal("rejected [redacted] and [redacted]", span.StatusMessage);
+    }
+
+    [Fact]
+    public void ARedactedServiceName_LeavesTheSpansTextToo()
+    {
+        var span = RedactSpan("shop checkout", "{}", "service.name", service: "shop", status: "shop unavailable");
+
+        Assert.Equal("[redacted]", span.Service);
+        Assert.Equal("[redacted] checkout", span.Name);
+        Assert.Equal("[redacted] unavailable", span.StatusMessage);
+    }
+
+    /// <summary>Repeated keys are legal JSON on the wire; one inside a redacted value must not
+    /// cost the batch.</summary>
+    [Fact]
+    public void ARedactedObjectWithRepeatedKeys_IsStillRedacted()
+    {
+        var span = RedactSpan("call", """{"token":{"a":"first1","a":"second2"}}""", "token");
+
+        Assert.Equal("""{"token":"[redacted]"}""", span.Attributes);
+    }
 }

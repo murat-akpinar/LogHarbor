@@ -22,6 +22,7 @@ public static class OtlpTraceEndpoints
     private static async Task<IResult> HandleAsync(
         HttpRequest httpRequest,
         ISpanStore spanStore,
+        ISettingsStore settingsStore,
         IngestionOptions options,
         IngestRejectionRecorder rejections,
         CancellationToken cancellationToken)
@@ -71,7 +72,8 @@ public static class OtlpTraceEndpoints
         }
 
         var result = OtlpTraceParser.Parse(request, DateTimeOffset.UtcNow, options.MaxEventBytes);
-        await spanStore.WriteBatchAsync(result.Spans, cancellationToken);
+        var spans = await Redaction.ApplyAsync(result.Spans, settingsStore, cancellationToken);
+        await spanStore.WriteBatchAsync(spans, cancellationToken);
         LogHarborMetrics.RecordIngestDuration(
             System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, "traces");
 

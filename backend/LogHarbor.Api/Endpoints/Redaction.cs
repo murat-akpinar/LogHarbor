@@ -21,20 +21,27 @@ internal static class Redaction
     public static async Task<IReadOnlyList<Event>> ApplyAsync(
         IReadOnlyList<Event> events, ISettingsStore settingsStore, CancellationToken cancellationToken)
     {
-        if (events.Count == 0)
+        return await ApplyAsync(events, EventRedactor.Apply, settingsStore, cancellationToken);
+    }
+
+    /// <summary>The same step for a batch of spans.</summary>
+    public static async Task<IReadOnlyList<Span>> ApplyAsync(
+        IReadOnlyList<Span> spans, ISettingsStore settingsStore, CancellationToken cancellationToken)
+    {
+        return await ApplyAsync(spans, EventRedactor.Apply, settingsStore, cancellationToken);
+    }
+
+    private static async Task<IReadOnlyList<T>> ApplyAsync<T>(
+        IReadOnlyList<T> batch, Func<T, IReadOnlyList<string>, T> redact,
+        ISettingsStore settingsStore, CancellationToken cancellationToken)
+    {
+        if (batch.Count == 0)
         {
-            return events;
+            return batch;
         }
         var settings = await settingsStore.GetRedactionSettingsAsync(cancellationToken);
-        if (!settings.Enabled)
-        {
-            return events;
-        }
-        var redacted = new List<Event>(events.Count);
-        foreach (var item in events)
-        {
-            redacted.Add(EventRedactor.Apply(item, settings.Properties));
-        }
-        return redacted;
+        return settings.Enabled
+            ? batch.Select(item => redact(item, settings.Properties)).ToList()
+            : batch;
     }
 }

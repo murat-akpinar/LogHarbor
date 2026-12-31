@@ -17,7 +17,7 @@ public sealed record OtlpTraceParseResult(
 /// trace/span id, or larger than MaxEventBytes, is rejected rather than stored.</summary>
 public static class OtlpTraceParser
 {
-    private const string ServiceNameKey = "service.name";
+    internal const string ServiceNameKey = "service.name";
 
     public static OtlpTraceParseResult Parse(
         ExportTraceServiceRequest request, DateTimeOffset serverTime, int maxSpanBytes)

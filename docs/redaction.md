@@ -12,9 +12,9 @@ permanently. Seq does not redact by default either.
 --- HOW IT WORKS ---
 
 Settings -> Ingestion -> Redaction holds a list of property names. Every event
-arriving on /api/events/raw (CLEF and the Seq envelope) and /v1/logs (OTLP) is
-rewritten before it is written to the database, so nothing on disk ever held the
-value.
+arriving on /api/events/raw (CLEF and the Seq envelope) and /v1/logs (OTLP), and
+every span arriving on /v1/traces, is rewritten before it is written to the
+database, so no stored event or span ever held the value.
 
 Names are matched as **fragments, ignoring case**, against every property name in
 the event including nested ones. "token" covers AccessToken, refresh_token and
@@ -54,12 +54,19 @@ every "42" in a sentence damages the line to hide something the property already
 shows as redacted. Templated events do not go through that path and are exact
 either way.
 
+--- SPANS ---
+
+A span's attributes are matched the same way. Its name and status message have no
+template to render again, so a redacted value is replaced in them as text, under the
+same 3-character rule. The service column is the resource's service.name, so an entry
+matching "service.name" redacts it, as it does on a log.
+
 --- WHAT IT DOES NOT REACH ---
 
 Say this out loud when you turn it on, because a list that reads as "secrets
 cannot be here" stops people looking at the places it cannot clean:
 
-  * **Events already stored.** It applies to what arrives from now on. There is no
+  * **Events and spans already stored.** It applies to what arrives from now on. There is no
     retro-active pass, and there will not be one that pretends to be complete —
     archived days are compressed files, and a rewrite that missed them would be
     worse than no rewrite at all.
