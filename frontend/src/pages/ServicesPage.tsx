@@ -1,9 +1,11 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useServices, useServiceStatus } from '../hooks/useStats'
 import { Sparkline } from '../components/Sparkline'
 import { ServiceStatusBoard } from '../components/ServiceStatusBoard'
 import { LiveRangeControls } from '../components/LiveRangeControls'
 import { useLiveRange } from '../hooks/useLiveRange'
+import { TrafficPanel } from '../components/traffic/TrafficPanel'
+import { Tabs } from '../components/ui/Tabs'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
@@ -28,10 +30,10 @@ function probeFilter(row: ServiceStatusRow): string {
   return `Source = 'service-probe' and host = ${quote(row.host)} and service = ${quote(row.service)}`
 }
 
-export function ServicesPage() {
+/** What the logs and the host probe say about each service. */
+function ServicesOverview() {
   const { t, lang } = useI18n()
-  // the app's one window: whatever range the reader picked on any page, they still have here
-  const { live, range, presetKey, toggleLive, setRange, setPreset } = useLiveRange()
+  const { range } = useLiveRange()
   const navigate = useNavigate()
 
   const services = useServices({ ...range, limit: ROW_LIMIT })
@@ -45,20 +47,7 @@ export function ServicesPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-6 overflow-y-auto p-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-fg">{t.services.title}</h1>
-        <LiveRangeControls
-          live={live}
-          onToggleLive={toggleLive}
-          from={range.from}
-          to={range.to}
-          presetKey={presetKey}
-          onRangeChange={setRange}
-          onPreset={setPreset}
-        />
-      </div>
-
+    <>
       <ServiceStatusBoard
         services={status.data?.services ?? []}
         onOpen={(row) => openFilter(probeFilter(row))}
@@ -66,7 +55,7 @@ export function ServicesPage() {
 
       <SectionBlock
         icon="services"
-        title={t.services.traffic}
+        title={t.services.logTraffic}
         meta={(services.data?.services.length ?? 0).toLocaleString(lang)}
       >
         <Panel className="overflow-x-auto">
@@ -122,6 +111,54 @@ export function ServicesPage() {
           {services.data?.services.length === 0 && <EmptyState icon="services" title={t.services.empty} />}
         </Panel>
       </SectionBlock>
+    </>
+  )
+}
+
+const TAB_PARAM = 'tab'
+
+export function ServicesPage() {
+  const { t } = useI18n()
+  // the app's one window: whatever range the reader picked on any page, they still have here
+  const { live, range, presetKey, toggleLive, setRange, setPreset } = useLiveRange()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const active = searchParams.get(TAB_PARAM) === 'traffic' ? 'traffic' : 'overview'
+
+  return (
+    <div className="flex h-full flex-col gap-6 overflow-y-auto p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-4">
+          <h1 className="text-lg font-semibold text-fg">{t.services.title}</h1>
+          <Tabs
+            name="services"
+            tabs={[
+              { id: 'overview', label: t.services.tabOverview },
+              { id: 'traffic', label: t.services.tabTraffic },
+            ]}
+            active={active}
+            // replace, not push: flipping through tabs should not fill the back button
+            onChange={(id) => setSearchParams({ [TAB_PARAM]: id }, { replace: true })}
+          />
+        </div>
+        <LiveRangeControls
+          live={live}
+          onToggleLive={toggleLive}
+          from={range.from}
+          to={range.to}
+          presetKey={presetKey}
+          onRangeChange={setRange}
+          onPreset={setPreset}
+        />
+      </div>
+
+      <div
+        role="tabpanel"
+        id={`services-panel-${active}`}
+        aria-labelledby={`services-tab-${active}`}
+        className="flex flex-col gap-6"
+      >
+        {active === 'traffic' ? <TrafficPanel /> : <ServicesOverview />}
+      </div>
     </div>
   )
 }

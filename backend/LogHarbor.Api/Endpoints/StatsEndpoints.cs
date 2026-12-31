@@ -27,6 +27,7 @@ public static class StatsEndpoints
         group.MapGet("/user-activity", UserActivityAsync);
         group.MapGet("/queries", QueriesAsync);
         group.MapGet("/findings", FindingsAsync);
+        group.MapGet("/traffic", TrafficAsync);
     }
 
     /// <summary>
@@ -194,6 +195,38 @@ public static class StatsEndpoints
             filterSql, ClefParser.FormatTimestamp(fromValue), ClefParser.FormatTimestamp(toValue),
             limit, cancellationToken);
         return Results.Ok(new { services });
+    }
+
+    /// <summary>The newest this many spans are read, so a busy server answers about its last few
+    /// minutes instead of holding up the ten-second refresh.</summary>
+    private const int MaxTrafficSpans = 20_000;
+
+    /// <summary>Every traced request of the window as one map, its figures and the newest of them.</summary>
+    private static async Task<IResult> TrafficAsync(
+        ISpanStore spanStore,
+        CancellationToken cancellationToken,
+        string from,
+        string to,
+        string? stop = null,
+        int buckets = 30)
+    {
+        if (buckets is < 1 or > 500)
+        {
+            return Problems.BadRequest("Invalid query", "buckets must be between 1 and 500.");
+        }
+        if (!TryParseRange(from, to, out var fromValue, out var toValue, out var rangeError))
+        {
+            return Problems.BadRequest("Invalid query", rangeError!);
+        }
+
+        if (stop?.Length > DisplayName.MaxLength)
+        {
+            return Problems.BadRequest("Invalid query", $"stop must be at most {DisplayName.MaxLength} characters.");
+        }
+
+        var spans = await spanStore.GetTrafficAsync(fromValue, toValue, MaxTrafficSpans, cancellationToken);
+        var chosen = string.IsNullOrEmpty(stop) ? null : stop;
+        return Results.Ok(TrafficSummarizer.Summarize(spans, toValue, chosen, buckets));
     }
 
     private static async Task<IResult> ServiceStatusAsync(

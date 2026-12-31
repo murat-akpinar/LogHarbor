@@ -22,7 +22,7 @@ import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import { LdapCard } from '../components/settings/LdapCard'
 import { UsersCard } from '../components/settings/UsersCard'
-import { SettingsTabs } from '../components/settings/SettingsTabs'
+import { Tabs } from '../components/ui/Tabs'
 import { RedactionCard } from '../components/settings/RedactionCard'
 import { Input } from '../components/ui/Input'
 import { Button } from '../components/ui/Button'
@@ -379,7 +379,8 @@ export function SettingsPage() {
         )}
       </div>
 
-      <SettingsTabs
+      <Tabs
+        name="settings"
         tabs={tabs}
         active={active}
         // replace, not push: flipping through tabs should not fill the back button

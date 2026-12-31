@@ -29,7 +29,7 @@ One file per feature group. Handlers stay thin; logic belongs in Core (rules.md)
                                                            operations, slow-operations, latency,
                                                            services, service-status, queries,
                                                            user-activity, ingestion-lag,
-                                                           ingest-rejections, findings,
+                                                           ingest-rejections, findings, traffic,
                                                            property-values)
   /api/signals                      SignalEndpoints.cs     saved filters
   /api/alerts                       AlertEndpoints.cs      rules, acknowledge
@@ -76,6 +76,7 @@ Storage/    I*Store.cs interfaces + Sqlite*Store.cs implementations, LogHarborDb
             pragmas), MigrationRunner.cs, row/DTO types, *Settings.cs
             -> the only place that talks to SQLite
 Analysis/   FindingScanner.cs, Baseline.cs, Finding.cs -> the findings layer (noticed, not alerted)
+            TrafficSummary.cs -> all traces of a window merged into one map (/api/stats/traffic)
 Alerting/   AlertEvaluator.cs -> does a rule fire right now
 Archiving/  Archiver.cs (Brotli segments), StorageForecast.cs
 Auth/       PasswordHasher.cs (PBKDF2), LdapAuthenticator.cs + LdapSettings.cs
@@ -92,7 +93,7 @@ pages/          one file per route, composes components, owns no styling of its 
                   /requests                  RequestsPage     HTTP requests view
                   /exceptions                ExceptionsPage
                   /queries                   QueriesPage      slow/frequent queries
-                  /services                  ServicesPage     up/down board
+                  /services                  ServicesPage     up/down board, live traffic map
                   /users                     UsersPage        user activity
                   /analysis                  AnalysisPage     findings
                   /signals                   SignalsPage
@@ -114,7 +115,8 @@ components/ui/        the design primitives (Card, Panel, Button, Input, Select,
 components/dashboard/ the dashboard panels (AlarmDeck, FindingsBand, PulsePanel, RoutesPanel,
                       TopErrorsPanel, SlowOpsPanel, ServicesPanel, UsersPanel,
                       ActivityTimeline, IngestionLagStrip, IngestRejectionBanner, ...)
-components/settings/  the settings cards (LdapCard, RedactionCard, UsersCard, SettingsTabs)
+components/traffic/   the Services page's Traffic tab (TrafficPanel, TrafficMap, RecentRequests)
+components/settings/  the settings cards (LdapCard, RedactionCard, UsersCard)
 components/detail/    event detail internals (PropertyRows, StackTrace, CopyButton)
 i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible
                 string goes in both files.

@@ -1,3 +1,4 @@
+using LogHarbor.Core.Events;
 using Microsoft.Data.Sqlite;
 
 namespace LogHarbor.Core.Storage;
@@ -50,19 +51,35 @@ public sealed class SqliteSpanStore : ISpanStore
             traceId.Value = span.TraceId;
             spanId.Value = span.SpanId;
             parentSpanId.Value = (object?)span.ParentSpanId ?? DBNull.Value;
-            name.Value = span.Name;
+            name.Value = Cut(span.Name, MaxNameLength);
             kind.Value = span.Kind;
-            service.Value = (object?)span.Service ?? DBNull.Value;
+            service.Value = span.Service is null ? DBNull.Value : Cut(span.Service, MaxNameLength);
             start.Value = span.StartTimestamp;
             duration.Value = span.DurationMs;
             statusCode.Value = span.StatusCode;
-            statusMessage.Value = (object?)span.StatusMessage ?? DBNull.Value;
+            statusMessage.Value =
+                span.StatusMessage is null ? DBNull.Value : Cut(span.StatusMessage, MaxStatusMessageLength);
             attributes.Value = (object?)span.Attributes ?? DBNull.Value;
             ingestedAt.Value = span.IngestedAt;
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    // Every page that lists spans reads these, and a sender may fill each up to MaxEventBytes. Cut
+    // here rather than in the parser: redaction runs in between and has to see secrets whole.
+    private const int MaxNameLength = 1000;
+    private const int MaxStatusMessageLength = 2000;
+
+    private static string Cut(string text, int maxLength)
+    {
+        if (text.Length <= maxLength)
+        {
+            return text;
+        }
+        // never through the middle of a character
+        return text[..(char.IsHighSurrogate(text[maxLength - 1]) ? maxLength - 1 : maxLength)];
     }
 
     // a correct trace is bounded, but a misconfigured sender reusing one trace id would turn
@@ -100,6 +117,91 @@ public sealed class SqliteSpanStore : ISpanStore
                 reader.GetString(12)));
         }
         return spans;
+    }
+
+    /// <summary>OTel's names for the far end of a call, the most specific first; the same list as
+    /// PEER_ATTRIBUTES in frontend/src/lib/serviceMap.ts.</summary>
+    private static readonly string[] PeerAttributes =
+        ["peer.service", "db.system.name", "db.system", "messaging.system"];
+
+    /// <summary>Attributes can be MaxEventBytes each. Past this a span is not searched for its far
+    /// end, and only that stop is lost when nothing there answered.</summary>
+    private const int MaxSearchedAttributeBytes = 8192;
+
+    /// <summary>Tens of thousands of names are held at once, and the summary shows 100 characters
+    /// of each (DisplayName) after dropping the ones it cannot show.</summary>
+    private const int MaxReadNameLength = 200;
+
+    private static readonly string PeerColumn =
+        $"CASE WHEN s.kind IN ('client', 'producer') AND octet_length(s.attributes) <= {MaxSearchedAttributeBytes} " +
+        "AND json_valid(s.attributes) THEN COALESCE(" +
+        string.Join(", ", PeerAttributes.Select(key =>
+            $"CASE WHEN json_type(s.attributes, '$.\"{key}\"') = 'text' " +
+            $"THEN NULLIF(substr(json_extract(s.attributes, '$.\"{key}\"'), 1, {MaxReadNameLength}), '') END")) +
+        ") END";
+
+    private static readonly string TrafficColumns =
+        $"s.trace_id, s.span_id, s.parent_span_id, substr(s.name, 1, {MaxReadNameLength}), " +
+        $"substr(s.service, 1, {MaxReadNameLength}), {PeerColumn}, s.start_timestamp, s.duration_ms, s.status_code";
+
+    // The window's own spans come first and always fit. What the same traces have outside it is
+    // limited apart from them: a sender that reuses one trace id brings its whole history along,
+    // and under one shared limit that history pushed everybody else's requests out.
+    private static readonly string TrafficQuery =
+        $"SELECT {TrafficColumns} FROM spans s WHERE s.start_timestamp >= @from AND s.start_timestamp < @to " +
+        "UNION ALL " +
+        $"SELECT * FROM (SELECT {TrafficColumns} " +
+        "FROM (SELECT DISTINCT trace_id FROM spans WHERE start_timestamp >= @from AND start_timestamp < @to) t " +
+        "CROSS JOIN spans s ON s.trace_id = t.trace_id " +
+        "WHERE s.start_timestamp < @from OR s.start_timestamp >= @to LIMIT @maxSpans);";
+
+    public async Task<TrafficSpans> GetTrafficAsync(
+        DateTimeOffset from, DateTimeOffset to, int maxSpans, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.OpenConnection();
+        // one snapshot for both reads: spans arriving in between would pass the limit just measured
+        using var transaction = connection.BeginTransaction(deferred: true);
+        var newestLeftOut = await FindNewestLeftOutAsync(connection, from, to, maxSpans, cancellationToken);
+        var start = newestLeftOut?.AddTicks(1) ?? from;
+
+        using var command = connection.CreateCommand();
+        command.CommandText = TrafficQuery;
+        command.Parameters.AddWithValue("@from", ClefParser.FormatTimestamp(start));
+        command.Parameters.AddWithValue("@to", ClefParser.FormatTimestamp(to));
+        command.Parameters.AddWithValue("@maxSpans", maxSpans);
+
+        var spans = new List<TrafficSpan>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            spans.Add(new TrafficSpan(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.GetString(6),
+                reader.GetDouble(7),
+                reader.GetString(8) == "error"));
+        }
+        return new TrafficSpans(spans, start, newestLeftOut is not null);
+    }
+
+    /// <summary>Start of the newest span that does not fit in maxSpans; null when all of them fit.</summary>
+    private static async Task<DateTimeOffset?> FindNewestLeftOutAsync(
+        SqliteConnection connection, DateTimeOffset from, DateTimeOffset to, int maxSpans,
+        CancellationToken cancellationToken)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT start_timestamp FROM spans WHERE start_timestamp >= @from AND start_timestamp < @to " +
+            "ORDER BY start_timestamp DESC LIMIT 1 OFFSET @maxSpans;";
+        command.Parameters.AddWithValue("@from", ClefParser.FormatTimestamp(from));
+        command.Parameters.AddWithValue("@to", ClefParser.FormatTimestamp(to));
+        command.Parameters.AddWithValue("@maxSpans", maxSpans);
+        return await command.ExecuteScalarAsync(cancellationToken) is string text
+            && TimestampParsing.TryParseUtc(text, out var start) ? start : null;
     }
 
     public async Task<long> DeleteSpansOlderThanAsync(

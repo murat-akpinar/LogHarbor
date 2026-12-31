@@ -177,21 +177,21 @@ last_error         TEXT      nullable, last webhook/evaluation error, cleared on
 
 --- SPAN ---
 
-One OTLP span (docs/ingestion-otlp.md, /v1/traces). Trace-scoped: read only by
-trace_id for the waterfall, so no FTS. Ids are lowercase W3C hex.
+One OTLP span (docs/ingestion-otlp.md, /v1/traces). Read by trace_id for
+the waterfall and by start_timestamp for the traffic map; not searched, so no FTS. Ids are lowercase W3C hex.
 
 Field            Type      Notes
 id               INTEGER   primary key (autoincrement)
 trace_id         TEXT      32 hex; indexed (ix_spans_trace)
 span_id          TEXT      16 hex
 parent_span_id   TEXT      16 hex, nullable (null = root span)
-name             TEXT
+name             TEXT      cut to 1000 characters, as is service
 kind             TEXT      internal | server | client | producer | consumer | unspecified
 service          TEXT      resource service.name, nullable
-start_timestamp  TEXT      UTC ISO-8601; indexed (ix_spans_start, for retention)
+start_timestamp  TEXT      UTC ISO-8601; indexed (ix_spans_start, for retention and the traffic map)
 duration_ms      REAL      (end - start) in ms, 0 when unknown
 status_code      TEXT      unset | ok | error
-status_message   TEXT      nullable
+status_message   TEXT      nullable, cut to 2000 characters
 attributes       TEXT      JSON object, nullable
 ingested_at      TEXT
 

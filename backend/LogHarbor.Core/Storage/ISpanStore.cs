@@ -1,5 +1,15 @@
 namespace LogHarbor.Core.Storage;
 
+/// <summary>The part of a span the traffic summary reads. Peer is what an outgoing call names as
+/// its far end, null for every other span.</summary>
+public sealed record TrafficSpan(
+    string TraceId, string SpanId, string? ParentSpanId, string Name, string? Service, string? Peer,
+    string StartTimestamp, double DurationMs, bool Failed);
+
+/// <summary>Every trace that touched [From, to), with its spans from outside it. When Truncated,
+/// From is later than what was asked for.</summary>
+public sealed record TrafficSpans(IReadOnlyList<TrafficSpan> Spans, DateTimeOffset From, bool Truncated);
+
 public interface ISpanStore
 {
     /// <summary>Writes all spans in one transaction; all or nothing.</summary>
@@ -7,6 +17,12 @@ public interface ISpanStore
 
     /// <summary>All spans of a trace, ordered by start_timestamp then id.</summary>
     Task<IReadOnlyList<Span>> GetTraceAsync(string traceId, CancellationToken cancellationToken = default);
+
+    /// <summary>The traces with a span in [from, to). Past maxSpans spans the window is shortened
+    /// from its old end, so what is returned is complete rather than sampled. At most maxSpans more
+    /// come from outside the window, enough unless a sender keeps reusing one trace id.</summary>
+    Task<TrafficSpans> GetTrafficAsync(
+        DateTimeOffset from, DateTimeOffset to, int maxSpans, CancellationToken cancellationToken = default);
 
     /// <summary>Deletes spans that started before cutoffUtc; returns the count removed.</summary>
     Task<long> DeleteSpansOlderThanAsync(string cutoffUtc, CancellationToken cancellationToken = default);

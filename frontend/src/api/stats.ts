@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { Finding, HeatmapCell, Histogram, IngestRejectionsResult, IngestionLagResult, LatencyOverview, OperationOverview, PropertyValueCount, QueryOverview, ServiceOverview, ServiceStatusBoard, SlowOperationsResult, StatsSummary, TopError, TopException, UserActivity } from '../types'
+import type { Finding, HeatmapCell, Histogram, IngestRejectionsResult, IngestionLagResult, LatencyOverview, OperationOverview, PropertyValueCount, QueryOverview, ServiceOverview, ServiceStatusBoard, SlowOperationsResult, StatsSummary, TopError, TopException, Traffic, UserActivity } from '../types'
 
 export interface StatsRangeParams {
   from: string
@@ -51,6 +51,10 @@ export function getTopExceptions(params: StatsRangeParams & { limit?: number }):
 
 export function getServices(params: StatsRangeParams & { limit?: number }): Promise<{ services: ServiceOverview[] }> {
   return api.get<{ services: ServiceOverview[] }>(`/api/stats/services${buildQuery(params)}`)
+}
+
+export function getTraffic(params: { from: string; to: string; stop?: string; buckets: number }): Promise<Traffic> {
+  return api.get<Traffic>(`/api/stats/traffic${buildQuery(params)}`)
 }
 
 export function getServiceStatus(

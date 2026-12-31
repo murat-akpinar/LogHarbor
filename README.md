@@ -35,6 +35,7 @@ container, sign in, create a key, see your first log line on screen.
 - **Services**: per-service RED overview (event rate, error %, p95) straight from the logs
 - **Lens pages**: the same data read four ways — Requests (endpoints + status codes),
   Exceptions (live feed with source location), Queries (SQL by cost), Users (activity per id)
+- **Live traffic map**: every traced request on one map as it happens, per application
 - **Traces**: follow one request across services; OTLP spans render as a waterfall
 - **Alerts**: webhook when a signal matches N events — or a dead man's switch when one
   goes silent; Slack / Discord / generic payloads
@@ -268,6 +269,11 @@ Above it, a **status board** for the host's own services — systemd units and D
 if you installed [`tools/service-probe`](docs/service-status.md) on a machine. One tile per
 service: green up, red down, amber unhealthy or no heartbeat, grey "the probe could not tell".
 Click one to read that service's whole up/down timeline in Events. No probe, no board.
+
+The **Traffic** tab shows every request that sends OpenTelemetry traces on one live map: requests
+per minute, failed share and p95 above it, the latest requests below. Busy calls are thick, failed
+ones red, and new requests travel the lines. Pick an application, or click its box, to see only the
+requests that pass through it; click a request to replay it.
 
 ### Users (`/users`)
 

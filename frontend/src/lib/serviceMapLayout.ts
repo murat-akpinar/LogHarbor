@@ -1,4 +1,4 @@
-import type { Link, ServiceMap } from './serviceMap'
+import type { Link, Stop } from './serviceMap'
 
 export const STOP_W = 116
 export const STOP_H = 30
@@ -12,6 +12,12 @@ export interface Point {
   y: number
 }
 
+/** What a layout needs to know of a map, whether it shows one trace or all of them. */
+interface MapShape {
+  stops: Pick<Stop, 'name' | 'column'>[]
+  links: Pick<Link, 'from' | 'to'>[]
+}
+
 export type Curve = [Point, Point, Point, Point]
 
 export interface ServiceMapLayout {
@@ -23,6 +29,12 @@ export interface ServiceMapLayout {
 }
 
 export const linkKey = (link: Pick<Link, 'from' | 'to'>) => JSON.stringify([link.from, link.to])
+
+/** A line as SVG path data. */
+export function routePath(route: Curve[]): string {
+  const start = route[0][0]
+  return `M${start.x},${start.y} ${route.map(([, b, c, d]) => `C${b.x},${b.y} ${c.x},${c.y} ${d.x},${d.y}`).join(' ')}`
+}
 
 function curve(start: Point, end: Point): Curve {
   const bend = Math.max(COLUMN_GAP / 2, Math.abs(end.x - start.x) / 2)
@@ -56,7 +68,7 @@ const LANE_H = 6
  * A line that skips a column is given a slot of its own there. Drawn straight across it would
  * run behind whichever stop stood in the way and read as a call to it.
  */
-export function layoutServiceMap(map: ServiceMap): ServiceMapLayout {
+export function layoutServiceMap(map: MapShape): ServiceMapLayout {
   const usedColumns = [...new Set(map.stops.map((stop) => stop.column))].sort((a, b) => a - b)
   const indexOf = new Map(map.stops.map((stop) => [stop.name, usedColumns.indexOf(stop.column)]))
   const columns: Slot[][] = usedColumns.map(() => [])

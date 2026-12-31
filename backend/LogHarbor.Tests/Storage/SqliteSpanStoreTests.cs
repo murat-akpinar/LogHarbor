@@ -62,4 +62,114 @@ public sealed class SqliteSpanStoreTests : IDisposable
         Assert.Equal(1, removed);
         Assert.Equal(["new"], (await _store.GetTraceAsync("aaaa")).Select(s => s.SpanId));
     }
+
+    private static readonly DateTimeOffset Ten = new(2026, 7, 18, 10, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task GetTraffic_ReturnsWholeTraces_EvenTheirSpansOutsideTheWindow()
+    {
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("root", "2026-07-18T10:00:59.0000000Z"),
+            MakeSpan("late", "2026-07-18T10:01:01.0000000Z", parent: "root"),
+            MakeSpan("other", "2026-07-18T10:02:00.0000000Z", traceId: "bbbb"),
+        ]);
+
+        var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 10);
+
+        Assert.Equal(["late", "root"], read.Spans.Select(s => s.SpanId).Order());
+        Assert.Equal(Ten, read.From);
+        Assert.False(read.Truncated);
+    }
+
+    [Fact]
+    public async Task GetTraffic_PastTheLimit_ShortensTheWindowInsteadOfCuttingTraces()
+    {
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("a", "2026-07-18T10:00:01.0000000Z", traceId: "aaaa"),
+            MakeSpan("b", "2026-07-18T10:00:02.0000000Z", traceId: "bbbb"),
+            MakeSpan("c", "2026-07-18T10:00:03.0000000Z", traceId: "cccc"),
+        ]);
+
+        var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 2);
+
+        Assert.Equal(["b", "c"], read.Spans.Select(s => s.SpanId).Order());
+        Assert.True(read.Truncated);
+        // just past the newest span that was left out
+        Assert.Equal(Ten.AddSeconds(1).AddTicks(1), read.From);
+    }
+
+    [Fact]
+    public async Task GetTraffic_OneTraceIdReusedForever_NeitherGrowsTheReadNorHidesTheOthers()
+    {
+        await _store.WriteBatchAsync(Enumerable.Range(0, 50)
+            .Select(i => MakeSpan($"s{i}", $"2026-07-18T09:{i:00}:00.0000000Z"))
+            .Append(MakeSpan("now", "2026-07-18T10:00:01.0000000Z"))
+            .Append(MakeSpan("normal", "2026-07-18T10:00:02.0000000Z", traceId: "bbbb"))
+            .ToList());
+
+        var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 5);
+
+        Assert.Contains(read.Spans, s => s.SpanId == "now");
+        Assert.Contains(read.Spans, s => s.SpanId == "normal");
+        // both spans of the window, and no more than maxSpans from outside it
+        Assert.Equal(7, read.Spans.Count);
+        Assert.False(read.Truncated);
+    }
+
+    [Fact]
+    public async Task GetTraffic_KeepsOnlyTheStartOfLongNames()
+    {
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("s", "2026-07-18T10:00:01.0000000Z") with
+            {
+                Kind = "client", Name = new string('n', 900), Service = new string('s', 900),
+                Attributes = $$"""{"peer.service":"{{new string('p', 8000)}}"}""",
+            },
+        ]);
+
+        var span = Assert.Single((await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 10)).Spans);
+
+        Assert.Equal((200, 200, 200), (span.Name.Length, span.Service!.Length, span.Peer!.Length));
+    }
+
+    [Fact]
+    public async Task WriteBatch_CutsTextNobodyReadsToTheEnd()
+    {
+        // the emoji straddles the cut, which must not leave half of it behind
+        var name = new string('n', 999) + "😀" + new string('n', 5000);
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("s", "2026-07-18T10:00:00.0000000Z") with
+            {
+                Name = name, Service = new string('s', 5000), StatusMessage = new string('m', 5000),
+            },
+        ]);
+
+        var span = Assert.Single(await _store.GetTraceAsync("aaaa"));
+        Assert.Equal(new string('n', 999), span.Name);
+        Assert.Equal(1000, span.Service!.Length);
+        Assert.Equal(2000, span.StatusMessage!.Length);
+    }
+
+    [Theory]
+    [InlineData("client", """{"db.system":"postgresql"}""", "postgresql")]
+    [InlineData("producer", """{"messaging.system":"kafka"}""", "kafka")]
+    [InlineData("client", """{"db.system":"redis","peer.service":"cache"}""", "cache")]
+    [InlineData("client", """{"peer.service":"","db.system.name":"redis"}""", "redis")]
+    [InlineData("client", """{"peer.service":7}""", null)]
+    [InlineData("server", """{"peer.service":"caller"}""", null)]
+    [InlineData("client", "not json", null)]
+    [InlineData("client", null, null)]
+    public async Task GetTraffic_NamesTheFarEndOfAnOutgoingCall(string kind, string? attributes, string? peer)
+    {
+        await _store.WriteBatchAsync(
+            [MakeSpan("s", "2026-07-18T10:00:01.0000000Z") with { Kind = kind, Attributes = attributes }]);
+
+        var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 10);
+
+        Assert.Equal(peer, read.Spans.Single().Peer);
+    }
 }

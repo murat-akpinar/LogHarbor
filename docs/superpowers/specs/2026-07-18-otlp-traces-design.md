@@ -25,6 +25,9 @@ Out (deliberately deferred): the events archive machinery for spans (daily
 Brotli segments, hydration cache, span FTS); any spans search / list page;
 span-based stats or a service map; live-tail of spans.
 
+Superseded 2026-12-31: stats and a service map over all traces are now in, see
+`2026-12-31-traffic-view-design.md`. The rest of the list stands.
+
 ## Ingestion
 
 Vendor the trace protos from open-telemetry/opentelemetry-proto v1.10.0

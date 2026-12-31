@@ -183,6 +183,48 @@ export interface ServiceOverview {
   p95ElapsedMs: number | null
 }
 
+export interface TrafficStop {
+  name: string
+  /** Seen only from the caller's side: a database, a broker, somebody else's API. */
+  external: boolean
+  column: number
+  calls: number
+  failed: number
+}
+
+export interface TrafficLink {
+  from: string
+  to: string
+  calls: number
+  failed: number
+}
+
+/** One traced request; hops are the links it went over, in the order it reached them. */
+export interface TrafficRequest {
+  traceId: string
+  start: string
+  name: string
+  service: string
+  durationMs: number
+  failed: boolean
+  hops: { from: string; to: string }[]
+}
+
+/** Every traced request of a window. `from` is where the figures really begin, later than asked
+ *  for when `truncated`. */
+export interface Traffic {
+  from: string
+  to: string
+  truncated: boolean
+  applications: string[]
+  requests: { total: number; failed: number; p95Ms: number | null }
+  buckets: { start: string; total: number; failed: number; p95Ms: number | null }[]
+  stops: TrafficStop[]
+  links: TrafficLink[]
+  mapTooLarge: boolean
+  recent: TrafficRequest[]
+}
+
 /** How the host probe last reported one service; the status is derived server-side. */
 export interface ServiceStatusRow {
   host: string

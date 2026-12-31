@@ -322,6 +322,31 @@ GET /api/stats/property-values
   Top values of one structured property among matching events.
   200: { "values": [ { value, count } ] }
 
+GET /api/stats/traffic
+  Query: from, to, stop?, buckets (1..500, default 30)
+  Every traced request of the window merged into one map, with its figures. Spans only
+  (POST /v1/traces); a service that sends nothing but logs is not here.
+  A request is one trace. It belongs to the window its entry span started in, and its
+  name, durationMs and failed are the entry span's: a failed call it recovered from shows
+  in stops/links and not in requests.failed.
+  stop keeps the requests that passed through that service, database or third party, whole.
+  applications lists the services that reported a span in the window (busiest 100, by name)
+  whatever stop says, so a picker can offer the others.
+  calls are arrivals at a stop; a service's internal spans are not counted. external: named
+  only by its caller (peer.service, db.system.name, db.system, messaging.system).
+  Limits: the newest 20,000 spans are read. Past that truncated is true and `from` is later
+  than asked for; requests before it are left out whole, so a rate must divide by from..to
+  of the answer. Past 40 stops or 120 links mapTooLarge is true and both lists are empty.
+  recent holds the newest 20 requests, hops their links in the order they were reached.
+  Names are stripped of control and direction characters and cut to 100 characters.
+  200: { "from", "to", "truncated", "applications": [ string ],
+         "requests": { total, failed, p95Ms },
+         "buckets": [ { start, total, failed, p95Ms } ],
+         "stops": [ { name, external, column, calls, failed } ],
+         "links": [ { from, to, calls, failed } ], "mapTooLarge",
+         "recent": [ { traceId, start, name, service, durationMs, failed,
+                       hops: [ { from, to } ] } ] }
+
 GET /api/stats/slow-operations
   Query: also property? (default Elapsed, [A-Za-z0-9_.] only), minSamples? (default 20),
          floorMs? (default 50), factor? (default 2.0)

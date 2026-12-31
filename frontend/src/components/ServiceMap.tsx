@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { stateAt } from '../lib/serviceMap'
 import type { Link, ServiceMap as Map_, Stop, Visit } from '../lib/serviceMap'
-import { STOP_H, STOP_W, layoutServiceMap, linkKey, pointOn } from '../lib/serviceMapLayout'
+import { STOP_H, STOP_W, layoutServiceMap, linkKey, pointOn, routePath } from '../lib/serviceMapLayout'
 import type { Curve, Point } from '../lib/serviceMapLayout'
 import { useI18n } from '../i18n'
 
@@ -40,7 +40,7 @@ function LinkLine({ link, color, route, atMs }: {
   return (
     <g data-link={`${link.from} ${link.to}`}>
       <path
-        d={route.map(([a, b, c, d]) => `M${a.x},${a.y} C${b.x},${b.y} ${c.x},${c.y} ${d.x},${d.y}`).join(' ')}
+        d={routePath(route)}
         fill="none"
         stroke={state === 'ahead' ? 'var(--color-border-strong)' : stroke}
         strokeWidth={state === 'visiting' ? 3 : 2}
@@ -55,26 +55,31 @@ function LinkLine({ link, color, route, atMs }: {
   )
 }
 
-function StopBox({ stop, color, point, atMs }: { stop: Stop; color: string; point: Point; atMs: number | null }) {
-  const { t } = useI18n()
-  const state = stateAt(stop.visits, atMs)
-  const failed = failedBy(stop.visits, atMs)
+/** The box itself, the same on the map of one trace and on the map of all traffic. */
+export function StopFrame({ name, external, color, failed, strong, point }: {
+  name: string
+  external: boolean
+  color: string
+  failed: boolean
+  /** The one being visited, or the one chosen. */
+  strong: boolean
+  point: Point
+}) {
   const stroke = failed ? FAILED : color
-  const label = stop.name.length > MAX_LABEL ? `${stop.name.slice(0, MAX_LABEL - 1)}…` : stop.name
+  const label = name.length > MAX_LABEL ? `${name.slice(0, MAX_LABEL - 1)}…` : name
   return (
-    <g data-stop={stop.name} data-state={state} data-failed={failed} opacity={state === 'ahead' ? 0.35 : 1}>
-      <title>{t.trace.stopTitle(stop.name, stop.visits.length, failed)}</title>
+    <>
       <rect
         x={point.x}
         y={point.y - STOP_H / 2}
         width={STOP_W}
         height={STOP_H}
         rx={8}
-        fill={`color-mix(in oklab, ${stroke} ${state === 'visiting' ? 34 : 12}%, var(--color-bg))`}
+        fill={`color-mix(in oklab, ${stroke} ${strong ? 34 : 12}%, var(--color-bg))`}
         stroke={stroke}
-        strokeWidth={state === 'visiting' ? 2.5 : 1.5}
+        strokeWidth={strong ? 2.5 : 1.5}
         // what reported nothing itself is drawn as an outline of what its caller saw
-        strokeDasharray={stop.external ? '4 3' : undefined}
+        strokeDasharray={external ? '4 3' : undefined}
       />
       <text
         x={point.x + STOP_W / 2}
@@ -85,6 +90,25 @@ function StopBox({ stop, color, point, atMs }: { stop: Stop; color: string; poin
       >
         {failed ? `✕ ${label}` : label}
       </text>
+    </>
+  )
+}
+
+function StopBox({ stop, color, point, atMs }: { stop: Stop; color: string; point: Point; atMs: number | null }) {
+  const { t } = useI18n()
+  const state = stateAt(stop.visits, atMs)
+  const failed = failedBy(stop.visits, atMs)
+  return (
+    <g data-stop={stop.name} data-state={state} data-failed={failed} opacity={state === 'ahead' ? 0.35 : 1}>
+      <title>{t.trace.stopTitle(stop.name, stop.visits.length, failed)}</title>
+      <StopFrame
+        name={stop.name}
+        external={stop.external}
+        color={color}
+        failed={failed}
+        strong={state === 'visiting'}
+        point={point}
+      />
     </g>
   )
 }

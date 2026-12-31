@@ -36,6 +36,7 @@ başlat, giriş yap, anahtar oluştur, ilk log satırını ekranda gör.
 - **Lens sayfaları**: aynı veriyi dört ayrı açıdan okur — İstekler (uç noktalar + durum
   kodları), İstisnalar (kaynak konumlu canlı akış), Sorgular (maliyete göre SQL),
   Kullanıcılar (id başına etkinlik)
+- **Canlı trafik haritası**: izlenen bütün istekler olurken tek haritada, uygulama bazında
 - **Trace**: bir isteği servisler arasında izle; OTLP span'leri waterfall olarak çizilir
 - **Uyarı**: bir signal belirlenen sürede N olayı yakalarsa webhook — ya da bir signal
   sustuğunda dead man's switch; Slack / Discord / generic gövde
@@ -274,6 +275,11 @@ container'ları — bir makineye [`tools/service-probe`](docs/service-status.md)
 Servis başına bir kutu: yeşil ayakta, kırmızı kapalı, sarı sağlıksız ya da sinyal yok, gri
 "sonda bakamadı". Birine tıklayınca o servisin bütün açılma/kapanma geçmişi Olaylar'da açılır.
 Sonda yoksa pano da yok.
+
+**Trafik** sekmesi, OpenTelemetry izi gönderen bütün istekleri tek bir canlı haritada gösterir:
+üstte dakikadaki istek, hata oranı ve p95, altta son istekler. Çok kullanılan yol kalın, hatalı yol
+kırmızıdır; yeni istekler çizgilerde akar. Yalnızca bir uygulamadan geçen istekleri görmek için onu
+seç ya da kutusuna tıkla; bir isteği oynatmak için listede ona tıkla.
 
 ### Kullanıcılar (`/users`)
 

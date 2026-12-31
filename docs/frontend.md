@@ -21,7 +21,8 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
              total, avg, p95 per SQL text), right the selected query's detail
              (full SQL, stat tiles, connection, trend, recent occurrences,
              Events deep link); property names configurable (commandText/elapsed)
-/services    Per-service RED table (event rate, error %, p95 Elapsed)
+/services    Per-service RED table (event rate, error %, p95 Elapsed); ?tab=traffic is the
+             live map of all traced requests
 /users       Per-user activity (events, error %, last seen) for a chosen property
 /analysis    Top errors (grouped by message template + level), top exception types,
              and operations slower than their own baseline; rows deep-link to
@@ -472,8 +473,9 @@ Empty state: with zero events in range, a card links to the Events onboarding.
 
 --- SERVICES PAGE ---
 
-Two sections: "Host services" (the probe board, below) and "Traffic", the per-service RED
-table (/api/stats/services): event rate (events/min from
+Two tabs, kept in the URL (?tab=): "Overview", described first, and "Traffic".
+Overview has two sections: "Host services" (the probe board, below) and "Application
+services", the per-service RED table (/api/stats/services): event rate (events/min from
 total over the selected range), error % (Error+Fatal share, tinted red when
 non-zero), p95 Elapsed (em dash when the service carries no Elapsed), and a
 24-bucket sparkline (/api/stats/histogram filtered to the service, red when
@@ -494,6 +496,23 @@ nothing at all when no probe reported in the range, so an install without one
 sees the page unchanged. Two service vocabularies share the page on purpose:
 the table is what application services are doing, the board is whether host
 services are alive (docs/service-status.md).
+
+Traffic (components/traffic/, /api/stats/traffic): every traced request of the shared time
+range on one map, for watching rather than searching. Design and its reasons:
+superpowers/specs/2026-12-31-traffic-view-design.md.
+  * The application picker and the boxes on the map set the same choice (?app=); clicking the
+    chosen box lets it go. A database can be chosen by its box, so the picker lists the
+    current choice even when it is not an application.
+  * Three StatTiles: requests/min, failed %, p95. The rate divides by the window the server
+    answered for, which is shorter than the one asked for when `truncated`.
+  * TrafficMap draws with the trace map's layout and boxes (lib/serviceMapLayout.ts,
+    StopFrame). Thickness is calls relative to the busiest link; red means any call failed.
+    Colours go by the application list, so they differ from the ones inside a single trace.
+  * While Live is on, a request that was not in the previous answer travels its hops as a dot
+    (hooks/useArrivals.ts, .traffic-dot). Changing application, range or Live starts over
+    with none. With reduced motion there are no dots, only the row's flash.
+  * A row in the list opens the trace page. Its link carries no from/to, because those would
+    pin the shared range and switch Live off for the way back.
 
 --- USERS PAGE ---
 

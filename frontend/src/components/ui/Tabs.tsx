@@ -1,21 +1,24 @@
-export interface SettingsTab {
+export interface Tab {
   id: string
   label: string
 }
 
 /**
- * One screen of settings at a time.
+ * One screen of a page at a time.
  *
- * Six cards in one scroll made every visit a hunt: the page answered six questions at once and
- * none of them first. Tabs are in the URL, so a link to the storage settings stays a link to the
- * storage settings.
+ * Written for Settings, where six cards in one scroll made every visit a hunt: the page answered
+ * six questions at once and none of them first. Callers keep the open tab in the URL, so a link
+ * to the storage settings stays a link to the storage settings.
  */
-export function SettingsTabs({
+export function Tabs({
+  name,
   tabs,
   active,
   onChange,
 }: {
-  tabs: SettingsTab[]
+  /** The page the tabs belong to; ties each tab to its panel, `${name}-panel-${id}`. */
+  name: string
+  tabs: Tab[]
   active: string
   onChange: (id: string) => void
 }) {
@@ -27,8 +30,8 @@ export function SettingsTabs({
           type="button"
           role="tab"
           aria-selected={tab.id === active}
-          aria-controls={`settings-panel-${tab.id}`}
-          id={`settings-tab-${tab.id}`}
+          aria-controls={`${name}-panel-${tab.id}`}
+          id={`${name}-tab-${tab.id}`}
           onClick={() => onChange(tab.id)}
           className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all duration-200 focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none ${
             tab.id === active

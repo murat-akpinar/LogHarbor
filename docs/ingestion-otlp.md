@@ -10,7 +10,8 @@ forwarder — ingests into LogHarbor without a Seq-compatible sink.
     X-LogHarbor-ApiKey: <token>          (same key as CLEF ingestion)
     Content-Type: application/x-protobuf | application/json
 
-Spans are stored by trace_id and rendered as a waterfall on the Events page when the
+Spans are stored by trace_id and feed the live map on Services > Traffic. One trace is
+rendered as a waterfall on the Events page when the
 filter is exactly @TraceId = '...' (the detail pane's "View trace" button). A span with
 no usable trace/span id, or larger than MaxEventBytes with its service.name, is dropped
 and reported in the response's partial_success.rejected_spans. Spans are retained by RetentionDays and are
