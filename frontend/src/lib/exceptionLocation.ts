@@ -11,7 +11,7 @@ const PATTERNS: RegExp[] = [
 // The text comes from whoever sends logs, and these patterns take quadratic time in the length of
 // a line: one crafted event froze the tab. The backend uses .NET's non-backtracking engine instead,
 // which JavaScript lacks. No real stack frame is this long.
-const MAX_LINE_LENGTH = 1000
+export const MAX_LINE_LENGTH = 1000
 
 /** "path:line" from an exception text, or null when no frame carries a file. */
 export function exceptionLocation(exception: string): string | null {

@@ -1,3 +1,5 @@
+import { MAX_LINE_LENGTH } from './exceptionLocation'
+
 /**
  * Reads a stack trace instead of printing it.
  *
@@ -169,6 +171,10 @@ const readJava: FrameReader = (line) => {
   return noSource ? frame(line, noSource[1], null, null) : null
 }
 
+// The sender of a log writes the line, and these patterns take quadratic time in its length: one
+// crafted 256 KB line froze the tab. Such a line still shows, only not as a frame.
+const readLine = (read: FrameReader, line: string) => (line.length > MAX_LINE_LENGTH ? null : read(line))
+
 /** Java's "at x.y(File.java:12)" also parses as .NET's bare form, so order breaks ties. */
 const READERS: { runtime: Exclude<Runtime, 'unknown'>; read: FrameReader }[] = [
   { runtime: 'python', read: readPython },
@@ -194,7 +200,7 @@ export function parseStackTrace(text: string): ParsedStack {
     hits: 0,
   }
   for (const { runtime, read } of READERS) {
-    const hits = lines.reduce((count, line) => count + (read(line) === null ? 0 : 1), 0)
+    const hits = lines.reduce((count, line) => count + (readLine(read, line) === null ? 0 : 1), 0)
     if (hits > best.hits) best = { runtime, read, hits }
   }
 
@@ -203,7 +209,7 @@ export function parseStackTrace(text: string): ParsedStack {
   const trailer: string[] = []
 
   for (const line of lines) {
-    const parsed = best.read(line)
+    const parsed = readLine(best.read, line)
     if (parsed !== null) {
       frames.push(parsed)
       continue

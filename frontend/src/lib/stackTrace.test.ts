@@ -155,3 +155,20 @@ it('shortens a path to what identifies it', () => {
   expect(shortPath('C:\\src\\App\\Thing.cs')).toBe('…/App/Thing.cs')
   expect(shortPath('order.js')).toBe('order.js')
 })
+
+// the sender of a log writes this text; 256 KB is the default event limit
+it.each([
+  ['   at x', ' in a'],
+  ['   at x', ' (a'],
+  ['#0 a(1): x', ' '],
+])('reads past a crafted line of %j and repeated %j quickly', (start, repeated) => {
+  const line = `${start}${repeated.repeat(Math.floor((256 * 1024) / repeated.length))}!`
+  const started = performance.now()
+
+  const stack = parseStackTrace(`Boom: bad\n${line}\n   at A.B() in /src/Order.cs:line 42`)
+
+  expect(performance.now() - started).toBeLessThan(2000)
+  // still on screen, only not as a frame
+  expect(stack.header).toEqual(['Boom: bad', line])
+  expect(stack.frames.map((frame) => frame.file)).toEqual(['/src/Order.cs'])
+}, 60_000)
