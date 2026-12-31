@@ -17,9 +17,14 @@ public sealed class HttpWebhookSender : IWebhookSender
         client.Timeout = Timeout;
         try
         {
-            using var content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
-            using var response = await client.PostAsync(url, content, cancellationToken);
-            return response.IsSuccessStatusCode ? null : $"webhook answered HTTP {(int)response.StatusCode}";
+            using var request = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json"),
+            };
+            // headers only: the status is all that is used, and the receiver decides how long the body is
+            using var response = await client.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            return DescribeFailure((int)response.StatusCode);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -30,4 +35,11 @@ public sealed class HttpWebhookSender : IWebhookSender
             return $"webhook call failed: {ex.Message}";
         }
     }
+
+    private static string? DescribeFailure(int status) => status switch
+    {
+        >= 200 and < 300 => null,
+        >= 300 and < 400 => $"webhook answered HTTP {status}; redirects are not followed, enter the final address",
+        _ => $"webhook answered HTTP {status}",
+    };
 }

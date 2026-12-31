@@ -67,7 +67,10 @@ builder.Services.AddHostedService<HydrationWorker>();
 builder.Services.AddSingleton<IAlertStore, SqliteAlertStore>();
 // the default client logging writes the whole address at Information, and for Slack or Discord the
 // path of that address is the credential. A failed call is still visible as the rule's lastError.
-builder.Services.AddHttpClient(nameof(HttpWebhookSender)).RemoveAllLoggers();
+// Redirects stay off: the receiver would choose where the alert goes, and a 302 loses its body.
+builder.Services.AddHttpClient(nameof(HttpWebhookSender))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
 builder.Services.AddSingleton<IWebhookSender, HttpWebhookSender>();
 builder.Services.AddSingleton<AlertEvaluator>();
 builder.Services.AddSingleton<FindingScanner>();

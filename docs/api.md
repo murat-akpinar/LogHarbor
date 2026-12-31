@@ -204,6 +204,8 @@ leaving implicit: the response body never comes back, but its status code does (
 lastError reads "webhook answered HTTP 401"), so an admin can use it to learn what is
 listening inside. Revisit if "admin" ever stops meaning "trusted with this server".
 The address is never written to the server log: for Slack and Discord its path is the secret.
+Redirects are not followed: a 3xx answer is a failed delivery, and lastError says to enter the
+final address. The response body is not read, so delivery is judged by the status code alone.
 
 POST   /api/alerts/{id}/acknowledge   body { minutes }   200: AlertRule | 400 | 404
 DELETE /api/alerts/{id}/acknowledge                      200: AlertRule | 404
