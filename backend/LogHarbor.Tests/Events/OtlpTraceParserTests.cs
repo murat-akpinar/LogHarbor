@@ -165,4 +165,22 @@ public class OtlpTraceParserTests
         // 64 MB hold 669 copies of 100,000 bytes and a row's 256
         Assert.Equal(669, OtlpTraceParser.Parse(InNamespace(name, spans: 700), DateTimeOffset.UtcNow, 262144).Spans.Count);
     }
+
+    [Fact]
+    public void AResourceAttributeWithoutAValue_NamesNoService()
+    {
+        var request = Request(new Span
+        {
+            TraceId = ByteString.CopyFrom(Convert.FromHexString(HexTrace)),
+            SpanId = ByteString.CopyFrom(Convert.FromHexString(HexSpan)),
+        }, serviceName: null);
+        request.ResourceSpans[0].Resource = new Resource();
+        request.ResourceSpans[0].Resource.Attributes.Add(new KeyValue { Key = "service.name" });
+        request.ResourceSpans[0].Resource.Attributes.Add(new KeyValue { Key = "service.namespace" });
+
+        var span = Assert.Single(OtlpTraceParser.Parse(request, DateTimeOffset.UtcNow, 262144).Spans);
+
+        Assert.Null(span.Service);
+        Assert.Null(span.Project);
+    }
 }

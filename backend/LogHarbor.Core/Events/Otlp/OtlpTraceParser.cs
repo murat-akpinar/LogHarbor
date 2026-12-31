@@ -139,7 +139,7 @@ public static class OtlpTraceParser
         foreach (var attribute in attributes)
         {
             if (attribute.Key == key
-                && attribute.Value.ValueCase == AnyValue.ValueOneofCase.StringValue)
+                && attribute.Value?.ValueCase == AnyValue.ValueOneofCase.StringValue)
             {
                 return attribute.Value.StringValue;
             }

@@ -29,42 +29,59 @@ public static class ClefParser
 
         using (document)
         {
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object)
+            try
             {
-                error = "event must be a JSON object";
+                return TryRead(document.RootElement, serverTime, out parsed, out error);
+            }
+            // half a surrogate pair is legal JSON and throws when the string holding it is read
+            catch (InvalidOperationException)
+            {
+                error = UnreadableText;
                 return false;
             }
-
-            if (!root.TryGetProperty("@t", out var timestampElement)
-                || timestampElement.ValueKind != JsonValueKind.String
-                || !DateTimeOffset.TryParse(timestampElement.GetString(), CultureInfo.InvariantCulture,
-                        DateTimeStyles.AssumeUniversal, out var timestamp))
-            {
-                error = "missing or unparseable @t";
-                return false;
-            }
-
-            timestamp = ClampFuture(timestamp, serverTime);
-
-            var messageTemplate = GetString(root, "@mt");
-            var message = GetString(root, "@m")
-                ?? (messageTemplate is null ? "" : MessageTemplateRenderer.Render(messageTemplate, root));
-
-            parsed = new Event(
-                Id: 0,
-                Timestamp: FormatTimestamp(timestamp),
-                Level: Levels.FromAlias(GetString(root, "@l")),
-                Message: message,
-                MessageTemplate: messageTemplate,
-                Properties: ExtractProperties(root),
-                Exception: GetString(root, "@x"),
-                IngestedAt: FormatTimestamp(serverTime),
-                TraceId: TraceIds.NormalizeTrace(GetString(root, "@tr")),
-                SpanId: TraceIds.NormalizeSpan(GetString(root, "@sp")));
-            error = null;
-            return true;
         }
+    }
+
+    /// <summary>Names the problem and not the value, which has not passed redaction.</summary>
+    internal const string UnreadableText = "a string holds half of a surrogate pair";
+
+    private static bool TryRead(JsonElement root, DateTimeOffset serverTime, out Event? parsed, out string? error)
+    {
+        parsed = null;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            error = "event must be a JSON object";
+            return false;
+        }
+
+        if (!root.TryGetProperty("@t", out var timestampElement)
+            || timestampElement.ValueKind != JsonValueKind.String
+            || !DateTimeOffset.TryParse(timestampElement.GetString(), CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal, out var timestamp))
+        {
+            error = "missing or unparseable @t";
+            return false;
+        }
+
+        timestamp = ClampFuture(timestamp, serverTime);
+
+        var messageTemplate = GetString(root, "@mt");
+        var message = GetString(root, "@m")
+            ?? (messageTemplate is null ? "" : MessageTemplateRenderer.Render(messageTemplate, root));
+
+        parsed = new Event(
+            Id: 0,
+            Timestamp: FormatTimestamp(timestamp),
+            Level: Levels.FromAlias(GetString(root, "@l")),
+            Message: message,
+            MessageTemplate: messageTemplate,
+            Properties: ExtractProperties(root),
+            Exception: GetString(root, "@x"),
+            IngestedAt: FormatTimestamp(serverTime),
+            TraceId: TraceIds.NormalizeTrace(GetString(root, "@tr")),
+            SpanId: TraceIds.NormalizeSpan(GetString(root, "@sp")));
+        error = null;
+        return true;
     }
 
     public static string FormatTimestamp(DateTimeOffset value) =>

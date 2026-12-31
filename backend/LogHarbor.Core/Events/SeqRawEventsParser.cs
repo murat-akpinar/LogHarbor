@@ -46,11 +46,33 @@ public static class SeqRawEventsParser
             // Trailing content after the first object: a CLEF batch, not an envelope.
             return false;
         }
+        catch (InvalidOperationException)
+        {
+            // A name that is no text (ClefParser.UnreadableText). Either parser would refuse it, and
+            // the CLEF one says why.
+            return false;
+        }
     }
 
     /// <summary>Maps one element of the Events array onto an Event, applying the same
     /// normalization as the CLEF path (docs/data-model.md).</summary>
     public static bool TryParseEvent(
+        JsonElement element, DateTimeOffset serverTime, out Event? parsed, out string? error)
+    {
+        try
+        {
+            return TryRead(element, serverTime, out parsed, out error);
+        }
+        // as in ClefParser: legal JSON, but no text
+        catch (InvalidOperationException)
+        {
+            parsed = null;
+            error = ClefParser.UnreadableText;
+            return false;
+        }
+    }
+
+    private static bool TryRead(
         JsonElement element, DateTimeOffset serverTime, out Event? parsed, out string? error)
     {
         parsed = null;

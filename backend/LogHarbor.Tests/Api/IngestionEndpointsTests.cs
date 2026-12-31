@@ -399,4 +399,40 @@ public sealed class IngestionEndpointsTests : IDisposable
     }
 
     public void Dispose() => _factory.Dispose();
+
+    // half of a two-part character is legal JSON and no text at all
+    [Theory]
+    [InlineData("""{"@t":"2026-07-13T10:00:00Z","@m":"\ud800"}""")]
+    [InlineData("""{"@t":"2026-07-13T10:00:00Z","@mt":"\ud800"}""")]
+    [InlineData("""{"@t":"2026-07-13T10:00:00Z","@mt":"Hi {User}","User":"\ud800"}""")]
+    [InlineData("""{"@t":"2026-07-13T10:00:00Z","@m":"x","User":"\ud800"}""")]
+    [InlineData("""{"@t":"2026-07-13T10:00:00Z","@m":"x","User":{"Name":["\ud800"]}}""")]
+    [InlineData("""{"@t":"2026-07-13T10:00:00Z","@m":"x","\ud800":1}""")]
+    [InlineData("""{"@t":"2026-07-13T10:00:00Z","@m":"x","User":{"\ud800":1}}""")]
+    [InlineData("""{"@t":"\ud800"}""")]
+    [InlineData("""{"Events":[{"Timestamp":"2026-07-13T10:00:00Z","Message":"\ud800"}]}""")]
+    [InlineData("""{"Events":[{"Timestamp":"2026-07-13T10:00:00Z","MessageTemplate":"Hi {User}","Properties":{"User":"\ud800"}}]}""")]
+    [InlineData("""{"Events":[{"Timestamp":"2026-07-13T10:00:00Z","Message":"x","Properties":{"User":{"Name":"\ud800"}}}]}""")]
+    [InlineData("""{"Events":[{"Timestamp":"2026-07-13T10:00:00Z","Message":"x","Properties":{"\ud800":1}}]}""")]
+    [InlineData("""{"Events":[{"Timestamp":"2026-07-13T10:00:00Z","Message":"x"}],"\ud800":1}""")]
+    [InlineData("""{"\ud800":1,"Events":[{"Timestamp":"2026-07-13T10:00:00Z","Message":"x"}]}""")]
+    public async Task HalfACharacter_IsTheSendersMistake_AndStoresNothing(string body)
+    {
+        var response = await PostRawAsync(body, await CreateApiKeyAsync());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain("Exception", await response.Content.ReadAsStringAsync());
+        Assert.Equal(0, await GetEventCountAsync());
+    }
+
+    [Fact]
+    public async Task AnEscapedCharacterWithBothHalves_IsKept()
+    {
+        var response = await PostRawAsync(
+            """{"@t":"2026-07-13T10:00:00Z","@mt":"Hi {User}","User":"\ud83d\ude00"}""", await CreateApiKeyAsync());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var found = await _client.GetFromJsonAsync<JsonElement>("/api/events");
+        Assert.Equal("Hi 😀", found.GetProperty("events")[0].GetProperty("message").GetString());
+    }
 }
