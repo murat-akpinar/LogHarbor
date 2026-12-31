@@ -39,20 +39,28 @@ and leaving
     Signed in as ada with hunter2
 
 on the row would hide the secret from the property tree and from nowhere else, so
-the message is rewritten as well — but only when it actually holds a redacted
-value:
+the message is rewritten as well — but only when it holds a redacted value or its
+template names one:
 
   * the event has a message template (@mt, the normal case for Serilog, NLog and
-    OTLP): the message is rendered again from the redacted properties, which is
-    exactly what the sender would have produced.
+    OTLP): the message is rendered again from the redacted properties. The template's
+    own text is cleaned first, and stored that way: an interpolated string sent as a
+    template spells the value out in it. A {Name} that names a property is left as
+    it is.
   * the event arrived pre-rendered with no template (CLEF @m alone): the value is
     replaced as text.
 
 A value shorter than 3 characters is not scrubbed out of a pre-rendered message.
 Two characters cannot be told from ordinary text by substring search, and blanking
 every "42" in a sentence damages the line to hide something the property already
-shows as redacted. Templated events do not go through that path and are exact
-either way.
+shows as redacted. A template token has no such limit: it says where the value
+stands, however short it is. The rule does apply to a template's own text ("PIN 42"
+sent as the template) and to a token the renderer does not fill, such as a dotted
+name ("{user.pin}").
+
+A request that cannot be parsed never reaches redaction, so the error in its 400,
+in the server log and in the recorded rejection says what is wrong without quoting
+the value.
 
 --- SPANS ---
 
@@ -73,6 +81,14 @@ cannot be here" stops people looking at the places it cannot clean:
   * **Free text.** It reads property *names*. A secret pasted into a message
     string that never was a property, or sitting inside an exception stack trace,
     stays.
+  * **A copy that is written differently.** Text is searched for the exact characters
+    of the value; an escaped, URL-encoded or reformatted copy is not found.
+  * **A copy in another property.** It is taken out of the message, but a property
+    whose name is not on the list keeps its value: a Path of "/x?token=abc123" stays.
+  * **A structured OTLP log body.** A body that is an object rather than a string is
+    stored as its JSON text in the message, and the names inside it are not matched.
+  * **A repeated top-level property.** The last value is the one kept and redacted; an
+    earlier one that the sender also wrote into the message stays there.
   * **Anything not on the list.** There is no built-in list. The card offers the
     usual names (password, authorization, cookie, token, secret, api_key,
     credential) as one-click suggestions, and each one is still a deliberate

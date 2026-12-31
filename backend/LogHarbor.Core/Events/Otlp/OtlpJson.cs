@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Google.Protobuf;
 using OpenTelemetry.Proto.Collector.Logs.V1;
@@ -16,15 +17,29 @@ public static class OtlpJson
     private static readonly JsonParser Parser =
         new(JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
 
-    public static bool TryParse(string json, out ExportLogsServiceRequest? request, out string? error)
+    private const string UnreadableField = "a field holds a value OTLP cannot read";
+
+    // a repeated key would throw out of the id rewrite below, long after the parse succeeded
+    private static readonly JsonDocumentOptions UniqueKeys = new() { AllowDuplicateProperties = false };
+
+    public static bool TryParse(string json, out ExportLogsServiceRequest? request, out string? error) =>
+        TryParse(json, RewriteHexIds, out request, out error);
+
+    public static bool TryParseTraces(string json, out ExportTraceServiceRequest? request, out string? error) =>
+        TryParse(json, RewriteSpanHexIds, out request, out error);
+
+    private static bool TryParse<T>(
+        string json, Action<JsonObject> rewriteIds, out T? request, out string? error)
+        where T : class, IMessage, new()
     {
         request = null;
         JsonNode? root;
         try
         {
-            root = JsonNode.Parse(json);
+            root = JsonNode.Parse(json, documentOptions: UniqueKeys);
         }
-        catch (System.Text.Json.JsonException)
+        // InvalidOperationException: half a surrogate pair in a name compared with the others
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             error = "invalid JSON";
             return false;
@@ -37,61 +52,40 @@ public static class OtlpJson
 
         try
         {
-            RewriteHexIds(rootObject);
-            request = Parser.Parse<ExportLogsServiceRequest>(rootObject.ToJsonString());
+            rewriteIds(rootObject);
         }
         catch (FormatException ex)
         {
+            // our own text, which names the field and not its value
             error = ex.Message;
             return false;
         }
-        catch (InvalidProtocolBufferException ex)
+        catch (InvalidOperationException)
         {
-            error = ex.Message;
+            // a string holding half a surrogate pair parses, then throws when it is read
+            error = UnreadableField;
             return false;
         }
 
-        error = null;
-        return true;
+        request = ParseMessage<T>(rootObject);
+        error = request is null ? UnreadableField : null;
+        return request is not null;
     }
 
-    public static bool TryParseTraces(string json, out ExportTraceServiceRequest? request, out string? error)
+    /// <summary>Null when the payload is not the message. The parser's own text is dropped: it
+    /// quotes the value it choked on, and ours is logged, stored and returned without passing
+    /// redaction (docs/redaction.md).</summary>
+    private static T? ParseMessage<T>(JsonObject root) where T : class, IMessage, new()
     {
-        request = null;
-        JsonNode? root;
         try
         {
-            root = JsonNode.Parse(json);
+            return Parser.Parse<T>(root.ToJsonString());
         }
-        catch (System.Text.Json.JsonException)
+        // IOException: the base of both InvalidProtocolBufferException and InvalidJsonException
+        catch (Exception ex) when (ex is FormatException or IOException or InvalidOperationException)
         {
-            error = "invalid JSON";
-            return false;
+            return null;
         }
-        if (root is not JsonObject rootObject)
-        {
-            error = "payload must be a JSON object";
-            return false;
-        }
-
-        try
-        {
-            RewriteSpanHexIds(rootObject);
-            request = Parser.Parse<ExportTraceServiceRequest>(rootObject.ToJsonString());
-        }
-        catch (FormatException ex)
-        {
-            error = ex.Message;
-            return false;
-        }
-        catch (InvalidProtocolBufferException ex)
-        {
-            error = ex.Message;
-            return false;
-        }
-
-        error = null;
-        return true;
     }
 
     private static void RewriteSpanHexIds(JsonObject root)

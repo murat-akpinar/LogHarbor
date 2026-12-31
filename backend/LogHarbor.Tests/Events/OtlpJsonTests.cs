@@ -80,4 +80,33 @@ public sealed class OtlpJsonTests
         Assert.False(OtlpJson.TryParse(json, out _, out var error));
         Assert.Contains("traceId", error);
     }
+
+    /// <summary>Which of the two a parser keeps is undefined, so the payload is refused, not guessed at.</summary>
+    [Fact]
+    public void RepeatedKeys_FailInsteadOfThrowing()
+    {
+        Assert.False(OtlpJson.TryParse("""{"resourceLogs":[],"resourceLogs":[]}""", out _, out var logsError));
+        Assert.Equal("invalid JSON", logsError);
+        Assert.False(OtlpJson.TryParseTraces("""{"resourceSpans":[],"resourceSpans":[]}""", out _, out var tracesError));
+        Assert.Equal("invalid JSON", tracesError);
+    }
+
+    [Fact]
+    public void HalfASurrogatePairInARepeatedName_Fails()
+    {
+        Assert.False(OtlpJson.TryParse("""{"resourceLogs":[],"\ud800":1,"\ud800":2}""", out _, out var error));
+        Assert.Equal("invalid JSON", error);
+    }
+
+    /// <summary>Valid to System.Text.Json and unreadable further on: half a surrogate pair, and a
+    /// number no double holds.</summary>
+    [Theory]
+    [InlineData("""{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"traceId":"\ud800"}]}]}]}""")]
+    [InlineData("""{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"\ud800"}}]}]}]}""")]
+    [InlineData("""{"resourceLogs":[],"x":1e999}""")]
+    public void AValueOnlyTheSecondParserRefuses_Fails(string json)
+    {
+        Assert.False(OtlpJson.TryParse(json, out _, out var error));
+        Assert.Equal("a field holds a value OTLP cannot read", error);
+    }
 }

@@ -1,5 +1,6 @@
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using LogHarbor.Core.Events.Otlp;
 using LogHarbor.Core.Storage;
@@ -17,7 +18,7 @@ namespace LogHarbor.Core.Events;
 /// tell "this request carried no Authorization header" from "it did, and this server refused to
 /// keep it", and a missing key says the first while meaning the second.
 /// </summary>
-public static class EventRedactor
+public static partial class EventRedactor
 {
     /// <summary>What a redacted value reads as, in storage and on screen.</summary>
     public const string Placeholder = "[redacted]";
@@ -26,8 +27,7 @@ public static class EventRedactor
     /// Below this a value is not scrubbed out of a pre-rendered message.
     /// A two-character secret cannot be told from ordinary text by substring search, and
     /// blanking every "42" in a sentence damages the line to hide something already visible.
-    /// Templated messages do not go through that path at all — they are re-rendered from the
-    /// redacted properties, which is exact.
+    /// A template token needs no search: it is rendered again from the redacted properties.
     /// </summary>
     private const int MinimumScrubLength = 3;
 
@@ -47,7 +47,7 @@ public static class EventRedactor
         var json = RedactBag(source.Properties, deniedNames, removed);
         return removed.Count == 0
             ? source
-            : source with { Properties = json, Message = Rewrite(source, json!, removed) };
+            : Rewrite(source, json!, removed);
     }
 
     /// <summary>
@@ -84,10 +84,10 @@ public static class EventRedactor
             return bag;
         }
 
-        JsonNode? properties;
+        JsonDocument properties;
         try
         {
-            properties = JsonNode.Parse(bag);
+            properties = JsonDocument.Parse(bag);
         }
         catch (JsonException)
         {
@@ -95,36 +95,74 @@ public static class EventRedactor
             // an unreadable bag must not cost the event
             return bag;
         }
-        if (properties is null)
-        {
-            return bag;
-        }
 
-        Walk(properties, deniedNames, removed);
-        return removed.Count == 0 ? bag : properties.ToJsonString();
+        using (properties)
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                Copy(properties.RootElement, writer, deniedNames, removed);
+            }
+            return removed.Count == 0 ? bag : Encoding.UTF8.GetString(buffer.WrittenSpan);
+        }
     }
 
     /// <summary>
-    /// The message, with what the properties no longer hold taken out of it too.
+    /// The event with the redacted bag, and with what the bag no longer holds taken out of its
+    /// message and template too.
     ///
     /// A rendered message is the properties spelled into a sentence — redacting the bag and
     /// leaving "Signed in with hunter2" on the row would hide the secret from the property tree
     /// and from nowhere else. A templated event is re-rendered from the redacted bag, which is
     /// exactly what the sender would have produced; only an event that arrived pre-rendered
     /// (CLEF @m with no @mt) has to be edited as text.
+    ///
+    /// Whether the message holds a redacted value is asked of the template too: searching the
+    /// message for it misses one too short to search for.
     /// </summary>
-    private static string Rewrite(Event source, string redactedJson, IReadOnlyList<string> removed)
+    private static Event Rewrite(Event source, string redactedJson, IReadOnlyList<string> removed)
     {
         var scrubbed = Scrub(source.Message, removed);
-        if (scrubbed != source.Message && source.MessageTemplate is not null)
+        if (source.MessageTemplate is null)
         {
-            using var document = JsonDocument.Parse(redactedJson);
-            return MessageTemplateRenderer.Render(source.MessageTemplate, document.RootElement);
+            return source with { Properties = redactedJson, Message = scrubbed };
         }
-        return scrubbed;
+
+        using var before = JsonDocument.Parse(source.Properties!);
+        using var after = JsonDocument.Parse(redactedJson);
+        // an interpolated string sent as a template spells the value out in the template itself
+        var template = Scrub(source.MessageTemplate, removed,
+            before.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet());
+        string message;
+        if (source.Message == source.MessageTemplate)
+        {
+            // never rendered, so there are no values in it beyond the template's own text
+            message = template;
+        }
+        else if (scrubbed != source.Message
+            || MessageTemplateRenderer.NamesAny(source.MessageTemplate, ChangedNames(before, after)))
+        {
+            // scrubbed again: a property nobody listed can hold a copy, a URL with the token in it
+            message = Scrub(MessageTemplateRenderer.Render(template, after.RootElement), removed);
+        }
+        else
+        {
+            message = source.Message;
+        }
+        return source with { Properties = redactedJson, Message = message, MessageTemplate = template };
     }
 
-    private static string Scrub(string text, IReadOnlyList<string> removed)
+    /// <summary>The properties that hold, or hold something that is, a redacted value. The two
+    /// bags list the same names in the same order: one is a copy of the other.</summary>
+    private static HashSet<string> ChangedNames(JsonDocument before, JsonDocument after) =>
+        before.RootElement.EnumerateObject().Zip(after.RootElement.EnumerateObject())
+            .Where(pair => pair.First.Value.GetRawText() != pair.Second.Value.GetRawText())
+            .Select(pair => pair.First.Name)
+            .ToHashSet();
+
+    /// <param name="propertyNames">Given for a template: a value that is part of one of these
+    /// names inside a token stays, or the token would no longer name its property.</param>
+    private static string Scrub(string text, IReadOnlyList<string> removed, HashSet<string>? propertyNames = null)
     {
         // longest first: a value that starts another one must not leave the longer one's tail behind
         var values = removed.Where(value => value.Length >= MinimumScrubLength)
@@ -132,48 +170,79 @@ public static class EventRedactor
             .OrderByDescending(value => value.Length)
             .Select(Regex.Escape)
             .ToList();
+        if (values.Count == 0)
+        {
+            return text;
+        }
+        var isName = propertyNames is null ? null : MarkNames(text, propertyNames);
         // one pass over the original text: replacing value by value also rewrote the placeholders
         // already written ("red" is in "[redacted]"), and enough such values exhausted memory.
+        // Placeholders a re-rendered message brings along are matched for the same reason.
         // An instance, not the static Regex.Replace, whose cache would keep the secrets alive.
-        return values.Count == 0
-            ? text
-            : new Regex(string.Join('|', values), RegexOptions.CultureInvariant).Replace(text, Placeholder);
+        var pattern = new Regex(
+            $"{string.Join('|', values)}|{Regex.Escape(Placeholder)}", RegexOptions.CultureInvariant);
+        return pattern.Replace(text, match =>
+            isName is not null && !isName.AsSpan(match.Index, match.Length).Contains(false)
+                ? match.Value
+                : Placeholder);
     }
 
-    /// <summary>Replaces matching values in place, deepest first, collecting what they held.</summary>
-    private static void Walk(JsonNode node, IReadOnlyList<string> deniedNames, List<string> removed)
+    /// <summary>Which characters of a template belong to the name of a property. Braces round
+    /// anything else, and a token's format part, are the sender's text and can hold a secret.</summary>
+    private static bool[] MarkNames(string template, HashSet<string> propertyNames)
     {
-        switch (node)
+        var marks = new bool[template.Length];
+        foreach (Match token in TokenName().Matches(template))
         {
-            case JsonObject json:
-                // the keys are copied out first: replacing a value assigns into the object being
-                // enumerated, which invalidates the enumerator
-                foreach (var name in json.Select(pair => pair.Key).ToList())
+            var name = token.Groups[1];
+            if (propertyNames.Contains(name.Value))
+            {
+                marks.AsSpan(name.Index, name.Length).Fill(true);
+            }
+        }
+        return marks;
+    }
+
+    // wider than the renderer's tokens: a dotted name is not filled, but is still a name
+    [GeneratedRegex(@"\{@?\$?([^{}:,]+)(?=[:,}])")]
+    private static partial Regex TokenName();
+
+    /// <summary>Writes the value out again with matching values replaced, collecting what they
+    /// held. Copied rather than edited as a JsonNode, which throws on an object that repeats a
+    /// key: legal JSON, and every one of the repeats may hold a secret.</summary>
+    private static void Copy(
+        JsonElement element, Utf8JsonWriter writer, IReadOnlyList<string> deniedNames, List<string> removed)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject())
                 {
-                    var value = json[name];
-                    if (Matches(name, deniedNames))
+                    writer.WritePropertyName(property.Name);
+                    if (Matches(property.Name, deniedNames))
                     {
-                        if (value is not null && !IsPlaceholder(value))
-                        {
-                            Collect(value, removed);
-                        }
-                        json[name] = Placeholder;
+                        Collect(property.Value, removed);
+                        writer.WriteStringValue(Placeholder);
                     }
-                    else if (value is not null)
+                    else
                     {
-                        Walk(value, deniedNames, removed);
+                        Copy(property.Value, writer, deniedNames, removed);
                     }
                 }
+                writer.WriteEndObject();
                 break;
-            case JsonArray array:
+            case JsonValueKind.Array:
                 // an array element has no name of its own, so only the objects inside it can match
-                foreach (var element in array)
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
                 {
-                    if (element is not null)
-                    {
-                        Walk(element, deniedNames, removed);
-                    }
+                    Copy(item, writer, deniedNames, removed);
                 }
+                writer.WriteEndArray();
+                break;
+            default:
+                element.WriteTo(writer);
                 break;
         }
     }
@@ -190,20 +259,18 @@ public static class EventRedactor
         return false;
     }
 
-    private static bool IsPlaceholder(JsonNode node) =>
-        node is JsonValue value && value.TryGetValue<string>(out var text) && text == Placeholder;
-
     /// <summary>Adds what a redacted value could read as in a text: the whole of it, and each
-    /// scalar inside it, since a header captured as ["Bearer abc"] is quoted without its brackets.</summary>
-    private static void Collect(JsonNode node, List<string> removed)
+    /// scalar inside it, since a header captured as ["Bearer abc"] is quoted without its brackets.
+    /// Null held nothing, and a placeholder is a redaction that already happened.</summary>
+    private static void Collect(JsonElement value, List<string> removed)
     {
-        removed.Add(Text(node));
-        if (node is not JsonValue)
+        var isText = value.ValueKind == JsonValueKind.String;
+        if (value.ValueKind == JsonValueKind.Null || (isText && value.ValueEquals(Placeholder)))
         {
-            // JsonElement, because enumerating a JsonObject throws when a key is repeated
-            using var document = JsonDocument.Parse(node.ToJsonString());
-            CollectScalars(document.RootElement, removed);
+            return;
         }
+        removed.Add(isText ? value.GetString()! : value.GetRawText());
+        CollectScalars(value, removed);
     }
 
     private static void CollectScalars(JsonElement element, List<string> removed)
@@ -227,8 +294,4 @@ public static class EventRedactor
                 break;
         }
     }
-
-    /// <summary>What the value would have read as in a rendered message.</summary>
-    private static string Text(JsonNode node) =>
-        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : node.ToJsonString();
 }

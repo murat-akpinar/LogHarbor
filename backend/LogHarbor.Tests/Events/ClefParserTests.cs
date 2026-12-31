@@ -159,4 +159,16 @@ public sealed class ClefParserTests
         Assert.Null(parsed.TraceId);
         Assert.Null(parsed.SpanId);
     }
+
+    /// <summary>A template may name one large value over and over: a small event must not render
+    /// to more than the server can hold, and neither must a batch of them.</summary>
+    [Fact]
+    public void ATemplateRepeatingALargeValue_StopsFillingIt()
+    {
+        var template = string.Concat(Enumerable.Repeat("{A}", 1_000));
+        var line = $$"""{"@t":"2026-08-07T10:00:00Z","@mt":"{{template}}","A":"{{new string('x', 10_000)}}"}""";
+
+        Assert.True(ClefParser.TryParse(line, DateTimeOffset.UtcNow, out var parsed, out var error), error);
+        Assert.InRange(parsed!.Message.Length, 10_000, 200_000);
+    }
 }

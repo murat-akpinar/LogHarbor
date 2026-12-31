@@ -179,6 +179,40 @@ public sealed class RedactionEndpointsTests : IDisposable
         Assert.Contains("token abc123xyz expired", await IngestSpanAndReadBackAsync());
     }
 
+    [Fact]
+    public async Task Configured_StoresAnEventWithRepeatedNestedKeys()
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "password" } });
+
+        await IngestAsync(
+            """{"@t":"2026-08-07T10:00:00Z","@mt":"Posted","Form":{"Password":"first1","Password":"second2"}}""");
+
+        var properties = (await NewestEventAsync()).GetProperty("properties").GetString()!;
+        Assert.DoesNotContain("first1", properties);
+        Assert.DoesNotContain("second2", properties);
+    }
+
+    /// <summary>A payload that does not parse never reaches redaction, so what it held must not
+    /// come back in the 400 or stay in the rejection an operator reads.</summary>
+    [Theory]
+    [InlineData("/v1/logs", """{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"attributes":[{"key":"pin","value":{"intValue":"hunter2"}}]}]}]}]}""")]
+    [InlineData("/v1/traces", """{"resourceSpans":[{"scopeSpans":[{"spans":[{"attributes":[{"key":"pin","value":{"intValue":"hunter2"}}]}]}]}]}""")]
+    public async Task AMalformedOtlpPayload_DoesNotEchoItsValues(string path, string body)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path)
+        {
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Add("X-LogHarbor-ApiKey", await CreateApiKeyAsync());
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain("hunter2", await response.Content.ReadAsStringAsync());
+        var rejections = await _client.GetStringAsync("/api/stats/ingest-rejections");
+        Assert.Contains("OTLP", rejections);
+        Assert.DoesNotContain("hunter2", rejections);
+    }
+
     /// <summary>Two entries differing only in case are one rule: the match is case-insensitive,
     /// so a list that shows both is lying about what it does.</summary>
     [Fact]

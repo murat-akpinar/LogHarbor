@@ -118,6 +118,133 @@ public class EventRedactorTests
         Assert.Equal($"Signed in with {EventRedactor.Placeholder}", stored.Message);
     }
 
+    /// <summary>The template says where the value stands, so length does not matter there: only
+    /// a message with no template has to guess.</summary>
+    [Theory]
+    [InlineData("{\"Pin\":42}", "PIN 42 of 42 tries", "PIN {Pin} of 42 tries", "PIN [redacted] of 42 tries")]
+    [InlineData("{\"Card\":{\"Pin\":7}}", "Card {\"Pin\":7}", "Card {@Card}", "Card {\"Pin\":\"[redacted]\"}")]
+    public void RendersTheMessageAgainHoweverShortTheSecret(
+        string properties, string message, string template, string expected)
+    {
+        var stored = EventRedactor.Apply(Make(properties, message, template), ["pin"]);
+
+        Assert.Equal(expected, stored.Message);
+    }
+
+    /// <summary>An interpolated string sent as a template carries the value in its own text, which
+    /// is stored twice: as the template and in every message rendered from it.</summary>
+    [Fact]
+    public void ScrubsTheTemplatesOwnText()
+    {
+        var source = Make("""{"User":"ada","Password":"hunter2"}""",
+            message: "Login ada hunter2", template: "Login {User} hunter2");
+
+        var stored = EventRedactor.Apply(source, ["password"]);
+
+        Assert.Equal("Login ada [redacted]", stored.Message);
+        Assert.Equal("Login {User} [redacted]", stored.MessageTemplate);
+    }
+
+    [Fact]
+    public void AValueEqualToATokenName_DoesNotBreakTheTemplate()
+    {
+        var source = Make("""{"User":"ada","Password":"User"}""",
+            message: "User ada", template: "User {User}");
+
+        var stored = EventRedactor.Apply(source, ["password"]);
+
+        Assert.Equal("[redacted] {User}", stored.MessageTemplate);
+        Assert.Equal("[redacted] ada", stored.Message);
+    }
+
+    /// <summary>Braces do not make a token, and a token's format part is text like any other.</summary>
+    [Theory]
+    [InlineData("Login {hunter2}", "Login {[redacted]}")]
+    [InlineData("Body {id:5,password:hunter2}", "Body {id:5,password:[redacted]}")]
+    [InlineData("Got {Password:hunter2}", "Got {Password:[redacted]}")]
+    public void ScrubsAValueInsideBraces(string template, string expected)
+    {
+        var source = Make("""{"Password":"hunter2"}""", message: template, template: template);
+
+        var stored = EventRedactor.Apply(source, ["password"]);
+
+        Assert.Equal(expected, stored.MessageTemplate);
+        Assert.Equal(expected, stored.Message);
+    }
+
+    [Fact]
+    public void ASecretThatStartsLikeAPropertyName_IsScrubbedInsideBraces()
+    {
+        var source = Make("""{"admin":true,"Password":"admin:hunter2"}""",
+            message: "Basic {admin:hunter2}", template: "Basic {admin:hunter2}");
+
+        Assert.Equal("Basic {[redacted]}", EventRedactor.Apply(source, ["password"]).MessageTemplate);
+    }
+
+    /// <summary>Rendering stops at a size limit, so a short value after it is in the sender's
+    /// message and in no message rendered here.</summary>
+    [Fact]
+    public void AShortSecretPastTheRenderLimit_IsStillFound()
+    {
+        var large = new string('x', 1_000);
+        var source = Make($$"""{"A":"{{large}}","Pin":42}""",
+            message: string.Concat(Enumerable.Repeat(large, 20)) + "42",
+            template: string.Concat(Enumerable.Repeat("{A}", 20)) + "{Pin}");
+
+        Assert.DoesNotContain("42", EventRedactor.Apply(source, ["pin"]).Message);
+    }
+
+    /// <summary>The sender picks both the braces and the property names, so the work must not be
+    /// one times the other.</summary>
+    [Fact]
+    public void ManyBracesAndManyProperties_AreScrubbedQuickly()
+    {
+        var names = Enumerable.Range(0, 14_000).Select(index => $"\"{index * 7919 % 14_000:x4}\":1");
+        var braces = new string('{', 120_000);
+        var source = Make($$"""{"Password":"hunter2",{{string.Join(',', names)}}}""", message: braces, template: braces);
+
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        EventRedactor.Apply(source, ["password"]);
+
+        Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(2), $"took {elapsed.Elapsed}");
+    }
+
+    /// <summary>A property nobody listed can hold a copy; rendering the message again must not
+    /// bring it back, nor damage the placeholder already there.</summary>
+    [Fact]
+    public void ACopyInAnotherProperty_StaysOutOfTheMessage()
+    {
+        var source = Make("""{"Path":"/x?token=red","Token":"red"}""",
+            message: "POST /x?token=red with red", template: "POST {Path} with {Token}");
+
+        var stored = EventRedactor.Apply(source, ["token"]);
+
+        Assert.Equal("POST /x?token=[redacted] with [redacted]", stored.Message);
+    }
+
+    /// <summary>OTLP senders may put the bare template in the body: it holds no value to remove.</summary>
+    [Fact]
+    public void LeavesAnUnrenderedTemplateAsTheMessage()
+    {
+        var source = Make("""{"User":"ada","Pin":42}""", message: "{User} PIN {Pin}", template: "{User} PIN {Pin}");
+
+        Assert.Equal("{User} PIN {Pin}", EventRedactor.Apply(source, ["pin"]).Message);
+    }
+
+    /// <summary>Repeated keys are legal JSON, and a parser keeping one of them must not decide
+    /// which secret is kept.</summary>
+    [Fact]
+    public void RepeatedKeysInANestedObject_AreAllRedacted()
+    {
+        var source = Make("""{"Form":{"Password":"first1","Password":"second2","Id":1,"Id":2}}""",
+            message: "Posted first1 then second2");
+
+        var stored = EventRedactor.Apply(source, ["password"]);
+
+        Assert.Equal("""{"Form":{"Password":"[redacted]","Password":"[redacted]","Id":1,"Id":2}}""", stored.Properties);
+        Assert.Equal("Posted [redacted] then [redacted]", stored.Message);
+    }
+
     /// <summary>A message that never mentioned the value is not touched — including the case
     /// where re-rendering the template would have changed how the sender formatted it.</summary>
     [Fact]
