@@ -257,7 +257,9 @@ def build_trace(root, ended):
 
     visit(root, "", began)
     return {"resourceSpans": [
-        {"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": service}}]},
+        {"resource": {"attributes": [
+            {"key": "service.name", "value": {"stringValue": service}},
+            {"key": "service.namespace", "value": {"stringValue": "demo-shop"}}]},
          "scopeSpans": [{"spans": group}]}
         for service, group in spans.items()]}, logs
 

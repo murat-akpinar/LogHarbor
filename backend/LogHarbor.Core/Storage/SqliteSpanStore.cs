@@ -7,7 +7,7 @@ public sealed class SqliteSpanStore : ISpanStore
 {
     private const string Columns =
         "id, trace_id, span_id, parent_span_id, name, kind, service, " +
-        "start_timestamp, duration_ms, status_code, status_message, attributes, ingested_at";
+        "start_timestamp, duration_ms, status_code, status_message, attributes, ingested_at, project";
 
     private readonly LogHarborDb _db;
 
@@ -28,9 +28,9 @@ public sealed class SqliteSpanStore : ISpanStore
         // OTLP is at-least-once: a retried batch must land once, not twice (migration 012)
         command.CommandText =
             "INSERT INTO spans (trace_id, span_id, parent_span_id, name, kind, service, " +
-            "start_timestamp, duration_ms, status_code, status_message, attributes, ingested_at) " +
+            "start_timestamp, duration_ms, status_code, status_message, attributes, ingested_at, project) " +
             "VALUES (@traceId, @spanId, @parentSpanId, @name, @kind, @service, " +
-            "@start, @duration, @statusCode, @statusMessage, @attributes, @ingestedAt) " +
+            "@start, @duration, @statusCode, @statusMessage, @attributes, @ingestedAt, @project) " +
             "ON CONFLICT(trace_id, span_id) DO NOTHING;";
 
         var traceId = command.Parameters.Add("@traceId", SqliteType.Text);
@@ -45,6 +45,7 @@ public sealed class SqliteSpanStore : ISpanStore
         var statusMessage = command.Parameters.Add("@statusMessage", SqliteType.Text);
         var attributes = command.Parameters.Add("@attributes", SqliteType.Text);
         var ingestedAt = command.Parameters.Add("@ingestedAt", SqliteType.Text);
+        var project = command.Parameters.Add("@project", SqliteType.Text);
 
         foreach (var span in spans)
         {
@@ -61,6 +62,7 @@ public sealed class SqliteSpanStore : ISpanStore
                 span.StatusMessage is null ? DBNull.Value : Cut(span.StatusMessage, MaxStatusMessageLength);
             attributes.Value = (object?)span.Attributes ?? DBNull.Value;
             ingestedAt.Value = span.IngestedAt;
+            project.Value = span.Project is null ? DBNull.Value : Cut(span.Project, MaxNameLength);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -114,7 +116,8 @@ public sealed class SqliteSpanStore : ISpanStore
                 reader.GetString(9),
                 reader.IsDBNull(10) ? null : reader.GetString(10),
                 reader.IsDBNull(11) ? null : reader.GetString(11),
-                reader.GetString(12)));
+                reader.GetString(12),
+                reader.IsDBNull(13) ? null : reader.GetString(13)));
         }
         return spans;
     }
@@ -142,7 +145,8 @@ public sealed class SqliteSpanStore : ISpanStore
 
     private static readonly string TrafficColumns =
         $"s.trace_id, s.span_id, s.parent_span_id, substr(s.name, 1, {MaxReadNameLength}), " +
-        $"substr(s.service, 1, {MaxReadNameLength}), {PeerColumn}, s.start_timestamp, s.duration_ms, s.status_code";
+        $"substr(s.service, 1, {MaxReadNameLength}), {PeerColumn}, s.start_timestamp, s.duration_ms, s.status_code, " +
+        $"substr(s.project, 1, {MaxReadNameLength})";
 
     // The window's own spans come first and always fit. What the same traces have outside it is
     // limited apart from them: a sender that reuses one trace id brings its whole history along,
@@ -183,7 +187,8 @@ public sealed class SqliteSpanStore : ISpanStore
                 reader.IsDBNull(5) ? null : reader.GetString(5),
                 reader.GetString(6),
                 reader.GetDouble(7),
-                reader.GetString(8) == "error"));
+                reader.GetString(8) == "error",
+                reader.IsDBNull(9) ? null : reader.GetString(9)));
         }
         return new TrafficSpans(spans, start, newestLeftOut is not null);
     }

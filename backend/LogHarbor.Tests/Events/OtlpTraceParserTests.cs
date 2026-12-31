@@ -129,4 +129,40 @@ public class OtlpTraceParserTests
         Assert.Equal(1_000, result.Spans.Count + result.RejectedSpans);
         Assert.Contains("service.name", result.ErrorMessage);
     }
+
+    private static ExportTraceServiceRequest InNamespace(AnyValue value, int spans = 1)
+    {
+        var request = Request(new Span
+        {
+            TraceId = ByteString.CopyFrom(Convert.FromHexString(HexTrace)),
+            SpanId = ByteString.CopyFrom(Convert.FromHexString(HexSpan)),
+        });
+        var resourceSpans = request.ResourceSpans[0];
+        resourceSpans.Resource.Attributes.Add(new KeyValue { Key = "service.namespace", Value = value });
+        for (var i = 1; i < spans; i++)
+        {
+            resourceSpans.ScopeSpans[0].Spans.Add(resourceSpans.ScopeSpans[0].Spans[0].Clone());
+        }
+        return request;
+    }
+
+    [Fact]
+    public void ServiceNamespace_IsTheProject()
+    {
+        string? ProjectOf(AnyValue value) =>
+            Assert.Single(OtlpTraceParser.Parse(InNamespace(value), DateTimeOffset.UtcNow, 262144).Spans).Project;
+
+        Assert.Equal("shop", ProjectOf(new AnyValue { StringValue = "shop" }));
+        Assert.Null(ProjectOf(new AnyValue { IntValue = 5 }));
+    }
+
+    [Fact]
+    public void ServiceNamespace_CountsAgainstTheSizeLimits()
+    {
+        var name = new AnyValue { StringValue = new string('n', 100_000) };
+
+        Assert.Equal(1, OtlpTraceParser.Parse(InNamespace(name), DateTimeOffset.UtcNow, maxSpanBytes: 100_000).RejectedSpans);
+        // 64 MB hold 669 copies of 100,000 bytes and a row's 256
+        Assert.Equal(669, OtlpTraceParser.Parse(InNamespace(name, spans: 700), DateTimeOffset.UtcNow, 262144).Spans.Count);
+    }
 }

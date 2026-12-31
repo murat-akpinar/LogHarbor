@@ -4,7 +4,7 @@ namespace LogHarbor.Core.Storage;
 /// its far end, null for every other span.</summary>
 public sealed record TrafficSpan(
     string TraceId, string SpanId, string? ParentSpanId, string Name, string? Service, string? Peer,
-    string StartTimestamp, double DurationMs, bool Failed);
+    string StartTimestamp, double DurationMs, bool Failed, string? Project = null);
 
 /// <summary>Every trace that touched [From, to), with its spans from outside it. When Truncated,
 /// From is later than what was asked for.</summary>

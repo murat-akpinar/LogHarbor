@@ -112,7 +112,7 @@ async function answerRequest() {
   console.log(new Date().toISOString(), fields.StatusCode, `redis=${cache?.message ?? 'ok'}`, `db=${database?.message ?? 'ok'}`)
   // spans first, so a log line never points at a trace that is not there
   await send('/v1/traces', 'application/json', JSON.stringify({ resourceSpans: [
-    { resource: { attributes: [text('service.name', 'shop')] }, scopeSpans: [{ spans }] },
+    { resource: { attributes: [text('service.name', 'shop'), text('service.namespace', 'outage-test')] }, scopeSpans: [{ spans }] },
   ] }))
   await send('/api/events/raw?clef', 'application/vnd.serilog.clef', logs.map((entry) => JSON.stringify(entry)).join('\n'))
 }

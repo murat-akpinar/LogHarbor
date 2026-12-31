@@ -60,19 +60,27 @@ public static partial class EventRedactor
     {
         var removed = new List<string>();
         var json = RedactBag(source.Attributes, deniedNames, removed);
-        var service = source.Service;
-        if (service is not null && Matches(OtlpTraceParser.ServiceNameKey, deniedNames))
-        {
-            removed.Add(service);
-            service = Placeholder;
-        }
+        var service = RedactNamed(OtlpTraceParser.ServiceNameKey, source.Service, deniedNames, removed);
+        var project = RedactNamed(OtlpTraceParser.ServiceNamespaceKey, source.Project, deniedNames, removed);
         return source with
         {
             Attributes = json,
             Service = service,
+            Project = project,
             Name = Scrub(source.Name, removed),
             StatusMessage = source.StatusMessage is null ? null : Scrub(source.StatusMessage, removed),
         };
+    }
+
+    private static string? RedactNamed(
+        string name, string? value, IReadOnlyList<string> deniedNames, List<string> removed)
+    {
+        if (value is null || !Matches(name, deniedNames))
+        {
+            return value;
+        }
+        removed.Add(value);
+        return Placeholder;
     }
 
     /// <summary>The JSON bag with matching values replaced, and what they held added to

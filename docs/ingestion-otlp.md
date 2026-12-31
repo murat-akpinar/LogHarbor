@@ -13,7 +13,7 @@ forwarder — ingests into LogHarbor without a Seq-compatible sink.
 Spans are stored by trace_id and feed the live map on Services > Traffic. One trace is
 rendered as a waterfall on the Events page when the
 filter is exactly @TraceId = '...' (the detail pane's "View trace" button). A span with
-no usable trace/span id, or larger than MaxEventBytes with its service.name, is dropped
+no usable trace/span id, or larger than MaxEventBytes with its service.name and service.namespace, is dropped
 and reported in the response's partial_success.rejected_spans. Spans are retained by RetentionDays and are
 never archived.
 
@@ -83,7 +83,7 @@ Dotted attribute keys are first-class in filters: service.name = 'checkout-api'
   in one request: the remaining records are stored with service.name as their only
   resource attribute. 8192 records reach that with a
   resource of about 8 KB; send smaller batches. On /v1/traces, spans are dropped once
-  they and their copies of service.name pass the same 64 MB
+  they and their copies of service.name and service.namespace pass the same 64 MB
 400 unparseable body | 401 bad key | 404 unknown /v1 path
 413 over MaxBatchBytes | 415 unsupported content type | 429 rate limited
 

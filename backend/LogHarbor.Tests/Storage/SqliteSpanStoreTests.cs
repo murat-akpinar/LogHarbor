@@ -172,4 +172,19 @@ public sealed class SqliteSpanStoreTests : IDisposable
 
         Assert.Equal(peer, read.Spans.Single().Peer);
     }
+
+    [Fact]
+    public async Task Project_IsKept_AndCutLikeTheOtherNames()
+    {
+        await _store.WriteBatchAsync(
+        [
+            MakeSpan("a", "2026-07-18T10:00:01.0000000Z") with { Project = "shop" },
+            MakeSpan("b", "2026-07-18T10:00:02.0000000Z") with { Project = new string('p', 5000) },
+            MakeSpan("c", "2026-07-18T10:00:03.0000000Z"),
+        ]);
+
+        Assert.Equal(["shop", new string('p', 1000), null], (await _store.GetTraceAsync("aaaa")).Select(s => s.Project));
+        var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 10);
+        Assert.Equal(["shop", new string('p', 200), null], read.Spans.OrderBy(s => s.SpanId).Select(s => s.Project));
+    }
 }

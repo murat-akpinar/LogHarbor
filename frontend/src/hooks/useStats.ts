@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { getFindings, getHeatmap, getHistogram, getIngestRejections, getIngestionLag, getLatency, getOperations, getPropertyValues, getQueries, getServices, getServiceStatus, getSlowOperations, getSummary, getTopErrors, getTopExceptions, getTraffic, getUserActivity } from '../api/stats'
-import type { StatsRangeParams } from '../api/stats'
+import type { StatsRangeParams, TrafficParams } from '../api/stats'
 
 // refetch keeps the previous render instead of flashing a skeleton (dataviz interaction rules)
 const KEEP_PREVIOUS = { placeholderData: keepPreviousData }
@@ -89,7 +89,7 @@ export function useServices(params: StatsRangeParams & { limit?: number }) {
   })
 }
 
-export function useTraffic(params: { from: string; to: string; stop?: string; buckets: number }) {
+export function useTraffic(params: TrafficParams) {
   return useQuery({
     queryKey: ['stats', 'traffic', params],
     queryFn: () => getTraffic(params),

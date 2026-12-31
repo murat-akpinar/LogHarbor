@@ -28,6 +28,9 @@ range and Live are the app's shared ones, not a second pair with its own default
 - A stop's and a link's calls are arrivals: a service's internal spans are not calls to it.
 - Choosing an application keeps the requests that passed through it, whole. A database or a
   third party can be chosen by its box as well.
+- A **project** is `service.namespace`, OTel's own name for a group of services. An API key per
+  project was the other way: it mixes them again behind a shared collector. A request that
+  crosses projects belongs to each; a service that names none is under "No project".
 - While Live is on, requests that arrive are drawn as dots along their path. The first load,
   another application and another range start with none.
 

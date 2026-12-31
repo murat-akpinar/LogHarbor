@@ -67,12 +67,36 @@ public sealed class TraceEndpointsTests : IDisposable
         Assert.Equal(5, web.GetProperty("buckets").GetArrayLength());
     }
 
+    [Fact]
+    public async Task Traffic_KeepsTheChosenProject_AndTellsNoneFromAll()
+    {
+        const string window = "from=2026-07-19T10:00:00Z&to=2026-07-19T10:10:00Z";
+        const string at = "2026-07-19T10:00:00.0000000Z";
+        await _factory.Services.GetRequiredService<ISpanStore>().WriteBatchAsync(
+        [
+            new Span(0, "cccc", "s1", null, "GET /", "server", "web", at, 20, "ok", null, null, at, "shop"),
+            new Span(0, "dddd", "s1", null, "tick", "internal", "worker", at, 1, "ok", null, null, at),
+        ]);
+
+        async Task<string> Ask(string choice)
+        {
+            var answer = await _client.GetFromJsonAsync<JsonElement>($"/api/stats/traffic?{window}{choice}");
+            Assert.Equal(["", "shop"], answer.GetProperty("projects").EnumerateArray().Select(p => p.GetString()));
+            return string.Join(",", answer.GetProperty("applications").EnumerateArray().Select(a => a.GetString()));
+        }
+
+        Assert.Equal("web,worker", await Ask(""));
+        Assert.Equal("web", await Ask("&project=shop"));
+        Assert.Equal("worker", await Ask("&project="));
+    }
+
     [Theory]
     [InlineData("from=nope&to=2026-07-18T10:10:00Z")]
     [InlineData("from=2026-07-18T10:10:00Z&to=2026-07-18T10:00:00Z")]
     [InlineData(Window + "&buckets=0")]
     [InlineData(Window + "&buckets=501")]
     [InlineData(Window + "&stop=0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789x")]
+    [InlineData(Window + "&project=0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789x")]
     public async Task Traffic_RejectsAWindowItCannotDraw(string query)
     {
         var response = await _client.GetAsync($"/api/stats/traffic?{query}");

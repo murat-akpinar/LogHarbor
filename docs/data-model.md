@@ -194,6 +194,8 @@ status_code      TEXT      unset | ok | error
 status_message   TEXT      nullable, cut to 2000 characters
 attributes       TEXT      JSON object, nullable
 ingested_at      TEXT
+project          TEXT      resource service.namespace, nullable, cut like name; null on spans
+                           stored before migration 020
 
 Spans are never archived; retention deletes rows older than RetentionDays by
 start_timestamp (regardless of the archive on/off setting), and the size ceiling drops

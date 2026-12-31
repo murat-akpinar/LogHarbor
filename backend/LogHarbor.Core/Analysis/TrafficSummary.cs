@@ -18,11 +18,13 @@ public sealed record TrafficRequest(
     string TraceId, string Start, string Name, string Service, double DurationMs, bool Failed,
     IReadOnlyList<TrafficHop> Hops);
 
-/// <summary>From is where the figures really begin: later than asked for when Truncated.</summary>
+/// <summary>From is where the figures really begin: later than asked for when Truncated. An empty
+/// name in Projects stands for the services that name none.</summary>
 public sealed record TrafficSummary(
     string From,
     string To,
     bool Truncated,
+    IReadOnlyList<string> Projects,
     IReadOnlyList<string> Applications,
     TrafficTotals Requests,
     IReadOnlyList<TrafficBucket> Buckets,
@@ -45,6 +47,7 @@ public static class TrafficSummarizer
     private const int MaxLinks = 120;
 
     // names come from whoever holds an ingestion key, so every list that grows with them is capped
+    private const int MaxProjects = 100;
     private const int MaxApplications = 100;
     private const int MaxRecent = 20;
     private const int MaxHops = 20;
@@ -52,27 +55,38 @@ public static class TrafficSummarizer
     /// <summary>One arrival at a stop. From is null where the request entered.</summary>
     private sealed record Call(string? From, string To, bool External, int Column, string Start, bool Failed);
 
-    private sealed record Request(TrafficSpan Entry, DateTimeOffset Start, List<Call> Calls, HashSet<string> Services)
+    /// <summary>Project is empty when the service names none.</summary>
+    private sealed record Application(string Project, string Service);
+
+    private sealed record Request(
+        TrafficSpan Entry, DateTimeOffset Start, List<Call> Calls, HashSet<Application> Applications)
     {
-        public bool PassedThrough(string stop) =>
-            Services.Contains(stop) || Calls.Any(call => call.To == stop);
+        public bool Touched(string project) => Applications.Any(application => application.Project == project);
+
+        public bool PassedThrough(string stop) => Calls.Any(call => call.To == stop);
     }
 
-    public static TrafficSummary Summarize(TrafficSpans read, DateTimeOffset to, string? stop, int buckets)
+    /// <summary>A null project or stop means all of them, an empty project the services without one.</summary>
+    public static TrafficSummary Summarize(TrafficSpans read, DateTimeOffset to, string? project, string? stop, int buckets)
     {
         var requests = read.Spans.GroupBy(span => span.TraceId)
             .Select(ReadRequest)
             .OfType<Request>()
             .Where(request => request.Start >= read.From && request.Start < to)
             .ToList();
-        var shown = stop is null ? requests : requests.Where(request => request.PassedThrough(stop)).ToList();
+        var inProject = project is null ? requests : requests.Where(request => request.Touched(project)).ToList();
+        var shown = stop is null ? inProject : inProject.Where(request => request.PassedThrough(stop)).ToList();
         var map = BuildMap(shown);
 
         return new TrafficSummary(
             ClefParser.FormatTimestamp(read.From),
             ClefParser.FormatTimestamp(to),
             read.Truncated,
-            ListApplications(requests),
+            Busiest(requests, MaxProjects, request => request.Applications.Select(application => application.Project)),
+            Busiest(inProject, MaxApplications, request => request.Applications
+                .Where(application => application.Service != NoService
+                    && (project is null || application.Project == project))
+                .Select(application => application.Service)),
             Total(shown),
             FillBuckets(shown, read.From, to, buckets),
             map?.Stops ?? [],
@@ -107,7 +121,7 @@ public static class TrafficSummarizer
             var (span, caller, callerPath) = next;
             var service = ServiceOf(span);
             var path = Extend(callerPath, service);
-            request.Services.Add(service);
+            request.Applications.Add(new Application(ProjectOf(span), service));
             if (caller != service)
             {
                 request.Calls.Add(Arrive(caller, service, path, span, external: false));
@@ -143,12 +157,16 @@ public static class TrafficSummarizer
         return name.Length > 0 ? name : NoService;
     }
 
-    private static List<string> ListApplications(List<Request> requests) =>
-        requests.SelectMany(request => request.Services)
-            .Where(service => service != NoService)
-            .CountBy(service => service)
+    private static string ProjectOf(TrafficSpan span) =>
+        span.Project is null ? "" : DisplayName.Clean(span.Project);
+
+    /// <summary>The names most requests have, in the order a list shows them.</summary>
+    private static List<string> Busiest(
+        List<Request> requests, int limit, Func<Request, IEnumerable<string>> namesOf) =>
+        requests.SelectMany(request => namesOf(request).Distinct())
+            .CountBy(name => name)
             .OrderByDescending(entry => entry.Value)
-            .Take(MaxApplications)
+            .Take(limit)
             .Select(entry => entry.Key)
             .Order(StringComparer.Ordinal)
             .ToList();

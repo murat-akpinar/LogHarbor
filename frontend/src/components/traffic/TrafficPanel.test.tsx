@@ -23,6 +23,7 @@ const request = (traceId: string, failed = false): TrafficRequest => ({
 
 const traffic = (over: Partial<Traffic> = {}): Traffic => ({
   from: '2026-07-24T00:00:00.0000000Z', to: '2026-07-24T00:10:00.0000000Z', truncated: false,
+  projects: [''],
   applications: ['gateway', 'payments'],
   requests: { total: 40, failed: 1, p95Ms: 387 },
   buckets: [{ start: '2026-07-24T00:00:00.0000000Z', total: 40, failed: 1, p95Ms: 387 }],
@@ -227,4 +228,62 @@ it('explains no map when there is none', async () => {
 
   await screen.findByText('Too many services for one map. Choose an application.')
   expect(screen.queryByRole('list', { name: 'What the map shows' })).toBeNull()
+})
+
+const select = (name: string) => screen.getByRole<HTMLSelectElement>('combobox', { name })
+const labels = (name: string) => [...select(name).options].map((option) => option.textContent)
+const address = () => screen.getByTestId('address').textContent
+
+it('chooses a project before the application, and lets the application of another one go', async () => {
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ projects: ['', 'hr', 'shop'] }))
+  open('/services?tab=traffic&app=payments')
+
+  await waitFor(() => expect(labels('Project')).toEqual(['All projects', 'hr', 'shop', 'No project']))
+  fireEvent.change(select('Project'), { target: { selectedIndex: 2 } })
+
+  expect(address()).toBe('/services?tab=traffic&project=shop')
+  await waitFor(() => expect(getTraffic).toHaveBeenLastCalledWith(
+    expect.objectContaining({ project: 'shop', stop: undefined })))
+
+  fireEvent.change(select('Application'), { target: { value: 'gateway' } })
+  expect(address()).toBe('/services?tab=traffic&project=shop&app=gateway')
+  expect(select('Project').selectedOptions[0].textContent).toBe('shop')
+})
+
+it('tells the applications without a project from all of them', async () => {
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ projects: ['', 'shop'] }))
+  open()
+
+  await waitFor(() => expect(labels('Project')).toEqual(['All projects', 'shop', 'No project']))
+  expect(getTraffic).toHaveBeenLastCalledWith(expect.objectContaining({ project: undefined }))
+
+  fireEvent.change(select('Project'), { target: { selectedIndex: 2 } })
+  expect(address()).toBe('/services?tab=traffic&project=')
+  await waitFor(() => expect(getTraffic).toHaveBeenLastCalledWith(expect.objectContaining({ project: '' })))
+
+  fireEvent.change(select('Project'), { target: { selectedIndex: 0 } })
+  expect(address()).toBe('/services?tab=traffic')
+})
+
+it('offers no projects while nothing names one, but keeps showing one that has gone quiet', async () => {
+  open()
+  await screen.findByRole('group', { name: 'Traffic map' })
+  expect(screen.queryByRole('combobox', { name: 'Project' })).toBeNull()
+  cleanup()
+
+  open('/services?tab=traffic&project=shop')
+  await screen.findByRole('group', { name: 'Traffic map' })
+  expect(select('Project').selectedOptions[0].textContent).toBe('shop')
+})
+
+it('does not set requests moving when another project is chosen', async () => {
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ projects: ['hr', 'shop'] }))
+  const { container } = live()
+  await waitFor(() => expect(labels('Project')).toEqual(['All projects', 'hr', 'shop']))
+
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ projects: ['hr', 'shop'], recent: [request('bb'), request('cc')] }))
+  fireEvent.change(select('Project'), { target: { selectedIndex: 1 } })
+  await waitFor(() => expect(getTraffic).toHaveBeenLastCalledWith(expect.objectContaining({ project: 'hr' })))
+  await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+  expect(moving(container)).toEqual([])
 })

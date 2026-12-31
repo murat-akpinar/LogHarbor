@@ -19,6 +19,7 @@ public sealed record OtlpTraceParseResult(
 public static class OtlpTraceParser
 {
     internal const string ServiceNameKey = "service.name";
+    internal const string ServiceNamespaceKey = "service.namespace";
 
     public static OtlpTraceParseResult Parse(
         ExportTraceServiceRequest request, DateTimeOffset serverTime, int maxSpanBytes)
@@ -31,9 +32,11 @@ public static class OtlpTraceParser
 
         foreach (var resourceSpans in request.ResourceSpans)
         {
-            var service = ResolveService(resourceSpans.Resource?.Attributes);
-            // the only part of the resource a span row keeps
-            var serviceBytes = service is null ? 0 : Encoding.UTF8.GetByteCount(service);
+            // the only parts of the resource a span row keeps
+            var origin = new Origin(
+                FindText(resourceSpans.Resource?.Attributes, ServiceNameKey),
+                FindText(resourceSpans.Resource?.Attributes, ServiceNamespaceKey));
+            var originBytes = SizeOf(origin.Service) + SizeOf(origin.Project);
             foreach (var scopeSpans in resourceSpans.ScopeSpans)
             {
                 foreach (var span in scopeSpans.Spans)
@@ -41,17 +44,17 @@ public static class OtlpTraceParser
                     var traceId = TraceIds.FromTraceBytes(span.TraceId);
                     var spanId = TraceIds.FromSpanBytes(span.SpanId);
                     if (traceId is null || spanId is null
-                        || (long)span.CalculateSize() + serviceBytes > maxSpanBytes)
+                        || (long)span.CalculateSize() + originBytes > maxSpanBytes)
                     {
                         invalid++;
                         continue;
                     }
-                    if (!budget.TrySpend(ResourceCopyBudget.RowOverhead + serviceBytes))
+                    if (!budget.TrySpend(ResourceCopyBudget.RowOverhead + originBytes))
                     {
                         overBudget++;
                         continue;
                     }
-                    spans.Add(MapSpan(span, traceId, spanId, service, serverTime, ingestedAt));
+                    spans.Add(MapSpan(span, traceId, spanId, origin, serverTime, ingestedAt));
                 }
             }
         }
@@ -60,23 +63,27 @@ public static class OtlpTraceParser
             DescribeRejections(invalid, overBudget, maxSpanBytes));
     }
 
+    private sealed record Origin(string? Service, string? Project);
+
+    private static int SizeOf(string? text) => text is null ? 0 : Encoding.UTF8.GetByteCount(text);
+
     private static string? DescribeRejections(long invalid, long overBudget, int maxSpanBytes)
     {
         var reasons = new List<string>();
         if (invalid > 0)
         {
-            reasons.Add($"{invalid} span(s) rejected (missing id or exceeded MaxEventBytes {maxSpanBytes}, service.name included).");
+            reasons.Add($"{invalid} span(s) rejected (missing id or exceeded MaxEventBytes {maxSpanBytes}, service.name and service.namespace included).");
         }
         if (overBudget > 0)
         {
-            reasons.Add($"{overBudget} span(s) dropped: rows and their copies of service.name passed " +
+            reasons.Add($"{overBudget} span(s) dropped: rows and their copies of service.name and service.namespace passed " +
                 $"{ResourceCopyBudget.MaxSize} bytes; send smaller batches.");
         }
         return reasons.Count > 0 ? string.Join(" ", reasons) : null;
     }
 
     private static Span MapSpan(
-        OtlpSpan span, string traceId, string spanId, string? service,
+        OtlpSpan span, string traceId, string spanId, Origin origin,
         DateTimeOffset serverTime, string ingestedAt)
     {
         var attributes = new JsonObject();
@@ -96,13 +103,14 @@ public static class OtlpTraceParser
             ParentSpanId: TraceIds.FromSpanBytes(span.ParentSpanId),
             Name: span.Name,
             Kind: MapKind(span.Kind),
-            Service: service,
+            Service: origin.Service,
             StartTimestamp: ClefParser.FormatTimestamp(ResolveStart(span.StartTimeUnixNano, serverTime)),
             DurationMs: duration,
             StatusCode: MapStatus(span.Status?.Code),
             StatusMessage: string.IsNullOrEmpty(span.Status?.Message) ? null : span.Status!.Message,
             Attributes: attributes.Count > 0 ? attributes.ToJsonString() : null,
-            IngestedAt: ingestedAt);
+            IngestedAt: ingestedAt,
+            Project: origin.Project);
     }
 
     private static string MapKind(SpanKind kind) => kind switch
@@ -122,7 +130,7 @@ public static class OtlpTraceParser
         _ => "unset",
     };
 
-    private static string? ResolveService(IEnumerable<KeyValue>? attributes)
+    private static string? FindText(IEnumerable<KeyValue>? attributes, string key)
     {
         if (attributes is null)
         {
@@ -130,7 +138,7 @@ public static class OtlpTraceParser
         }
         foreach (var attribute in attributes)
         {
-            if (attribute.Key == ServiceNameKey
+            if (attribute.Key == key
                 && attribute.Value.ValueCase == AnyValue.ValueOneofCase.StringValue)
             {
                 return attribute.Value.StringValue;

@@ -53,7 +53,16 @@ export function getServices(params: StatsRangeParams & { limit?: number }): Prom
   return api.get<{ services: ServiceOverview[] }>(`/api/stats/services${buildQuery(params)}`)
 }
 
-export function getTraffic(params: { from: string; to: string; stop?: string; buckets: number }): Promise<Traffic> {
+export interface TrafficParams {
+  from: string
+  to: string
+  /** Empty for the applications that name no project, left out for all of them. */
+  project?: string
+  stop?: string
+  buckets: number
+}
+
+export function getTraffic(params: TrafficParams): Promise<Traffic> {
   return api.get<Traffic>(`/api/stats/traffic${buildQuery(params)}`)
 }
 

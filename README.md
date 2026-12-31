@@ -278,6 +278,10 @@ ones red, and new requests travel the lines. Pick an application, or click its b
 requests that pass through it; click a request to replay it. A legend under the map explains the
 colours: only red means trouble, the others tell applications apart.
 
+With several projects on one server, give each application its project and the tab lists projects
+before applications: `OTEL_RESOURCE_ATTRIBUTES=service.namespace=my-project`. Applications that set
+none are under "No project".
+
 ### Users (`/users`)
 
 This page is about the people appearing *in your logs*, not the accounts that sign in to

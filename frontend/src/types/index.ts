@@ -216,6 +216,9 @@ export interface Traffic {
   from: string
   to: string
   truncated: boolean
+  /** An empty name stands for the applications that name no project. */
+  projects: string[]
+  /** Those of the chosen project. */
   applications: string[]
   requests: { total: number; failed: number; p95Ms: number | null }
   buckets: { start: string; total: number; failed: number; p95Ms: number | null }[]

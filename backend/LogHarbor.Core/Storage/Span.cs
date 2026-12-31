@@ -2,7 +2,8 @@ namespace LogHarbor.Core.Storage;
 
 /// <summary>One OTLP span. Ids are lowercase W3C hex; ParentSpanId is null for a root span.
 /// StartTimestamp is UTC ISO-8601; DurationMs is (end - start) in milliseconds, 0 when unknown.
-/// StatusCode is unset|ok|error; Attributes is a JSON object string or null.</summary>
+/// StatusCode is unset|ok|error; Attributes is a JSON object string or null. Project is what the
+/// service belongs to (service.namespace), null when its sender does not say.</summary>
 public sealed record Span(
     long Id,
     string TraceId,
@@ -16,4 +17,5 @@ public sealed record Span(
     string StatusCode,
     string? StatusMessage,
     string? Attributes,
-    string IngestedAt);
+    string IngestedAt,
+    string? Project = null);

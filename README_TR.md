@@ -284,6 +284,10 @@ kırmızıdır; yeni istekler çizgilerde akar. Yalnızca bir uygulamadan geçen
 seç ya da kutusuna tıkla; bir isteği oynatmak için listede ona tıkla. Haritanın altında renklerin
 açıklaması vardır: yalnızca kırmızı sorun demektir, diğer renkler uygulamaları ayırır.
 
+Tek sunucuda birkaç proje varsa her uygulamaya projesini söyle, sekme uygulamadan önce projeyi
+listeler: `OTEL_RESOURCE_ATTRIBUTES=service.namespace=projem`. Bunu vermeyen uygulamalar "Projesiz"
+altında görünür.
+
 ### Kullanıcılar (`/users`)
 
 Bu sayfa *loglarında görünen* kişilerle ilgilidir, LogHarbor'a giriş yapan hesaplarla değil —

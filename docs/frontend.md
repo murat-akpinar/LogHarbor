@@ -514,6 +514,9 @@ superpowers/specs/2026-12-31-traffic-view-design.md.
   * The application picker and the boxes on the map set the same choice (?app=); clicking the
     chosen box lets it go. A database can be chosen by its box, so the picker lists the
     current choice even when it is not an application.
+  * The project list comes before the application list and is there only once a sender names a
+    project (service.namespace). Both live in the URL (?project=&app=); an empty project= is
+    "No project". Choosing a project drops the application, which belonged to the last one.
   * Three StatTiles: requests/min, failed %, p95. The rate divides by the window the server
     answered for, which is shorter than the one asked for when `truncated`.
   * TrafficMap draws with the trace map's layout and boxes (lib/serviceMapLayout.ts,
@@ -522,7 +525,7 @@ superpowers/specs/2026-12-31-traffic-view-design.md.
     MapLegend under it says so in words: only red is a judgement.
   * While Live is on, a request that was not in the previous answer travels its hops as a dot
     (hooks/useArrivals.ts, .traffic-dot). Changing application, range or Live starts over
-    with none. With reduced motion there are no dots, only the row's flash.
+    with none, and so does another project. With reduced motion there are no dots, only the row's flash.
   * A row in the list opens the trace page. Its link carries no from/to, because those would
     pin the shared range and switch Live off for the way back.
 

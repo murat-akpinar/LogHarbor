@@ -207,6 +207,7 @@ public static class StatsEndpoints
         CancellationToken cancellationToken,
         string from,
         string to,
+        string? project = null,
         string? stop = null,
         int buckets = 30)
     {
@@ -219,14 +220,14 @@ public static class StatsEndpoints
             return Problems.BadRequest("Invalid query", rangeError!);
         }
 
-        if (stop?.Length > DisplayName.MaxLength)
+        if (project?.Length > DisplayName.MaxLength || stop?.Length > DisplayName.MaxLength)
         {
-            return Problems.BadRequest("Invalid query", $"stop must be at most {DisplayName.MaxLength} characters.");
+            return Problems.BadRequest("Invalid query", $"project and stop must be at most {DisplayName.MaxLength} characters.");
         }
 
         var spans = await spanStore.GetTrafficAsync(fromValue, toValue, MaxTrafficSpans, cancellationToken);
         var chosen = string.IsNullOrEmpty(stop) ? null : stop;
-        return Results.Ok(TrafficSummarizer.Summarize(spans, toValue, chosen, buckets));
+        return Results.Ok(TrafficSummarizer.Summarize(spans, toValue, project, chosen, buckets));
     }
 
     private static async Task<IResult> ServiceStatusAsync(

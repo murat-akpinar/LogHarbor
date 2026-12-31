@@ -13,11 +13,13 @@ public sealed class TrafficSummarizerTests
 
     private static TrafficSpan Call(
         string trace, string id, string? parent, string? service, double at = 1, double ms = 10,
-        bool failed = false, string? peer = null, string name = "op") =>
-        new(trace, id, parent, name, service, peer, At(at), ms, failed);
+        bool failed = false, string? peer = null, string name = "op", string? project = null) =>
+        new(trace, id, parent, name, service, peer, At(at), ms, failed, project);
 
-    private static TrafficSummary Summarize(string? stop, params TrafficSpan[] spans) =>
-        TrafficSummarizer.Summarize(new TrafficSpans(spans, From, false), To, stop, buckets: 10);
+    private static TrafficSummary Summarize(string? stop, params TrafficSpan[] spans) => InProject(null, stop, spans);
+
+    private static TrafficSummary InProject(string? project, string? stop, params TrafficSpan[] spans) =>
+        TrafficSummarizer.Summarize(new TrafficSpans(spans, From, false), To, project, stop, buckets: 10);
 
     /// <summary>gateway -> payments -> stripe, and gateway -> auth.</summary>
     private static TrafficSpan[] Checkout(string trace, double at, bool declined = false) =>
@@ -224,7 +226,7 @@ public sealed class TrafficSummarizerTests
     {
         var end = DateTimeOffset.MaxValue;
 
-        var summary = TrafficSummarizer.Summarize(new TrafficSpans([], end.AddTicks(-2), false), end, null, 10);
+        var summary = TrafficSummarizer.Summarize(new TrafficSpans([], end.AddTicks(-2), false), end, project: null, stop: null, 10);
 
         Assert.Equal(10, summary.Buckets.Count);
     }
@@ -238,5 +240,75 @@ public sealed class TrafficSummarizerTests
         Assert.Equal(10, summary.Buckets.Count);
         Assert.Empty(summary.Recent);
         Assert.Equal((At(0), At(600)), (summary.From, summary.To));
+    }
+
+    /// <summary>shop and hr each have a gateway of their own, shop's calls hr's directory once, and
+    /// one job names no project.</summary>
+    private static readonly TrafficSpan[] TwoProjects =
+    [
+        Call("shop", "1", null, "gateway", project: "shop"),
+        Call("shop", "2", "1", "cart", project: "shop"),
+        Call("both", "1", null, "gateway", project: "shop"),
+        Call("both", "2", "1", "directory", project: "hr"),
+        Call("hr", "1", null, "gateway", project: "hr", peer: "postgresql"),
+        Call("none", "1", null, "cron"),
+    ];
+
+    private static IEnumerable<string> Traces(TrafficSummary summary) =>
+        summary.Recent.Select(request => request.TraceId).Order(StringComparer.Ordinal);
+
+    [Fact]
+    public void AProject_KeepsTheRequestsThatTouchedIt_AndListsOnlyItsOwnApplications()
+    {
+        var shop = InProject("shop", null, TwoProjects);
+        Assert.Equal(["both", "shop"], Traces(shop));
+        Assert.Equal(["cart", "gateway"], shop.Applications);
+
+        var hr = InProject("hr", null, TwoProjects);
+        Assert.Equal(["both", "hr"], Traces(hr));
+        Assert.Equal(["directory", "gateway"], hr.Applications);
+    }
+
+    [Fact]
+    public void AnEmptyProject_MeansTheApplicationsThatNameNone()
+    {
+        var none = InProject("", null, TwoProjects);
+
+        Assert.Equal(["none"], Traces(none));
+        Assert.Equal(["cron"], none.Applications);
+    }
+
+    [Fact]
+    public void ProjectsAreListed_WhateverIsChosen()
+    {
+        Assert.Equal(["", "hr", "shop"], InProject(null, null, TwoProjects).Projects);
+        Assert.Equal(["", "hr", "shop"], InProject("hr", "gateway", TwoProjects).Projects);
+        Assert.Equal([""], Summarize(null, Checkout("a", 1)).Projects);
+    }
+
+    [Fact]
+    public void AnApplicationIsLookedForInsideTheChosenProject()
+    {
+        Assert.Equal(["hr"], Traces(InProject("hr", "postgresql", TwoProjects)));
+        Assert.Equal(["shop"], Traces(InProject("shop", "cart", TwoProjects)));
+        Assert.Empty(Traces(InProject("hr", "cart", TwoProjects)));
+        Assert.Equal(["both", "hr", "shop"], Traces(InProject(null, "gateway", TwoProjects)));
+    }
+
+    [Fact]
+    public void ProjectNames_AreCleanedBeforeTheyAreComparedOrShown()
+    {
+        TrafficSpan[] spans = [Call("a", "1", null, "web", project: "sh\u202Eop"), Call("b", "1", null, "web", project: "\u0007")];
+
+        Assert.Equal(["", "shop"], Summarize(null, spans).Projects);
+        Assert.Equal(["a"], Traces(InProject("shop", null, spans)));
+    }
+
+    [Fact]
+    public void AtMostAHundredProjectsAreListed()
+    {
+        var spans = Enumerable.Range(0, 150).Select(i => Call($"t{i}", "1", null, "web", project: $"p{i}")).ToArray();
+
+        Assert.Equal(100, Summarize(null, spans).Projects.Count);
     }
 }

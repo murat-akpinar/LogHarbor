@@ -347,6 +347,9 @@ export const tr: Messages = {
     cellAria: (day: string, hour: string, count: string) => `${day} ${hour}:00 UTC — ${count} olay`,
   },
   traffic: {
+    project: 'Proje',
+    allProjects: 'Tüm projeler',
+    noProject: 'Projesiz',
     application: 'Uygulama',
     allApplications: 'Tüm uygulamalar',
     map: 'Harita',

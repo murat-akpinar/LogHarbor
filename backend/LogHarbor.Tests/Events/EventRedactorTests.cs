@@ -355,6 +355,17 @@ public class EventRedactorTests
         Assert.Equal("[redacted] unavailable", span.StatusMessage);
     }
 
+    [Fact]
+    public void ARedactedServiceNamespace_LeavesTheProjectAndTheSpansText()
+    {
+        var span = EventRedactor.Apply(
+            new LogHarbor.Core.Storage.Span(0, "aaaa", "s1", null, "acme checkout", "server", "web", "2026-07-18T10:00:00.0000000Z", 1,
+                "ok", null, null, "2026-07-18T10:00:00.0000000Z", "acme"),
+            ["service.namespace"]);
+
+        Assert.Equal(("[redacted]", "[redacted] checkout", "web"), (span.Project, span.Name, span.Service));
+    }
+
     /// <summary>Repeated keys are legal JSON on the wire; one inside a redacted value must not
     /// cost the batch.</summary>
     [Fact]

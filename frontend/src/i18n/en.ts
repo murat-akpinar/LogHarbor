@@ -353,6 +353,9 @@ export const en = {
     cellAria: (day: string, hour: string, count: string) => `${day} ${hour}:00 UTC — ${count} events`,
   },
   traffic: {
+    project: 'Project',
+    allProjects: 'All projects',
+    noProject: 'No project',
     application: 'Application',
     allApplications: 'All applications',
     map: 'Map',

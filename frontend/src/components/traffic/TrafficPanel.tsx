@@ -16,6 +16,7 @@ import { RecentRequests } from './RecentRequests'
 import { MapLegend } from './MapLegend'
 import { TrafficMap } from './TrafficMap'
 
+const PROJECT_PARAM = 'project'
 const APP_PARAM = 'app'
 const BUCKETS = 30
 
@@ -64,8 +65,41 @@ interface ChoiceProps {
   onChoose: (stop: string | undefined) => void
 }
 
-/** Which application is on screen, and what the page cannot show about it. */
-function Choice({ traffic, chosen, onChoose }: ChoiceProps & { traffic: Traffic | undefined }) {
+interface ProjectChoiceProps {
+  /** Empty for the applications that name no project, undefined for all of them. */
+  project: string | undefined
+  onChooseProject: (project: string | undefined) => void
+}
+
+function ProjectSelect({ projects, project, onChooseProject }: ProjectChoiceProps & { projects: string[] }) {
+  const { t } = useI18n()
+  const named = projects.filter((name) => name !== '')
+  if (project && !named.includes(project)) named.push(project)
+  // nobody who names no projects has to wonder what the list is for
+  if (named.length === 0 && project === undefined) return null
+  const options = projects.includes('') || project === '' ? [...named, ''] : named
+  return (
+    <label className="flex items-center gap-2 text-sm text-fg-muted">
+      {t.traffic.project}
+      {/* "=" keeps the empty name apart from no choice at all */}
+      <Select
+        value={project === undefined ? '' : `=${project}`}
+        onChange={(event) => onChooseProject(event.target.value === '' ? undefined : event.target.value.slice(1))}
+        className="max-w-64"
+      >
+        <option value="">{t.traffic.allProjects}</option>
+        {options.map((name) => (
+          <option key={name} value={`=${name}`}>{name || t.traffic.noProject}</option>
+        ))}
+      </Select>
+    </label>
+  )
+}
+
+/** Which project and application are on screen, and what the page cannot show about them. */
+function Choice({ traffic, chosen, onChoose, ...projectChoice }: ChoiceProps & ProjectChoiceProps & {
+  traffic: Traffic | undefined
+}) {
   const { t, lang } = useI18n()
   // a database chosen on the map, or an application that has gone quiet, still has to be shown
   // as the choice
@@ -73,6 +107,7 @@ function Choice({ traffic, chosen, onChoose }: ChoiceProps & { traffic: Traffic 
   const options = chosen && !applications.includes(chosen) ? [...applications, chosen] : applications
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <ProjectSelect projects={traffic?.projects ?? []} {...projectChoice} />
       <label className="flex items-center gap-2 text-sm text-fg-muted">
         {t.traffic.application}
         <Select value={chosen ?? ''} onChange={(event) => onChoose(event.target.value || undefined)} className="max-w-64">
@@ -132,12 +167,13 @@ export function TrafficPanel() {
   const { t } = useI18n()
   const { live, range, presetKey } = useLiveRange()
   const [searchParams, setSearchParams] = useSearchParams()
+  const project = searchParams.get(PROJECT_PARAM) ?? undefined
   const chosen = searchParams.get(APP_PARAM) || undefined
 
-  const query = useTraffic({ ...range, stop: chosen, buckets: BUCKETS })
+  const query = useTraffic({ ...range, project, stop: chosen, buckets: BUCKETS })
   const traffic = query.data
   const current = live && !query.isPlaceholderData ? traffic?.recent : undefined
-  const arrived = useArrivals(current, JSON.stringify([chosen, live, presetKey]))
+  const arrived = useArrivals(current, JSON.stringify([project ?? null, chosen, live, presetKey]))
 
   function choose(stop: string | undefined) {
     setSearchParams((previous) => {
@@ -148,9 +184,20 @@ export function TrafficPanel() {
     }, { replace: true })
   }
 
+  function chooseProject(next: string | undefined) {
+    setSearchParams((previous) => {
+      const params = new URLSearchParams(previous)
+      if (next === undefined) params.delete(PROJECT_PARAM)
+      else params.set(PROJECT_PARAM, next)
+      // the application belonged to the project before this one
+      params.delete(APP_PARAM)
+      return params
+    }, { replace: true })
+  }
+
   return (
     <>
-      <Choice traffic={traffic} chosen={chosen} onChoose={choose} />
+      <Choice traffic={traffic} chosen={chosen} onChoose={choose} project={project} onChooseProject={chooseProject} />
 
       {query.error && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
       {query.isPending && (
