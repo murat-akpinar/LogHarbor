@@ -325,6 +325,22 @@ it('keeps the zoom when a span is opened', async () => {
   expect(screen.getByTestId('span-timeline').style.width).toBe('160%')
 })
 
+it('says so when the attributes of a span were too large to send, and only then', async () => {
+  vi.mocked(getTrace).mockResolvedValue({
+    spans: [
+      { ...span(), attributesOmitted: true },
+      { ...span(), spanId: 'child', parentSpanId: 'root', name: 'SELECT', attributesOmitted: false },
+    ],
+  })
+  renderPanel()
+
+  fireEvent.click(await screen.findByRole('button', { name: /GET \/cart/ }))
+  expect(screen.getByText('Not shown: the attributes of this trace are too large.')).toBeDefined()
+
+  fireEvent.click(screen.getByRole('button', { name: /SELECT/ }))
+  expect(screen.queryByText('Attributes')).toBeNull()
+})
+
 it('says so when a trace is too large for the map, and still draws its bars', async () => {
   const [root] = journey()
   vi.mocked(getTrace).mockResolvedValue({

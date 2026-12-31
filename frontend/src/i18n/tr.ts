@@ -229,6 +229,7 @@ export const tr: Messages = {
     spanKind: 'Tür',
     spanService: 'Servis',
     spanAttributes: 'Öznitelikler',
+    attributesOmitted: 'Gösterilmiyor: bu izin öznitelikleri çok büyük.',
     zoomIn: 'Yakınlaştır',
     zoomOut: 'Uzaklaştır',
     zoomReset: 'İzin tamamını sığdır',

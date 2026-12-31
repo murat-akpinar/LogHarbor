@@ -17,7 +17,8 @@ public interface ISpanStore
     /// <summary>Writes all spans in one transaction; all or nothing.</summary>
     Task WriteBatchAsync(IReadOnlyList<Span> spans, CancellationToken cancellationToken = default);
 
-    /// <summary>All spans of a trace, ordered by start_timestamp then id.</summary>
+    /// <summary>The spans of a trace, ordered by start_timestamp then id. Past a total size the largest
+    /// attributes are left out, and those spans say so (AttributesOmitted).</summary>
     Task<IReadOnlyList<Span>> GetTraceAsync(string traceId, CancellationToken cancellationToken = default);
 
     /// <summary>The traces with a span in [from, to). Past maxSpans spans the window is shortened

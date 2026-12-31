@@ -22,4 +22,5 @@ public sealed record Span(
     string? Attributes,
     string IngestedAt,
     string? Project = null,
-    [property: JsonIgnore] string? Overridden = null);
+    [property: JsonIgnore] string? Overridden = null,
+    bool AttributesOmitted = false);

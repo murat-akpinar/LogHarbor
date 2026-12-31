@@ -208,6 +208,7 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
       the request reached them; the seventh and later are grey. Failed is always red.
     * LIMITS. Past 500 spans, 40 stops or 120 links there is no map and no replay, and a
       note says so: spans come from outside, and one crafted trace could freeze the tab.
+      A span whose attributes the server left out (attributesOmitted) says so in its detail.
   LABEL_W and DURATION_W are exported because the cursor test does the same pixel maths;
   a copy of the number in the test went stale the moment the label column grew.
 Live tail: the shared Live control connects to /hubs/tail with the current filter (its dot

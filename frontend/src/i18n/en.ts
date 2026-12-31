@@ -230,6 +230,7 @@ export const en = {
     spanKind: 'Kind',
     spanService: 'Service',
     spanAttributes: 'Attributes',
+    attributesOmitted: 'Not shown: the attributes of this trace are too large.',
     zoomIn: 'Zoom in',
     zoomOut: 'Zoom out',
     zoomReset: 'Fit the whole trace',

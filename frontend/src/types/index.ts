@@ -317,6 +317,8 @@ export interface SpanRecord {
   statusCode: string
   statusMessage: string | null
   attributes: string | null
+  /** The span has attributes, but the trace's together were too large to send. */
+  attributesOmitted?: boolean
 }
 
 export interface ApiKey {

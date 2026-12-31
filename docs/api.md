@@ -543,7 +543,10 @@ GET /api/traces/{traceId}
   trace page. Session-gated, read-only; an unknown id returns an empty list, not 404.
   Spans are ingested via POST /v1/traces, retained by RetentionDays, and never archived.
   200: { "spans": [ { traceId, spanId, parentSpanId, name, kind, service, startTimestamp,
-                      durationMs, statusCode, statusMessage, attributes, project } ] }
+                      durationMs, statusCode, statusMessage, attributes, project,
+                      attributesOmitted } ] }
+  At most the first 5000 spans, with 16 MB of attributes between them. Past that the largest
+  attributes are left out: attributes is null and attributesOmitted true on those spans.
 
 --- ARCHIVE ---
 

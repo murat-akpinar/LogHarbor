@@ -39,6 +39,40 @@ public sealed class TraceEndpointsTests : IDisposable
         Assert.Empty(page.GetProperty("spans").EnumerateArray());
     }
 
+    [Fact]
+    public async Task GetTrace_LeavesOutTheLargestAttributes_PastWhatOneAnswerMayHold()
+    {
+        const string at = "2026-07-22T10:00:00.0000000Z";
+        static Span Step(string id, string start, string? attributes) =>
+            new(0, "ffff", id, null, "op", "client", "web", start, 5, "ok", null, attributes, start);
+        // 250,000 bytes each: 67 of them fit in 16 MB (16,777,216), 68 do not
+        var large = $$"""{"a":"{{new string('x', 249_992)}}"}""";
+        Assert.Equal(250_000, large.Length);
+        const string small = """{"db.system":"postgresql"}""";
+        await _factory.Services.GetRequiredService<ISpanStore>().WriteBatchAsync(
+        [
+            .. Enumerable.Range(0, 70).Select(i => Step($"large{i:00}", at, large)),
+            // last in the trace, and still not pushed out by what came before
+            Step("small", "2026-07-22T10:00:01.0000000Z", small),
+            Step("none", "2026-07-22T10:00:02.0000000Z", null),
+        ]);
+
+        var page = await _client.GetFromJsonAsync<JsonElement>("/api/traces/ffff");
+
+        var spans = page.GetProperty("spans").EnumerateArray().ToList();
+        static string? Attributes(JsonElement span) => span.GetProperty("attributes").GetString();
+        static bool Omitted(JsonElement span) =>
+            span.TryGetProperty("attributesOmitted", out var omitted) && omitted.GetBoolean();
+        Assert.Equal(72, spans.Count);
+        Assert.Equal(["small", "none"], spans.TakeLast(2).Select(span => span.GetProperty("spanId").GetString()));
+        Assert.Equal(67, spans.Count(span => Attributes(span) == large));
+        Assert.Equal(["large67", "large68", "large69"],
+            spans.Where(Omitted).Select(span => span.GetProperty("spanId").GetString()));
+        Assert.All(spans.Where(Omitted), span => Assert.Null(Attributes(span)));
+        Assert.Equal(small, Attributes(spans[70]));
+        Assert.Null(Attributes(spans[71]));
+    }
+
     private const string Window = "from=2026-07-18T10:00:00Z&to=2026-07-18T10:10:00Z";
 
     [Fact]

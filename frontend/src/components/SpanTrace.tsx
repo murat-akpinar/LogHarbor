@@ -72,6 +72,12 @@ function SpanDetail({ span }: { span: SpanRecord }) {
         <dd className={span.statusCode === 'error' ? 'font-mono text-level-error' : 'font-mono text-fg'}>
           {`${span.statusCode}${span.statusMessage ? ` — ${span.statusMessage}` : ''}`}
         </dd>
+        {span.attributesOmitted && (
+          <>
+            <dt className="text-fg-muted">{t.trace.spanAttributes}</dt>
+            <dd className="text-fg-muted">{t.trace.attributesOmitted}</dd>
+          </>
+        )}
         {span.attributes && (
           <>
             <dt className="text-fg-muted">{t.trace.spanAttributes}</dt>

@@ -5,10 +5,6 @@ namespace LogHarbor.Core.Storage;
 
 public sealed class SqliteSpanStore : ISpanStore
 {
-    private const string Columns =
-        "id, trace_id, span_id, parent_span_id, name, kind, service, " +
-        "start_timestamp, duration_ms, status_code, status_message, attributes, ingested_at, project";
-
     private readonly LogHarborDb _db;
 
     public SqliteSpanStore(LogHarborDb db) => _db = db;
@@ -96,16 +92,31 @@ public sealed class SqliteSpanStore : ISpanStore
     // a single page load into the whole spans table
     private const int MaxTraceSpans = 5000;
 
+    // each span may carry MaxEventBytes of attributes, so the span limit alone allows over 1 GB
+    private const int MaxTraceAttributeBytes = 16 * 1024 * 1024;
+
+    // Sizes are added up before any attribute is read: sorting the rows themselves would carry all
+    // of them along. Smallest first, so that a few bloated spans cannot take the room of the rest.
+    // Text is cut to what Clean looks at, for rows stored before it was cut on the way in.
+    private static readonly string TraceQuery =
+        "WITH picked AS (SELECT id, COALESCE(octet_length(attributes), 0) AS size FROM spans " +
+        "WHERE trace_id = @traceId ORDER BY start_timestamp, id LIMIT @limit), " +
+        "sized AS (SELECT id, size, SUM(size) OVER (ORDER BY size, id) <= @maxBytes AS fits FROM picked) " +
+        $"SELECT s.id, s.trace_id, s.span_id, s.parent_span_id, substr(s.name, 1, {MaxNameLength * 2}), s.kind, " +
+        $"substr(s.service, 1, {MaxNameLength * 2}), s.start_timestamp, s.duration_ms, s.status_code, " +
+        $"substr(s.status_message, 1, {MaxStatusMessageLength * 2}), CASE WHEN p.fits THEN s.attributes END, " +
+        $"s.ingested_at, substr(s.project, 1, {MaxNameLength * 2}), p.size > 0 AND NOT p.fits " +
+        "FROM sized p JOIN spans s ON s.id = p.id ORDER BY s.start_timestamp, s.id;";
+
     public async Task<IReadOnlyList<Span>> GetTraceAsync(
         string traceId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText =
-            $"SELECT {Columns} FROM spans WHERE trace_id = @traceId " +
-            "ORDER BY start_timestamp, id LIMIT @limit;";
+        command.CommandText = TraceQuery;
         command.Parameters.AddWithValue("@traceId", traceId);
         command.Parameters.AddWithValue("@limit", MaxTraceSpans);
+        command.Parameters.AddWithValue("@maxBytes", MaxTraceAttributeBytes);
 
         var spans = new List<Span>();
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -126,7 +137,8 @@ public sealed class SqliteSpanStore : ISpanStore
                 CleanOrNull(reader.IsDBNull(10) ? null : reader.GetString(10), MaxStatusMessageLength),
                 reader.IsDBNull(11) ? null : reader.GetString(11),
                 reader.GetString(12),
-                CleanOrNull(reader.IsDBNull(13) ? null : reader.GetString(13), MaxNameLength)));
+                CleanOrNull(reader.IsDBNull(13) ? null : reader.GetString(13), MaxNameLength),
+                AttributesOmitted: reader.GetBoolean(14)));
         }
         return spans;
     }
