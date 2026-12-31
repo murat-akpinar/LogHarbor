@@ -145,6 +145,28 @@ public sealed class EventEndpointsTests : IAsyncLifetime
         Assert.False(string.IsNullOrEmpty(invalid.GetProperty("error").GetString()));
     }
 
+    // the parser's limits only help if SQLite accepts everything below them: it has its own
+    // ceiling on how deep an expression may nest
+    [Fact]
+    public async Task Search_RunsTheLargestFilterTheParserAllows()
+    {
+        var chain = string.Join(" and ", Enumerable.Repeat("@Level = 'Error'", 200));
+        var filter = string.Concat(Enumerable.Repeat("not (", 32)) + chain + new string(')', 32);
+
+        var page = await GetPage($"/api/events?filter={Uri.EscapeDataString(filter)}");
+
+        // an even number of nots cancels out, leaving the two seeded errors
+        Assert.Equal(2, page.GetProperty("events").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Validate_ReportsTooDeepAFilter_InsteadOfRunningIt()
+    {
+        var result = await Post("/api/query/validate", new { filter = new string('(', 33) + "A = 1" + new string(')', 33) });
+
+        Assert.False(result.GetProperty("valid").GetBoolean());
+    }
+
     private async Task<JsonElement> GetPage(string url)
     {
         var response = await _client.GetAsync(url);

@@ -100,4 +100,8 @@ UserId = 42
 --- ERRORS ---
 
 Parser reports: error message + character position.
-Unknown @ field, unbalanced parens, bad operator -> 400 from /api/query/validate.
+Unknown @ field, unbalanced parens, bad operator -> 400 from the endpoint that takes the
+filter; /api/query/validate answers 200 with { valid: false, error, position }.
+
+A filter is also refused past these limits, which keep one filter from exhausting the server:
+  10,000 characters, 32 levels of nested parentheses, 200 conditions joined with and/or

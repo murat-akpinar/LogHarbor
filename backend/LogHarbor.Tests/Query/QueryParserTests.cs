@@ -186,6 +186,59 @@ public sealed class QueryParserTests
         Assert.Equal(position, ex.Position);
     }
 
+    // recursion depth follows the nesting, and a stack overflow cannot be caught: it ends the process
+    [Fact]
+    public void Rejects_NestingPastTheLimit()
+    {
+        var ex = Assert.Throws<QueryParseException>(
+            () => QueryParser.Parse(new string('(', 33) + "A = 1" + new string(')', 33)));
+
+        Assert.Equal("too many nested parentheses (limit 32)", ex.Message);
+        Assert.Equal(32, ex.Position);
+    }
+
+    // a flat chain builds a tree as deep as it is long, which the SQL translator then walks
+    [Theory]
+    [InlineData("and")]
+    [InlineData("or")]
+    public void Rejects_MoreConditionsThanTheLimit(string keyword)
+    {
+        var ex = Assert.Throws<QueryParseException>(
+            () => QueryParser.Parse(string.Join($" {keyword} ", Enumerable.Repeat("A = 1", 201))));
+
+        Assert.Equal("too many conditions (limit 200)", ex.Message);
+    }
+
+    [Fact]
+    public void Rejects_FilterLongerThanTheLimit()
+    {
+        var ex = Assert.Throws<QueryParseException>(
+            () => QueryParser.Parse($"'{new string('a', 9_999)}'"));
+
+        Assert.Equal("filter is too long (limit 10000 characters)", ex.Message);
+        Assert.Equal(10_000, ex.Position);
+    }
+
+    // the message quotes the filter and ends up in the server log through the live-tail hub
+    [Fact]
+    public void ErrorMessage_IsCappedAndOnOneLine()
+    {
+        var ex = Assert.Throws<QueryParseException>(
+            () => QueryParser.Parse($"A 'first\nfail: forged {new string('x', 5_000)}'"));
+
+        Assert.DoesNotContain('\n', ex.Message);
+        Assert.True(ex.Message.Length <= 200, $"message was {ex.Message.Length} characters");
+        Assert.Equal(2, ex.Position);
+    }
+
+    [Fact]
+    public void SiblingParentheses_DoNotCountAsNesting()
+    {
+        var node = QueryParser.Parse(string.Join(" and ", Enumerable.Repeat("(A = 1)", 40)));
+
+        Assert.IsType<AndNode>(node);
+    }
+
     [Fact]
     public void Rejects_LoneProperty()
     {

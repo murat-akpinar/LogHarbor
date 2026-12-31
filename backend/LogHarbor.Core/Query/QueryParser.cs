@@ -38,8 +38,18 @@ public sealed class QueryParser
         ["SpanId"] = "span_id",
     };
 
+    // The parser and SqlTranslator are recursive, and a stack overflow cannot be caught: one filter
+    // from a read-only account used to end the whole process. Nesting bounds the parser, the number
+    // of and/or bounds the tree the translator walks. Together they also stay under SQLite's own
+    // expression depth limit of 1000.
+    private const int MaxLength = 10_000;
+    private const int MaxNesting = 32;
+    private const int MaxConditions = 200;
+
     private readonly List<Token> _tokens;
     private int _index;
+    private int _nesting;
+    private int _conditions = 1;
 
     private QueryParser(List<Token> tokens) => _tokens = tokens;
 
@@ -47,6 +57,10 @@ public sealed class QueryParser
 
     public static QueryNode Parse(string filter)
     {
+        if (filter.Length > MaxLength)
+        {
+            throw new QueryParseException($"filter is too long (limit {MaxLength} characters)", MaxLength);
+        }
         var parser = new QueryParser(QueryTokenizer.Tokenize(filter));
         var node = parser.ParseOr();
         if (parser.Current.Type != TokenType.End)
@@ -61,6 +75,7 @@ public sealed class QueryParser
         var left = ParseAnd();
         while (IsKeyword("or"))
         {
+            CountCondition();
             _index++;
             left = new OrNode(left, ParseAnd());
         }
@@ -72,10 +87,19 @@ public sealed class QueryParser
         var left = ParseNot();
         while (IsKeyword("and"))
         {
+            CountCondition();
             _index++;
             left = new AndNode(left, ParseNot());
         }
         return left;
+    }
+
+    private void CountCondition()
+    {
+        if (++_conditions > MaxConditions)
+        {
+            throw new QueryParseException($"too many conditions (limit {MaxConditions})", Current.Position);
+        }
     }
 
     private QueryNode ParseNot()
@@ -92,6 +116,10 @@ public sealed class QueryParser
     {
         if (Current.Type == TokenType.LParen)
         {
+            if (++_nesting > MaxNesting)
+            {
+                throw new QueryParseException($"too many nested parentheses (limit {MaxNesting})", Current.Position);
+            }
             _index++;
             var inner = ParseOr();
             if (Current.Type != TokenType.RParen)
@@ -99,6 +127,7 @@ public sealed class QueryParser
                 throw new QueryParseException("expected ')'", Current.Position);
             }
             _index++;
+            _nesting--;
             return inner;
         }
         if (IsKeyword("has") && _tokens[_index + 1].Type == TokenType.LParen)

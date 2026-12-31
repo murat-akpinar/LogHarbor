@@ -1,10 +1,16 @@
 using System.Text;
+using LogHarbor.Core.Events;
 
 namespace LogHarbor.Core.Query;
 
 /// <summary>Filter could not be parsed; Position is the zero-based character offset.</summary>
-public sealed class QueryParseException(string message, int position) : Exception(message)
+/// <remarks>The message quotes the filter, which its author chose, and reaches the server log when
+/// the live-tail hub refuses it, so it is cut and cleaned here for every caller.</remarks>
+public sealed class QueryParseException(string message, int position)
+    : Exception(DisplayName.Clean(message, MaxMessageLength))
 {
+    private const int MaxMessageLength = 200;
+
     public int Position { get; } = position;
 }
 
