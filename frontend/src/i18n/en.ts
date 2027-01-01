@@ -24,6 +24,7 @@ export const en = {
     close: 'Close',
     dismiss: 'Dismiss',
     retry: 'Try again',
+    notLoaded: 'Not loaded',
     requestTimedOut: (seconds: number) => `No answer from the server in ${seconds} seconds.`,
   },
   onboarding: {

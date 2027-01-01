@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import type { CSSProperties } from 'react'
 import { useHistogram } from '../hooks/useStats'
+import { useI18n } from '../i18n'
 import { LEVELS } from '../lib/levels'
 import { barFill } from '../lib/series'
 
@@ -162,7 +163,17 @@ export function TrendLine({
 
 /** Mini trend over the selected range for any filter, one bar per bucket. */
 export function Sparkline({ filter, color, from, to }: { filter: string; color: string; from: string; to: string }) {
+  const { t } = useI18n()
   const histogram = useHistogram({ from, to, filter, buckets: SPARKLINE_BUCKETS })
+  // no role="alert": a page holds dozens of these, and one outage would be read out for each row
+  if (histogram.error) {
+    return (
+      <span title={histogram.error.message} className="flex h-5 w-24 items-center text-xs whitespace-nowrap text-level-error">
+        {t.common.notLoaded}
+      </span>
+    )
+  }
+
   const totals = (histogram.data?.buckets ?? []).map((bucket) =>
     LEVELS.reduce((total, level) => total + bucket.counts[level], 0),
   )

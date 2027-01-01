@@ -162,6 +162,35 @@ it('keeps the error of an opened exception on screen', async () => {
   expect(await secondsWithout(() => isShown(SERVER_DOWN) && !isShown('Loading…'))).toBe(0)
 })
 
+/** One exception in the table; `trend` answers for the mini chart of its row. */
+const answerWithException = (trend: Answer): Answer => async (url, signal) => {
+  if (url.includes('/histogram')) return trend(url, signal)
+  const exception = { type: 'Boom', count: 3, firstSeen: CALL.timestamp, lastSeen: CALL.timestamp }
+  return Response.json({ exceptions: [exception], errors: [] })
+}
+const answerWithCount = (Error: number): Answer => async () =>
+  Response.json({
+    buckets: [{ start: CALL.timestamp, counts: { Verbose: 0, Debug: 0, Information: 0, Warning: 0, Error, Fatal: 0 } }],
+  })
+const areBarsShown = () => document.querySelector('tbody [data-trend]') !== null
+
+it('says that a mini chart could not be read, instead of drawing a row with no activity', async () => {
+  answer = answerWithException(answerWithCount(3))
+  renderPage(ErrorsPage, '/errors')
+  await pass(5)
+  expect(areBarsShown()).toBe(true)
+
+  answer = answerWithException(refuse)
+  await pass(14) // the window moves after five, and its retries take seven
+  expect(await secondsWithout(() => isShown('Not loaded') && !areBarsShown())).toBe(0)
+  expect(screen.getByText('Not loaded').title).toBe(SERVER_DOWN)
+
+  answer = answerWithException(answerWithCount(0)) // no activity is an answer
+  await pass(11)
+  expect(isShown('Not loaded')).toBe(false)
+  expect(areBarsShown()).toBe(true)
+})
+
 it('shows neither the calls nor the error of one query under another', async () => {
   answer = answerWithQuery(answerWithCall)
   renderPage(PerformancePage, '/performance?tab=queries')

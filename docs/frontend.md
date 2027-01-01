@@ -82,7 +82,8 @@ frontend/src/
                 every 10 seconds, and the error would leave with the old one (useStandingError). On the
                 stats pages it takes the place of the numbers once the retries are over or the window
                 moves on, so old numbers do not pass for current ones (useStatsQuery in useStats). The
-                last calls of a query and the latest occurrence of an exception do the same (useLatestEvents)
+                last calls of a query and the latest occurrence of an exception do the same (useLatestEvents).
+                A row's sparkline says "Not loaded" in the space of its bars, with the reason in its title
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
   pages/        EventsPage, DashboardPage, ErrorsPage, PerformancePage, AlertsPage,
                 SettingsPage, ...
