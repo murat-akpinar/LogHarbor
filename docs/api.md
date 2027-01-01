@@ -471,12 +471,33 @@ PUT /api/settings/ldap
   Saving enabled=true turns authentication on for the whole server even with no local
   accounts, and takes effect without a restart. Turning it off is a 400 while there is no
   local admin: nothing else would keep authentication on, and the server would open.
-  200: the saved settings
+  200: the saved settings. The CA certificate below is neither part of this body nor
+  changed by it.
+
+GET /api/settings/ldap/certificate
+  Admin only, like everything under /api/settings/ldap. The CA certificate(s) the directory's
+  own certificate is checked against (docs/ldap.md).
+  200: { certificates: [ { subject, issuer, notBefore, notAfter, sha256 } ] }
+  Empty list = none uploaded. Times are UTC; sha256 is the fingerprint in hex without colons.
+  500 when the stored one is damaged; sign-in is refused until it is replaced or deleted.
+
+PUT /api/settings/ldap/certificate
+  Admin only. Body: the file's raw bytes, PEM or DER, at most 64 KB; no form, no file name.
+  PEM may hold up to 5 certificates (a root and its intermediates), and each must pass.
+  Replaces what was stored and takes effect on the next sign-in, without a restart.
+  200: same shape as the GET. 400 with errors.certificate saying which: empty, too large,
+  holds a private key (PEM key or PKCS#12), not a certificate, not a CA, expired, not valid
+  yet, or too many certificates. A refused file leaves the stored one in place.
+
+DELETE /api/settings/ldap/certificate
+  Admin only. 204, also when there was none.
 
 POST /api/settings/ldap/test
-  Admin only. Body: { username, password, settings? }. Asks the directory what it would
+  Admin only. Body: { username, password, settings?, certificate? }. Asks the directory what it would
   say about these credentials and creates NO session. Uses `settings` when sent, so the
   Settings card can test what is on screen before saving; falls back to the stored ones.
+  `certificate` is a CA certificate file not uploaded yet, base64, checked like the PUT above
+  (same 400) and not saved; without it the stored certificate is used, with `settings` or not.
   200: { bound, succeeded, role, groups, detail }
   `detail` names the reason a sign-in would fail — safe here and nowhere else, because
   this endpoint is admin-only. The login path answers 401 with none of it.

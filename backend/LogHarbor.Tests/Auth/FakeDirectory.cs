@@ -1,6 +1,8 @@
 using System.Formats.Asn1;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
 namespace LogHarbor.Tests.Auth;
@@ -24,6 +26,9 @@ internal sealed class FakeDirectory : IDisposable
         _ = AcceptAsync();
     }
 
+    /// <summary>When set, the directory speaks LDAPS and shows this certificate.</summary>
+    public X509Certificate2? Certificate { get; init; }
+
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
     public void Dispose() => _listener.Stop();
@@ -46,7 +51,7 @@ internal sealed class FakeDirectory : IDisposable
     private async Task ServeAsync(TcpClient client)
     {
         using var connection = client;
-        var stream = connection.GetStream();
+        await using var stream = await OpenStreamAsync(connection);
         var buffer = new byte[64 * 1024];
         var filled = 0;
         int read;
@@ -64,6 +69,17 @@ internal sealed class FakeDirectory : IDisposable
                 filled -= length;
             }
         }
+    }
+
+    private async Task<Stream> OpenStreamAsync(TcpClient connection)
+    {
+        if (Certificate is null)
+        {
+            return connection.GetStream();
+        }
+        var tls = new SslStream(connection.GetStream());
+        await tls.AuthenticateAsServerAsync(Certificate);
+        return tls;
     }
 
     private static Asn1Tag Application(int number) => new(TagClass.Application, number, isConstructed: true);

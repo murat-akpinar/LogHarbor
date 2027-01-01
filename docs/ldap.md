@@ -88,6 +88,36 @@ Plain `ldap://` puts a domain password on the wire, so the Connection field defa
 and the plain option carries a warning. Prefer StartTLS or LDAPS on any network you do not
 already trust end to end.
 
+### Upload the directory's CA certificate
+
+This is the answer for a directory whose certificate comes from an internal CA: the connection
+stays verified, and it works from the next sign-in without a restart. There is no field for it on
+the card yet; an admin session sends the file to the API (docs/api.md):
+
+```
+curl -b cookies.txt -T corp-root-ca.cer https://logharbor.example/api/settings/ldap/certificate
+```
+
+* PEM and DER are both accepted (`.pem`, `.crt`, `.cer`), and a PEM may hold the root together
+  with its intermediates, up to five certificates. Every one of them becomes trusted, so each has
+  to be a CA certificate that is valid today.
+* Send the certificate of the **authority**, not the directory's own, and never a file with a
+  private key in it: both are refused.
+* Only the connection to the directory trusts it. It is stored in the database, so the backup
+  carries it.
+* The name in the **Server** field still has to be in the directory's certificate.
+* If the stored certificate is damaged or cannot be handed to libldap (it needs a writable temp
+  directory), sign-in is refused and the log says so. It never continues unverified.
+* It does not override **Accept an untrusted certificate**: a server started with that on verifies
+  nothing. Turn it off and restart once.
+* On Windows the uploaded certificate is not used; install it in the system store there.
+
+Measured 2027-01-01 from the shipped image against a local OpenLDAP with its own CA, over LDAPS and
+StartTLS: the right CA signs in, another CA or none is refused with the errors below. Not measured
+against Active Directory.
+
+### Accepting an untrusted certificate
+
 **Accept an untrusted certificate** exists for self-signed test directories. It keeps the
 connection encrypted but stops it proving who is on the other end, so it should not survive
 into production.
@@ -137,8 +167,9 @@ refused *certificate* and an absent one are indistinguishable from the message a
   connection and then closes it without sending a certificate. Fix it on the directory —
   AD CS issues these automatically — and this card needs no change beyond the port.
 * **The directory has a certificate nobody trusts** (self-signed, or an internal CA the
-  container does not know). That is what "accept an untrusted certificate" plus a restart is
-  for.
+  container does not know). Upload the CA's certificate, as above. A self-signed certificate that
+  is not a CA itself cannot be uploaded; that is what "accept an untrusted certificate" plus a
+  restart is for.
 
 If you turn the setting on and press **Test** before restarting, and the directory was in fact
 rejecting the certificate, that is exactly what you will still see — so the test button adds
@@ -146,9 +177,6 @@ rejecting the certificate, that is exactly what you will still see — so the te
 for a network fault. Confirmed 2026-08-09: with the setting off in the running process and on
 in the test request, the self-signed directory answered `LDAP error 81` *followed by* that
 sentence, which is the one thing that tells you to restart rather than to check the network.
-
-The better answer for anything long-lived is to install the directory's CA certificate into the
-container's trust store and leave this off.
 
 ## Nested groups
 

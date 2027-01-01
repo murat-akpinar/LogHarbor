@@ -65,6 +65,9 @@ public sealed class AuthServiceTests : IDisposable
         public Task SaveLdapSettingsAsync(LdapSettings settings, CancellationToken cancellationToken = default) =>
             inner.SaveLdapSettingsAsync(settings, cancellationToken);
 
+        public Task SaveLdapCertificateAsync(string? pem, CancellationToken cancellationToken = default) =>
+            inner.SaveLdapCertificateAsync(pem, cancellationToken);
+
         public Task<ArchiveSettings> GetArchiveSettingsAsync(CancellationToken cancellationToken = default) =>
             inner.GetArchiveSettingsAsync(cancellationToken);
 

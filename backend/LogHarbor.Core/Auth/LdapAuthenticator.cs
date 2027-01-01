@@ -116,6 +116,15 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             return LdapAuthResult.Failed(
                 $"LDAP error {exception.ErrorCode}: {exception.Message}{PendingRestartHint(settings)}");
         }
+        catch (LdapCertificateException exception)
+        {
+            return LdapAuthResult.Failed($"the stored CA certificate cannot be read: {exception.Message}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return LdapAuthResult.Failed(
+                $"the stored CA certificate could not be handed to the LDAP library: {exception.Message}");
+        }
         catch (Exception exception) when (exception is DirectoryOperationException
                                               or InvalidOperationException or COMException)
         {
@@ -150,7 +159,39 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
               + "was turned on, and on Linux that setting only takes effect at startup"
             : "";
 
+    /// <summary>
+    /// Connects, checking the directory against the uploaded CA certificate when there is one.
+    /// </summary>
+    /// <remarks>
+    /// libldap takes trusted certificates only as files. The image's libldap is built on GnuTLS
+    /// and reads the folder when the TLS context is made; it is kept until the handshake is over so
+    /// that nothing here depends on that moment. One built on OpenSSL is untested. On Windows the certificate belongs in the system store; the
+    /// option does not exist there, and the connection is verified against that store as before.
+    /// </remarks>
     private static LdapConnection Connect(LdapSettings settings)
+    {
+        if (settings.CaCertificatePem is null || settings.Security == LdapSecurity.None
+            || OperatingSystem.IsWindows())
+        {
+            return Open(settings, trustedCertificates: null);
+        }
+
+        // libldap skips a file it cannot read, and the sign-in would then blame the network
+        LdapCertificates.Describe(settings.CaCertificatePem);
+        // random name, readable by this account alone
+        var folder = Directory.CreateTempSubdirectory("logharbor-ldap-ca-");
+        try
+        {
+            File.WriteAllText(Path.Combine(folder.FullName, "ca.pem"), settings.CaCertificatePem);
+            return Open(settings, folder.FullName);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    private static LdapConnection Open(LdapSettings settings, string? trustedCertificates)
     {
         var connection = new LdapConnection(new LdapDirectoryIdentifier(settings.Host, settings.Port))
         {
@@ -171,6 +212,12 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         if (settings.Security == LdapSecurity.Ldaps)
         {
             connection.SessionOptions.SecureSocketLayer = true;
+        }
+        if (trustedCertificates is not null && !OperatingSystem.IsWindows())
+        {
+            connection.SessionOptions.TrustedCertificatesDirectory = trustedCertificates;
+            // without a context of its own the connection keeps the process-wide one
+            connection.SessionOptions.StartNewTlsSessionContext();
         }
 
         connection.Bind(new NetworkCredential());  // anonymous, so StartTLS can negotiate first

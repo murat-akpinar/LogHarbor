@@ -7,6 +7,7 @@ public sealed class SqliteSettingsStore : ISettingsStore
 {
     private const string ArchiveKey = "archive";
     private const string LdapKey = "ldap";
+    private const string LdapCertificateKey = "ldap-certificate";
     private const string RedactionKey = "redaction";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
@@ -32,12 +33,20 @@ public sealed class SqliteSettingsStore : ISettingsStore
     /// <summary>Unconfigured reads back as the disabled default, so an install that never opened
     /// the card behaves exactly like one that opened it and left LDAP off.</summary>
     public async Task<LdapSettings> GetLdapSettingsAsync(CancellationToken cancellationToken = default)
-        => await LoadAsync(LdapKey, cancellationToken) is { } json
+    {
+        var settings = await LoadAsync(LdapKey, cancellationToken) is { } json
             ? JsonSerializer.Deserialize<LdapSettings>(json, JsonOptions) ?? new LdapSettings()
             : new LdapSettings();
+        return settings with { CaCertificatePem = await LoadAsync(LdapCertificateKey, cancellationToken) };
+    }
 
     public Task SaveLdapSettingsAsync(LdapSettings settings, CancellationToken cancellationToken = default)
         => SaveAsync(LdapKey, JsonSerializer.Serialize(settings, JsonOptions), cancellationToken);
+
+    public Task SaveLdapCertificateAsync(string? pem, CancellationToken cancellationToken = default)
+        => pem is null
+            ? DeleteAsync(LdapCertificateKey, cancellationToken)
+            : SaveAsync(LdapCertificateKey, pem, cancellationToken);
 
     /// <summary>Unconfigured reads back as the empty list, which is the same as configured and
     /// left empty: nothing is redacted either way.</summary>
@@ -56,6 +65,15 @@ public sealed class SqliteSettingsStore : ISettingsStore
         command.CommandText = "SELECT value FROM settings WHERE key = @key;";
         command.Parameters.AddWithValue("@key", key);
         return (string?)await command.ExecuteScalarAsync(cancellationToken);
+    }
+
+    private async Task DeleteAsync(string key, CancellationToken cancellationToken)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM settings WHERE key = @key;";
+        command.Parameters.AddWithValue("@key", key);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private async Task SaveAsync(string key, string value, CancellationToken cancellationToken)

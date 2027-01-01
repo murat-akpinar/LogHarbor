@@ -64,6 +64,12 @@ public sealed record LdapSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SessionStamp { get; init; }
 
+    /// <summary>The CA certificate(s) the directory's certificate is checked against; null leaves
+    /// that to the system's own list. Kept under a settings key of its own and joined in by the
+    /// store, so saving these settings can neither drop it nor bring back an old one.</summary>
+    [JsonIgnore]
+    public string? CaCertificatePem { get; init; }
+
     public bool UsesDnBind => UserDnPattern.Length > 0;
 
     /// <summary>What to bind as, or null when neither bind form is configured.</summary>

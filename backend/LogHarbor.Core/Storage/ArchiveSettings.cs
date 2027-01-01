@@ -31,10 +31,15 @@ public interface ISettingsStore
 
     Task SaveArchiveSettingsAsync(ArchiveSettings settings, CancellationToken cancellationToken = default);
 
-    /// <summary>Directory sign-in configuration. Holds no password — see LdapSettings.</summary>
+    /// <summary>Directory sign-in configuration, CA certificate included. Holds no password — see
+    /// LdapSettings.</summary>
     Task<Auth.LdapSettings> GetLdapSettingsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Leaves the CA certificate alone; SaveLdapCertificateAsync is the only way to change it.</summary>
     Task SaveLdapSettingsAsync(Auth.LdapSettings settings, CancellationToken cancellationToken = default);
+
+    /// <param name="pem">Null removes the certificate.</param>
+    Task SaveLdapCertificateAsync(string? pem, CancellationToken cancellationToken = default);
 
     /// <summary>Property names dropped on the way in. Empty (the shipped state) means none.</summary>
     Task<RedactionSettings> GetRedactionSettingsAsync(CancellationToken cancellationToken = default);

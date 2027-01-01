@@ -36,7 +36,7 @@ One file per feature group. Handlers stay thin; logic belongs in Core (rules.md)
   /api/apikeys                      ApiKeyEndpoints.cs     ingestion keys
   /api/auth                         AuthEndpoints.cs       login, logout, status, password change
   /api/users                        UserEndpoints.cs       accounts (admin/viewer)
-  /api/settings                     SettingsEndpoints.cs   archive, redaction, LDAP (+ LDAP test)
+  /api/settings                     SettingsEndpoints.cs   archive, redaction, LDAP (+ test, CA certificate)
   /api/archive                      ArchiveEndpoints.cs    segments, hydrate, forecast
   /api/admin/backup                 BackupEndpoints.cs     database download
   /api/search/suggest               SuggestEndpoints.cs    filter autocomplete
@@ -79,7 +79,8 @@ Analysis/   FindingScanner.cs, Baseline.cs, Finding.cs -> the findings layer (no
             TrafficSummary.cs -> all traces of a window merged into one map (/api/stats/traffic)
 Alerting/   AlertEvaluator.cs -> does a rule fire right now
 Archiving/  Archiver.cs (Brotli segments), StorageForecast.cs
-Auth/       PasswordHasher.cs (PBKDF2), LdapAuthenticator.cs + LdapSettings.cs
+Auth/       PasswordHasher.cs (PBKDF2), LdapAuthenticator.cs + LdapSettings.cs,
+            LdapCertificates.cs (checks an uploaded CA certificate)
 Telemetry/  LogHarborMetrics.cs -> the custom meters
 Protos/     OTLP .proto definitions
 

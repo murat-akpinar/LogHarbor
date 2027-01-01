@@ -239,14 +239,19 @@ evidence of what the disk has been doing). GET /api/archive/forecast fits the la
 
 --- SETTINGS ---
 
-Key/value store for runtime-changeable settings; value is JSON.
-Two keys today; saved values override appsettings.json defaults.
+Key/value store for runtime-changeable settings; value is JSON
+unless noted. Saved values override appsettings.json defaults.
   archive  compressAfterDays, hydrationKeepDays, retentionDays, maxDatabaseBytes
   ldap     directory sign-in (docs/ldap.md): enabled, host, port, security, baseDn,
            upnSuffix, userDnPattern, adminGroup, viewerGroup, nestedGroups,
            allowInvalidCertificate. No password: LogHarbor binds as the user
            signing in, so there is nothing secret to store. A new key rather than a
            migration, which is the point of this table.
+  ldap-certificate
+           the directory's CA certificate(s), PEM text rather than JSON, rewritten from the
+           parsed upload. Absent when none is uploaded. A key of its own so that saving the
+           ldap settings and replacing the certificate cannot overwrite each other. Public
+           data, no private key; in the backup like the rest of this table.
 
 --- RETENTION & ARCHIVING ---
 

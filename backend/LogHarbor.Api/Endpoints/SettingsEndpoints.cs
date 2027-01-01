@@ -173,8 +173,26 @@ public static class SettingsEndpoints
                     title: "Invalid request", detail: "username and password are required.");
             }
 
-            // what is on screen, so the button works before saving; stored settings otherwise
-            var settings = request.Settings?.ToSettings() ?? await store.GetLdapSettingsAsync(cancellationToken);
+            string? unsavedCertificate = null;
+            if (request.Certificate is not null)
+            {
+                try
+                {
+                    unsavedCertificate = LdapCertificates.Import(request.Certificate);
+                }
+                catch (LdapCertificateException exception)
+                {
+                    return CertificateProblem(exception);
+                }
+            }
+
+            // what is on screen, so the button works before saving; stored settings otherwise.
+            // The certificate is not among the fields on screen, so it is added to either
+            var stored = await store.GetLdapSettingsAsync(cancellationToken);
+            var settings = (request.Settings?.ToSettings() ?? stored) with
+            {
+                CaCertificatePem = unsavedCertificate ?? stored.CaCertificatePem,
+            };
             // Enabled decides whether the login page offers LDAP, not whether a test may run
             var result = await ldap.AuthenticateAsync(
                 settings with { Enabled = true }, request.Username, request.Password, cancellationToken);
@@ -191,11 +209,64 @@ public static class SettingsEndpoints
                 detail = result.Failure,
             });
         });
+
+        MapLdapCertificate(group);
     }
+
+    private static void MapLdapCertificate(RouteGroupBuilder group)
+    {
+        group.MapGet("/ldap/certificate", async (ISettingsStore store, CancellationToken cancellationToken) =>
+        {
+            var pem = (await store.GetLdapSettingsAsync(cancellationToken)).CaCertificatePem;
+            try
+            {
+                return Results.Ok(new LdapCertificateResponse(pem is null ? [] : LdapCertificates.Describe(pem)));
+            }
+            catch (LdapCertificateException)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
+                    title: "The stored CA certificate cannot be read",
+                    detail: "Directory sign-in is refused until it is uploaded again or deleted.");
+            }
+        });
+
+        // the file's bytes and nothing else: a form would bring a file name along, and there is no use for one
+        group.MapPut("/ldap/certificate", async (
+            HttpRequest request, ISettingsStore store, CancellationToken cancellationToken) =>
+        {
+            var content = await RequestBody.ReadCappedAsync(request, LdapCertificates.MaxBytes, cancellationToken);
+            try
+            {
+                var pem = LdapCertificates.Import(content ?? throw LdapCertificates.TooLarge());
+                // described first: what cannot be shown must not be stored, sign-in reads it the same way
+                var response = new LdapCertificateResponse(LdapCertificates.Describe(pem));
+                await store.SaveLdapCertificateAsync(pem, cancellationToken);
+                return Results.Ok(response);
+            }
+            catch (LdapCertificateException exception)
+            {
+                return CertificateProblem(exception);
+            }
+        });
+
+        group.MapDelete("/ldap/certificate", async (ISettingsStore store, CancellationToken cancellationToken) =>
+        {
+            await store.SaveLdapCertificateAsync(null, cancellationToken);
+            return Results.NoContent();
+        });
+    }
+
+    private static IResult CertificateProblem(LdapCertificateException exception) =>
+        Results.ValidationProblem(new Dictionary<string, string[]> { ["certificate"] = [exception.Message] });
+
+    /// <summary>Empty when none is stored.</summary>
+    public sealed record LdapCertificateResponse(IReadOnlyList<LdapCertificateInfo> Certificates);
 
     private static LdapSettings WithoutStamp(LdapSettings settings) => settings with { SessionStamp = null };
 
-    public sealed record LdapTestRequest(string? Username, string? Password, LdapSettingsRequest? Settings);
+    /// <param name="Certificate">A CA certificate file that is not saved yet, base64 in JSON.</param>
+    public sealed record LdapTestRequest(
+        string? Username, string? Password, LdapSettingsRequest? Settings, byte[]? Certificate);
 
     public sealed record LdapSettingsRequest(
         bool? Enabled,
