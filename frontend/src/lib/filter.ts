@@ -49,10 +49,16 @@ function bareLiteral(value: number | bigint | boolean): string {
     : text
 }
 
-/** The same for a value the server sent as text, whose type is lost: what looks like a number is
- *  compared as one. */
+// how SQLite writes a number as text: 007 and 1.50 are not, so they were sent as text
+const NUMBER_AS_TEXT = /^-?(0|[1-9]\d*)(\.(0|\d*[1-9]))?$/
+
+/**
+ * The same for a row of a summary. The server groups by the value's text, so the row 42 counts
+ * the events that sent 42 and the ones that sent '42', and its filter has to find both.
+ */
 export function propertyEqualsText(property: string, text: string): string {
-  return /^-?\d+(\.\d+)?$/.test(text) ? `${property} = ${text}` : propertyEquals(property, text)
+  const asText = propertyEquals(property, text)
+  return NUMBER_AS_TEXT.test(text) ? `(${property} = ${text} or ${asText})` : asText
 }
 
 /**

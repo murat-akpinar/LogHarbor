@@ -18,7 +18,7 @@ import { Select } from '../components/ui/Select'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { formatTimestamp } from '../lib/dates'
 import { formatDuration } from '../lib/duration'
-import { quote } from '../lib/filter'
+import { propertyEqualsText } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
 import { visibleText } from '../lib/visibleText'
@@ -63,7 +63,7 @@ export function QueriesPage() {
   // master-detail: something is always selected once rows exist
   const selected = rows.find((row) => row.value === selectedValue) ?? rows[0] ?? null
 
-  const selectedFilter = selected ? `${property} = ${quote(selected.value)}` : ''
+  const selectedFilter = selected ? propertyEqualsText(property, selected.value) : ''
   const occurrences = useQuery({
     queryKey: ['query-occurrences', property, selected?.value, range],
     queryFn: () => getEvents({ filter: selectedFilter, from: range.from, to: range.to, count: 5 }),

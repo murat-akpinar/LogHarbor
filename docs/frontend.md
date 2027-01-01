@@ -577,9 +577,10 @@ Per-user activity table (/api/stats/user-activity): groups events by one
 user-identifying property (a text input picks it, default UserId) — total events,
 error % (Error+Fatal share, tinted red when non-zero), last seen, and a
 value-filtered sparkline. Events without the property stay off the page.
-Row click: navigates to Events filtered by that user for the range. The filter is
-numeric-aware — `UserId = 42` for numeric ids, `UserId = 'user-42'` for text — so
-the deep link and sparkline match how the value is stored.
+Row click: navigates to Events filtered by that user for the range. A row counts an id sent
+as a number and the same id sent as text together, so a numeric one is filtered as both,
+`(UserId = 42 or UserId = '42')`; anything else as text, `UserId = 'user-42'`. The dashboard's
+users panel and the Queries page do the same (propertyEqualsText in lib/filter.ts).
 
 Detail panel (right side, on row click): level badge + relative timestamp
 (absolute in the title, and again under it in full), identity chips for the

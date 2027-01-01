@@ -370,6 +370,35 @@ public sealed class StatsEndpointsTests : IAsyncLifetime
         Assert.Equal(1, row.GetProperty("errorCount").GetInt64());
     }
 
+    // the pages open a row with this filter: it has to find exactly the events the row counted
+    [Theory]
+    [InlineData("42", "(UserId = 42 or UserId = '42')", 2)]
+    [InlineData("1", "(UserId = 1 or UserId = '1')", 2)]
+    [InlineData("1.5", "(UserId = 1.5 or UserId = '1.5')", 2)]
+    [InlineData("007", "UserId = '007'", 1)]
+    public async Task UserActivity_RowFilterFindsTheEventsItCounts(string value, string filter, int expected)
+    {
+        // 2026-08-29: a day the shared seeds never touch
+        string[] ids = ["42", "\"42\"", "true", "\"1\"", "1.5", "\"1.5\"", "\"007\"", "7"];
+        var store = _factory.Services.GetRequiredService<IEventStore>();
+        await store.WriteBatchAsync([.. ids.Select(id => new Event(
+            0, "2026-08-29T10:00:00.0000000Z", "Information", "in", value,
+            $$"""{"UserId":{{id}},"Run":"{{value}}"}""", null, "2026-08-29T10:00:00.0000000Z"))]);
+        const string range = "from=2026-08-29T10:00:00Z&to=2026-08-29T11:00:00Z";
+        // the class shares one database, and each case seeds its own copy of the events
+        var run = $"Run = '{value}'";
+
+        var activity = await _client.GetFromJsonAsync<JsonElement>(
+            $"/api/stats/user-activity?{range}&filter={Uri.EscapeDataString(run)}");
+        var page = await _client.GetFromJsonAsync<JsonElement>(
+            $"/api/events?{range}&filter={Uri.EscapeDataString($"{run} and {filter}")}");
+
+        var row = activity.GetProperty("users").EnumerateArray()
+            .Single(u => u.GetProperty("value").GetString() == value);
+        Assert.Equal(expected, row.GetProperty("total").GetInt64());
+        Assert.Equal(expected, page.GetProperty("events").GetArrayLength());
+    }
+
     [Fact]
     public async Task Histogram_BucketsCountsByLevel()
     {

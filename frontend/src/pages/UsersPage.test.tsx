@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { ReactElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
@@ -6,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
 import { getHistogram, getUserActivity } from '../api/stats'
+import { UsersPanel } from '../components/dashboard/UsersPanel'
 import { UsersPage } from './UsersPage'
 
 vi.mock('../api/stats', () => ({
@@ -24,7 +26,7 @@ function Filter() {
   return <output>{new URLSearchParams(useLocation().search).get('filter')}</output>
 }
 
-function renderPage() {
+function renderPage(page: ReactElement = <UsersPage />) {
   localStorage.setItem('logharbor-lang', 'en')
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -32,7 +34,7 @@ function renderPage() {
       <LanguageProvider>
         <TimeRangeProvider>
         <MemoryRouter>
-          <UsersPage />
+          {page}
           <Filter />
         </MemoryRouter>
       </TimeRangeProvider>
@@ -63,15 +65,37 @@ it('draws each row its trend without asking for one', async () => {
   expect(strips[0].children).toHaveLength(3)
 })
 
-// the server sends every user as text, so the page can only tell a numeric id by its look
-it.each([
-  ['42', 'UserId = 42'],
+// the server groups by text, so one row counts the events that sent 42 and the ones that sent "42";
+// 007 and 1.50 can only have been sent as text, and as numbers they would be somebody else's
+const ROW_FILTERS = [
+  ['42', "(UserId = 42 or UserId = '42')"],
+  ['-7', "(UserId = -7 or UserId = '-7')"],
+  ['0', "(UserId = 0 or UserId = '0')"],
+  ['1.5', "(UserId = 1.5 or UserId = '1.5')"],
+  ['1.0', "(UserId = 1.0 or UserId = '1.0')"],
+  ['9007199254740993', "(UserId = 9007199254740993 or UserId = '9007199254740993')"],
+  ['007', "UserId = '007'"],
+  ['1.50', "UserId = '1.50'"],
   ["o'brien", "UserId = 'o''brien'"],
-])('opens the events of user %s', async (value, filter) => {
+]
+
+it.each(ROW_FILTERS)('opens every event the row of user %s counts', async (value, filter) => {
   vi.mocked(getUserActivity).mockResolvedValueOnce({
     users: [{ value, total: 1, errorCount: 0, lastSeen: '2026-07-24T10:00:00.000Z', trend: [1] }],
   })
   renderPage()
+  fireEvent.click(await screen.findByText(value))
+  expect(screen.getByRole('status').textContent).toBe(filter)
+})
+
+it.each(ROW_FILTERS)('opens the same events from the dashboard panel for user %s', async (value, filter) => {
+  renderPage(
+    <UsersPanel
+      users={[{ value, total: 1, errorCount: 0, lastSeen: '2026-07-24T10:00:00.000Z' }]}
+      from="2026-07-24T09:00:00Z"
+      to="2026-07-24T11:00:00Z"
+    />,
+  )
   fireEvent.click(await screen.findByText(value))
   expect(screen.getByRole('status').textContent).toBe(filter)
 })

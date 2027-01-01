@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import type { UserActivity } from '../../types'
 import { useI18n } from '../../i18n'
-import { quote } from '../../lib/filter'
+import { propertyEqualsText } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
 
@@ -13,17 +13,12 @@ interface UsersPanelProps {
 
 const USER_PROPERTY = 'UserId'
 
-// numeric ids compare as numbers, strings as quoted literals (mirrors UsersPage)
-function userFilter(value: string): string {
-  return /^-?\d+(\.\d+)?$/.test(value) ? `${USER_PROPERTY} = ${value}` : `${USER_PROPERTY} = ${quote(value)}`
-}
-
 export function UsersPanel({ users, from, to }: UsersPanelProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
 
   function openEvents(value: string) {
-    const params = new URLSearchParams({ from, to, filter: userFilter(value) })
+    const params = new URLSearchParams({ from, to, filter: propertyEqualsText(USER_PROPERTY, value) })
     navigate(`/events?${params.toString()}`)
   }
 

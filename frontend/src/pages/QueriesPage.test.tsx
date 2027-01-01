@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
+import { getEvents } from '../api/events'
+import { getHistogram, getQueries } from '../api/stats'
 import { QueriesPage } from './QueriesPage'
 
 vi.mock('../api/stats', () => ({
@@ -138,5 +140,24 @@ it('clicking another row swaps the detail pane', async () => {
   ;(await screen.findByTitle('UPDATE users SET seen = @p0')).click()
   await waitFor(() => {
     expect(document.querySelector('pre')?.textContent).toContain('UPDATE users SET seen')
+  })
+})
+
+// the query property is the reader's to pick, and a number sent in it was looked for as text
+it('finds the events of a numeric value whether it was sent as a number or as text', async () => {
+  vi.mocked(getQueries).mockResolvedValueOnce({
+    queries: [{
+      value: '42', connection: null, calls: 2, errorCount: 0, totalMs: null, avgMs: null, p95Ms: null,
+      lastSeen: '2026-07-25T10:00:00.000Z',
+    }],
+  })
+  renderPage()
+  const href = (await screen.findByText('Open in Events →')).getAttribute('href') ?? ''
+
+  const filter = "(commandText = 42 or commandText = '42')"
+  expect(new URLSearchParams(href.split('?')[1]).get('filter')).toBe(filter)
+  await waitFor(() => {
+    expect(vi.mocked(getEvents)).toHaveBeenCalledWith(expect.objectContaining({ filter }))
+    expect(vi.mocked(getHistogram)).toHaveBeenCalledWith(expect.objectContaining({ filter }))
   })
 })
