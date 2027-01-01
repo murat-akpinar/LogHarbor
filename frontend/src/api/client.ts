@@ -12,6 +12,15 @@ class RequestTimeoutError extends Error {}
 /** The session is gone: it ran out, or the account or its password changed. */
 export class UnauthorizedError extends Error {}
 
+const AUTH_STATUS = '/api/auth/status'
+let sessionEnded = () => {}
+
+/** Who to tell when a request finds no session. Here and not in React Query's caches, because some
+ * callers (a typed filter, the suggestions) ask without it. */
+export function onSessionEnded(tell: () => void) {
+  sessionEnded = tell
+}
+
 /** React Query's default of three retries, except after a timeout, where each one would add
  * another full wait before the page could say that anything is wrong, and without a session,
  * where each one only keeps the sign-in form away. */
@@ -54,7 +63,10 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   if (!response.ok) {
     const problem: ProblemDetails | null = await response.json().catch(() => null)
     const message = problemMessage(problem) ?? `Request failed: ${response.status}`
-    throw response.status === 401 ? new UnauthorizedError(message) : new Error(message)
+    if (response.status !== 401) throw new Error(message)
+    // not for the question itself: refused, it would be asked again without end
+    if (path !== AUTH_STATUS) sessionEnded()
+    throw new UnauthorizedError(message)
   }
   if (response.status === 204) {
     return undefined as T

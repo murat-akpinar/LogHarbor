@@ -1,18 +1,24 @@
 import { useEffect, useState } from 'react'
 import type { ComponentPropsWithoutRef, FormEvent, ReactNode } from 'react'
-import { useAuthStatus, useChangePassword, useLogin } from '../hooks/useAuth'
+import { useQueryClient } from '@tanstack/react-query'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { forgetLoaded, useAuthStatus, useChangePassword, useLogin } from '../hooks/useAuth'
 import { useI18n } from '../i18n'
 import type { Level, LoginMethod } from '../types'
 import { LEVEL_CODE, LEVEL_TEXT } from '../lib/levels'
 import { Button } from './ui/Button'
 import { Input } from './ui/Input'
 import { Card } from './ui/Card'
+import { ErrorState } from './ui/States'
 
 /** The tabs select a mode for this form, so they have to point at it. */
 const LOGIN_FORM_ID = 'login-form'
 
 /** A domain user should not have to re-pick LDAP every morning. */
 const METHOD_STORAGE_KEY = 'logharbor-login-method'
+
+/** Who was signed in in this tab: a reload of the sign-in form must not make the next account the first. */
+const LAST_USER_KEY = 'logharbor-last-user'
 
 function rememberedMethod(): LoginMethod {
   return localStorage.getItem(METHOD_STORAGE_KEY) === 'ldap' ? 'ldap' : 'standard'
@@ -113,18 +119,44 @@ function Shell({ title, subtitle, children }: { title: string; subtitle: string;
  * still has its seeded password — the API refuses everything else until that is done.
  */
 export function LoginGate({ children }: { children: ReactNode }) {
-  const { data: status, isLoading } = useAuthStatus()
+  const { data: status, error, refetch } = useAuthStatus()
   const { t } = useI18n()
+  const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  const queryClient = useQueryClient()
+  const user = status?.authenticated ? status.username : null
+  const [lastUser, setLastUser] = useState(() => sessionStorage.getItem(LAST_USER_KEY))
 
-  if (isLoading) {
-    return <p className="p-4 text-sm text-fg-muted">{t.common.loading}</p>
-  }
+  // Somebody else now, in this tab or in another one: what the last account loaded goes, and so
+  // does its address, which can hold a filter with a name in it. The same person stays in place.
+  const isSomebodyElse = user !== null && lastUser !== null && user !== lastUser
+  useEffect(() => {
+    if (user === null || user === lastUser) return
+    if (isSomebodyElse) {
+      forgetLoaded(queryClient)
+      if (pathname + search !== '/') {
+        // the router moves in its own time: opening now would run the old address once more
+        void navigate('/', { replace: true })
+        return
+      }
+    }
+    sessionStorage.setItem(LAST_USER_KEY, user)
+    setLastUser(user)
+  }, [user, lastUser, isSomebodyElse, pathname, search, navigate, queryClient])
+
+  // the app must not open on a guess: everything in it asks the same question on mounting, which
+  // put the gate back to loading and took the app down again, round and round
   if (!status) {
-    return <>{children}</>
+    return error ? (
+      <ErrorState message={error.message} onRetry={() => void refetch()} className="m-4" />
+    ) : (
+      <p className="p-4 text-sm text-fg-muted">{t.common.loading}</p>
+    )
   }
   if (!status.authenticated) {
     return <LoginForm />
   }
+  if (isSomebodyElse) return null
   if (status.mustChangePassword) {
     return <PasswordChangeForm />
   }

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
+import { MemoryRouter } from 'react-router-dom'
 import { LoginGate } from './LoginGate'
 
 const getAuthStatus = vi.fn()
@@ -16,6 +17,7 @@ vi.mock('../api/settings', () => ({
 
 afterEach(() => {
   cleanup()
+  sessionStorage.clear()
   document.documentElement.classList.remove('lit')
   vi.resetAllMocks()
 })
@@ -25,9 +27,11 @@ function renderGate() {
   return render(
     <QueryClientProvider client={client}>
       <LanguageProvider>
-        <LoginGate>
-          <p>signed in</p>
-        </LoginGate>
+        <MemoryRouter>
+          <LoginGate>
+            <p>signed in</p>
+          </LoginGate>
+        </MemoryRouter>
       </LanguageProvider>
     </QueryClientProvider>,
   )

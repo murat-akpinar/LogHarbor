@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { NavigationType, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import type { Event, Level } from '../types'
 import { buildExportUrl, getEvent } from '../api/events'
@@ -8,7 +8,7 @@ import { useHistogram } from '../hooks/useStats'
 import { useLiveTail } from '../hooks/useLiveTail'
 import { useSharedRange } from '../hooks/useLiveRange'
 import { useHealth } from '../hooks/useHealth'
-import { sumLevels } from '../lib/levels'
+import { LEVELS, sumLevels } from '../lib/levels'
 import { useSignals } from '../hooks/useSignals'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { extractHighlightTerms } from '../lib/highlight'
@@ -66,20 +66,33 @@ function isTypingTarget(target: EventTarget | null): boolean {
  * this page to another left the old filter standing: on a trace, the menu entry did nothing.
  */
 export function EventsPage() {
-  return <EventsView key={useLocation().key} />
+  const { key } = useLocation()
+  // the view rewriting its own address is not a visit
+  const isVisit = useNavigationType() !== NavigationType.Replace
+  const [visit, setVisit] = useState(key)
+  if (isVisit && visit !== key) setVisit(key)
+  return <EventsView key={visit} />
+}
+
+/** A time of the address, unless it is none: a link may be cut short or typed by hand. */
+function timeParam(params: URLSearchParams, name: string): string | null {
+  const value = params.get(name)
+  return value && !Number.isNaN(Date.parse(value)) ? value : null
 }
 
 function EventsView() {
   const { t } = useI18n()
   // reads dashboard/analysis deep links (?from=&to=&filter=) once, on first mount only
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const initialFilter = searchParams.get('filter') ?? ''
   const [searchText, setSearchText] = useState(initialFilter)
   // FilterBar seeds its chip state from initialText once; bumping the key remounts it
   // so a programmatic filter (View trace) shows up in the bar as well as the results
   const [filterSeed, setFilterSeed] = useState(0)
-  const [activeLevels, setActiveLevels] = useState<Set<Level>>(new Set())
+  const [activeLevels, setActiveLevels] = useState<Set<Level>>(
+    () => new Set(LEVELS.filter((level) => searchParams.get('level')?.split(',').includes(level))),
+  )
   const [activeSignalIds, setActiveSignalIds] = useState<Set<number>>(new Set())
   // The app's one window and its one live flag — see hooks/useLiveRange. Live means the same
   // thing here as everywhere else: the window rolls, and on this page the tail streams into it
@@ -101,12 +114,30 @@ function EventsView() {
   const [showHelp, setShowHelp] = useState(false)
 
   // ?from=&to= from a dashboard or analysis deep link sets the shared window, once
-  const deepFrom = searchParams.get('from')
-  const deepTo = searchParams.get('to')
+  const [deepFrom] = useState(() => timeParam(searchParams, 'from'))
+  const [deepTo] = useState(() => timeParam(searchParams, 'to'))
   useEffect(() => {
     if (deepFrom || deepTo) setRange({ from: deepFrom ?? undefined, to: deepTo ?? undefined })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // So a reload, a shared address and the way back show the same events. The window is left out on
+  // purpose (TimeRangeProvider); the one a link came with goes once the reader leaves it. Signals
+  // are left out too: an id outlives its signal, and without it the list silently shows more.
+  const isLinkedWindow = (deepFrom ?? undefined) === range.from && (deepTo ?? undefined) === range.to
+  const isOpened = useRef(false)
+  useEffect(() => {
+    if (!isOpened.current) {
+      isOpened.current = true
+      return
+    }
+    const next = new URLSearchParams()
+    if (searchText) next.set('filter', searchText)
+    if (activeLevels.size > 0) next.set('level', LEVELS.filter((level) => activeLevels.has(level)).join(','))
+    if (isLinkedWindow && deepFrom) next.set('from', deepFrom)
+    if (isLinkedWindow && deepTo) next.set('to', deepTo)
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
+  }, [searchText, activeLevels, isLinkedWindow, deepFrom, deepTo, searchParams, setSearchParams])
   const [columns, setColumns] = useLocalStorage<string[]>('logharbor.columns', [])
   const [relativeTime, setRelativeTime] = useLocalStorage<boolean>('logharbor.relativeTime', false)
 

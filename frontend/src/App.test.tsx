@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { api } from './api/client'
+import { getEvents, validateFilter } from './api/events'
 import { getAuthStatus, login } from './api/settings'
 import { deleteSignal, getSignals } from './api/signals'
 import { getSummary } from './api/stats'
@@ -26,6 +27,7 @@ vi.mock('./api/settings', () => ({
   changePassword: vi.fn(),
   createApiKey: vi.fn(),
   getApiKeys: vi.fn(async () => []),
+  getHealth: vi.fn(async () => ({ status: 'ok', eventCount: 1, dbSizeBytes: 0, freeDiskBytes: 0 })),
   revokeApiKey: vi.fn(),
 }))
 
@@ -100,6 +102,7 @@ function renderApp(path = '/') {
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  sessionStorage.clear()
   // resetAllMocks, not clearAllMocks: clear wipes recorded calls but leaves an
   // implementation an earlier test installed, which then answers every test after it
   // (found 2026-08-01 by running the suite with --sequence.shuffle)
@@ -283,6 +286,18 @@ describe('a session that ended while the page was open', () => {
     expect(await screen.findByRole('button', { name: /Sign in/ })).toBeDefined()
   })
 
+  // checking a typed filter goes to the server directly, not through React Query
+  it('asks for a sign-in when a typed filter can no longer be checked', async () => {
+    vi.mocked(validateFilter).mockImplementation((filter) => api.post('/api/query/validate', { filter }))
+    renderApp('/events')
+    const box = await screen.findByLabelText('Type a filter')
+    vi.mocked(getAuthStatus).mockResolvedValue(SIGNED_OUT)
+    fireEvent.change(box, { target: { value: 'StatusCode >= 500' } })
+    fireEvent.submit(box.closest('form')!)
+
+    expect(await screen.findByRole('button', { name: /Sign in/ })).toBeDefined()
+  })
+
   it('asks for a sign-in when something can no longer be saved', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.mocked(getSignals).mockResolvedValue([{ id: 1, title: 'Failures', filter: "@Level = 'Error'", createdAt: '' }])
@@ -320,6 +335,48 @@ describe('a session that ended while the page was open', () => {
     expect(screen.queryByText('Admin only')).toBeNull()
   })
 
+  // the address holds the filter, and a filter can name a person
+  it.each([
+    ['murat', '/'],
+    ['admin', '/events?filter=UserId+%3D+%2742%27'],
+  ])('signed in again as %s, the page is %s', async (username, address) => {
+    vi.mocked(validateFilter).mockImplementation((filter) => api.post('/api/query/validate', { filter }))
+    renderApp('/events?filter=UserId+%3D+%2742%27')
+    const box = await screen.findByLabelText('Type a filter')
+    vi.mocked(getAuthStatus).mockResolvedValue(SIGNED_OUT)
+    fireEvent.change(box, { target: { value: 'x = 1' } })
+    fireEvent.submit(box.closest('form')!)
+    const name = await screen.findByLabelText('Username')
+    const account = { username, role: 'viewer' as const, authenticated: true, mustChangePassword: false }
+    vi.mocked(login).mockImplementation(async () => {
+      vi.mocked(getAuthStatus).mockResolvedValue({ ...SIGNED_OUT, ...account })
+      return account
+    })
+    fireEvent.change(name, { target: { value: username } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } })
+    vi.mocked(getEvents).mockClear()
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/ }))
+
+    await screen.findByRole('link', { name: /Settings/ })
+    expect(window.location.pathname + window.location.search).toBe(address)
+    // the dashboard asks for events of its own; the last reader's filter is in none of them
+    const filters = vi.mocked(getEvents).mock.calls.map(([query]) => query.filter ?? '')
+    expect(filters.some((filter) => filter.includes('UserId'))).toBe(username === 'admin')
+  })
+
+  it('leaves the address of the last account after a reload of the sign-in form too', async () => {
+    renderApp('/events?filter=UserId+%3D+%2742%27')
+    await screen.findByRole('link', { name: /Settings/ })
+    cleanup()
+    vi.mocked(getAuthStatus).mockResolvedValue({
+      ...SIGNED_OUT, authenticated: true, username: 'murat', role: 'viewer',
+    })
+    render(<App />)
+
+    await screen.findByRole('link', { name: /Settings/ })
+    expect(window.location.pathname + window.location.search).toBe('/')
+  })
+
   // a proxy with a sign-in of its own answers 401 to everything, the question about the session too
   it('does not keep asking when the question itself is refused', async () => {
     vi.mocked(getAuthStatus).mockImplementation(() => api.get('/api/auth/status'))
@@ -344,5 +401,24 @@ describe('a session that ended while the page was open', () => {
 
     expect(await screen.findByText('Authentication required')).toBeDefined()
     expect(screen.getByLabelText<HTMLInputElement>('Username').value).toBe('murat')
+  })
+})
+
+// a restarting server, or a proxy that is up before it
+describe('a server that does not say who is signed in', () => {
+  it('says so once, offers to try again, and then opens', async () => {
+    vi.mocked(getAuthStatus).mockRejectedValue(new Error('Request failed: 502'))
+    renderApp('/')
+
+    expect(await screen.findByText('Request failed: 502')).toBeDefined()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(vi.mocked(getAuthStatus).mock.calls.length).toBe(1)
+
+    vi.mocked(getAuthStatus).mockResolvedValue({
+      authRequired: true, authenticated: true, username: 'admin', role: 'admin',
+      mustChangePassword: false, ldapEnabled: false,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeDefined()
   })
 })

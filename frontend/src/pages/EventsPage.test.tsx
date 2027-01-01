@@ -5,7 +5,7 @@ import { Link, MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
-import { getEvent, getEvents } from '../api/events'
+import { getEvent, getEvents, validateFilter } from '../api/events'
 import { getTraceEvents } from '../api/traces'
 import { startHydration } from '../api/archive'
 import type { Event } from '../types'
@@ -353,4 +353,58 @@ it('leaves the trace when the menu entry is clicked', async () => {
   fireEvent.click(screen.getByRole('link', { name: 'Menu' }))
 
   await waitFor(() => expect(vi.mocked(getEvents).mock.lastCall?.[0].filter ?? '').not.toContain(TRACE))
+})
+
+const address = () => new URLSearchParams(screen.getByTestId('address').textContent?.split('?')[1])
+const lastFilter = () => vi.mocked(getEvents).mock.lastCall?.[0].filter
+
+it('keeps the filter and the levels in the address, and opens with them', async () => {
+  vi.mocked(getEvents).mockResolvedValue({ events: [SAMPLE_EVENT], hasMore: false, archivedDays: [] })
+  vi.mocked(validateFilter).mockResolvedValue({ valid: true })
+  renderPage('/events')
+  const box = await screen.findByLabelText('Type a filter')
+  fireEvent.change(box, { target: { value: 'StatusCode >= 500' } })
+  fireEvent.submit(box.closest('form')!)
+  await waitFor(() => expect(address().get('filter')).toBe('StatusCode >= 500'))
+  fireEvent.click(screen.getByRole('button', { name: 'Error' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Fatal' }))
+  await waitFor(() => expect(Object.fromEntries(address())).toEqual({
+    filter: 'StatusCode >= 500', level: 'Error,Fatal',
+  }))
+  const asked = lastFilter()
+  const kept = screen.getByTestId('address').textContent!
+
+  cleanup()
+  vi.mocked(getEvents).mockClear()
+  renderPage(kept)
+  await waitFor(() => expect(lastFilter()).toBe(asked))
+  expect(asked).toContain("'Fatal'")
+})
+
+it('ignores a level in the address that does not exist', async () => {
+  vi.mocked(getEvents).mockResolvedValue({ events: [SAMPLE_EVENT], hasMore: false, archivedDays: [] })
+  renderPage('/events?level=Loud,Error')
+
+  await waitFor(() => expect(lastFilter()).toContain("'Error'"))
+  expect(lastFilter()).not.toContain('Loud')
+})
+
+// a reload would otherwise bring back a window the reader has left
+it('drops the window of a link from the address once another is chosen', async () => {
+  vi.mocked(getEvents).mockResolvedValue({ events: [SAMPLE_EVENT], hasMore: false, archivedDays: [] })
+  renderPage('/events?from=2026-07-17T09:00:00.000Z&to=2026-07-17T11:00:00.000Z')
+  await waitFor(() => expect(vi.mocked(getEvents).mock.lastCall?.[0].from).toBe('2026-07-17T09:00:00.000Z'))
+  expect(address().get('from')).toBe('2026-07-17T09:00:00.000Z')
+  fireEvent.click(screen.getByRole('button', { name: /^Live/ }))
+
+  await waitFor(() => expect(address().get('from')).toBeNull())
+})
+
+// it took the whole app down: there is nothing above the page to catch it
+it('opens with the usual window when a link names a time that is none', async () => {
+  vi.mocked(getEvents).mockResolvedValue({ events: [SAMPLE_EVENT], hasMore: false, archivedDays: [] })
+  renderPage('/events?from=yesterday&to=2026-13-45')
+
+  expect(await screen.findByText('hello there')).toBeDefined()
+  expect(vi.mocked(getEvents).mock.calls.map(([query]) => query.from)).not.toContain('yesterday')
 })

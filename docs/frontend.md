@@ -52,8 +52,11 @@ has no local accounts, and counting them alone left the whole server open. While
 login screen gates the whole SPA until the session cookie is issued (GET /api/auth/status
 drives this, and its ldapEnabled decides whether the login page's LDAP tab is usable).
 The gate asks once. When the session ends while a page is open, any request answered with 401 makes
-it ask again (UnauthorizedError in api/client.ts, handled in App.tsx), so the sign-in form comes up
-instead of "Authentication required" in every panel; a 401 is never retried.
+it ask again (onSessionEnded in api/client.ts, set in App.tsx), so the sign-in form comes up
+instead of "Authentication required" in every panel; a 401 is never retried. While the server does
+not say who is signed in, the gate shows that error with a retry and not the app. When another
+account is signed in than before in the same tab, the page goes to / and the cache is emptied
+first: the address can hold the last reader's filter.
 The login card carries a Standard / LDAP segmented control; the choice is remembered in
 localStorage, and a remembered LDAP choice falls back to Standard when the directory is
 switched off. A directory user has no row in the users table, so the Users page lists local
@@ -182,6 +185,10 @@ When the event carries a trace id, EventDetail shows it with a "View trace" butt
   request), the one Services and Errors link to (traceUrl in lib/trace.ts): the drawer closes and
   level chips and signals are cleared, so a trace looks the same wherever it was opened. Each
   visit to /events starts the page afresh, so the menu entry leaves a trace.
+The address holds what the list shows: ?filter= and ?level=Error,Fatal, rewritten in place as
+  they change, so a reload, a shared link and the back button bring the same events. Left out on
+  purpose: the time window (see the shared window below; the from/to a link came with stay until
+  another window is chosen) and signals, whose id in an old link may no longer exist.
 Trace timeline: when the search text is exactly @TraceId = '...' (what "View trace"
   applies), a waterfall panel renders above the list. Level chips and active signals
   keep narrowing the list underneath it but do not close the panel — they are AND-ed
