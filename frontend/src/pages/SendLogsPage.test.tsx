@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
@@ -39,7 +39,7 @@ vi.mock('../api/settings', () => ({
   changePassword: vi.fn(),
 }))
 
-const { createApiKey } = await import('../api/settings')
+const { createApiKey, getApiKeys } = await import('../api/settings')
 
 afterEach(() => {
   cleanup()
@@ -119,6 +119,37 @@ it('names an already-existing key in the snippet without inventing its token', a
   expect(screen.getByRole('option', { name: 'batch-jobs' })).toBeDefined()
   // naming a key is all it can do: the token behind it is stored only as a hash
   expect(snippets().some((text) => text.includes('<your-api-key>'))).toBe(true)
+})
+
+// the snippet is pasted into a terminal: a line break in the name would end the comment, and the
+// rest of the name would run as a command
+it('keeps a key name on its comment line, without hidden or direction characters', async () => {
+  vi.mocked(getApiKeys).mockResolvedValueOnce([{ ...KEYS[0], title: 'pro\u202Ed\ntouch /tmp/x' }])
+  renderPage()
+  const option = await screen.findByRole<HTMLOptionElement>('option', { name: /touch/ })
+  expect(option.textContent).toBe('prodtouch /tmp/x')
+
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: option.value } })
+
+  const otel = snippets().find((text) => text.includes('OTEL_EXPORTER_OTLP_ENDPOINT'))
+  expect(otel?.split('\n').slice(0, 2)).toEqual([
+    '# prodtouch /tmp/x',
+    `OTEL_EXPORTER_OTLP_ENDPOINT=${window.location.origin}`,
+  ])
+})
+
+// zsh, the macOS default, does not treat # as a comment when typed or pasted
+it('leaves no shell syntax from a key name in the snippet', async () => {
+  vi.mocked(getApiKeys).mockResolvedValueOnce([
+    { ...KEYS[0], title: 'ödeme-prod_1; touch /tmp/a $(touch /tmp/b) `touch /tmp/c` | sh && x > y' },
+  ])
+  renderPage()
+  const option = await screen.findByRole<HTMLOptionElement>('option', { name: /touch/ })
+
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: option.value } })
+
+  const otel = snippets().find((text) => text.includes('OTEL_EXPORTER_OTLP_ENDPOINT'))
+  expect(otel?.split('\n')[0]).toBe('# ödeme-prod_1 touch /tmp/a touch /tmp/b touch /tmp/c  sh  x  y')
 })
 
 it('tells a viewer to ask an admin instead of offering the create form', async () => {

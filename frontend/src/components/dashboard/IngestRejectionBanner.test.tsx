@@ -56,6 +56,19 @@ describe('IngestRejectionBanner', () => {
     expect(screen.getByText('line 1: missing or unparseable @t')).toBeTruthy()
   })
 
+  // the agent and the detail come from a request that was refused, so anyone can write them
+  it('shows names and details without hidden or direction characters', () => {
+    show([{
+      ...REJECTION, apiKeyTitle: 'check\u202Eout\u0007', lastDetail: 'li\u202Ene 1\u0007',
+      lastClient: '10.0\u202E.0.5', lastUserAgent: 'vec\u202Etor\u0007',
+    }])
+
+    for (const text of ['checkout', 'line 1', '10.0.0.5', 'vector']) {
+      expect(screen.getByText(text).textContent).toBe(text)
+    }
+    expect(document.body.textContent).not.toMatch(/[\p{Cc}\p{Cf}]/u)
+  })
+
   it('says so plainly when the request had no valid key', () => {
     show([{ ...REJECTION, apiKeyId: 0, apiKeyTitle: null, reason: 'unauthorized' }])
 

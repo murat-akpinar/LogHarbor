@@ -117,3 +117,11 @@ it('keeps the active underline inside its tab, so the lane grows no vertical scr
   // is enough to draw a scrollbar next to "Send logs"
   expect(underline.className.split(' ')).toContain('bottom-0')
 })
+
+it('names the signed-in account without hidden or direction characters', async () => {
+  vi.mocked(getAuthStatus).mockResolvedValue({ ...authStatus, username: 'ad\u202Emin\u0007' })
+  renderNav()
+
+  const button = await screen.findByRole('button', { name: 'Sign out' })
+  expect(button.getAttribute('title')).toBe('Signed in as admin (admin)')
+})

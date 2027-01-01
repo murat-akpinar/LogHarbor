@@ -21,6 +21,7 @@ import {
 import { formatBytes } from '../lib/bytes'
 import { formatTimestamp } from '../lib/dates'
 import { displayName } from '../lib/serviceMap'
+import { visibleLine } from '../lib/visibleText'
 import type { ArchiveSettings, CreatedApiKey } from '../types'
 import { ArchiveSegments } from '../components/ArchiveSegments'
 import { KeyValueList } from '../components/ui/KeyValueList'
@@ -147,7 +148,7 @@ function ApiKeysCard() {
           <tbody>
             {keys.map((key) => (
               <tr key={key.id} className="border-b border-border last:border-b-0">
-                <td className={TD_CLASS}>{key.title}</td>
+                <td className={TD_CLASS}>{visibleLine(key.title)}</td>
                 <td className="py-2 text-xs text-fg-muted">{formatTimestamp(key.createdAt, lang)}</td>
                 <td className="py-2">
                   <span className={key.isActive ? 'text-accent' : 'text-fg-muted'}>
@@ -392,7 +393,7 @@ export function SettingsPage() {
         {authStatus?.authRequired && (
           <div className="flex items-center gap-3">
             <span className="text-xs text-fg-muted">
-              {t.settings.signedInAs(authStatus.username ?? '', authStatus.role ?? '')}
+              {t.settings.signedInAs(displayName(authStatus.username ?? ''), authStatus.role ?? '')}
             </span>
             <Button variant="secondary" onClick={() => logoutMutation.mutate()}>
               {t.settings.signOut}

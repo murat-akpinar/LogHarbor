@@ -58,6 +58,9 @@ Deleting a signal, an alert rule or a user, and revoking an API key, asks first 
 and names the item. Saving archive settings asks too when they delete more than the stored ones:
 a shorter retention, a lower or newly set database size ceiling, or later or no compression
 while a ceiling is set. It compares with a fresh read, not with what the page loaded.
+API key names, usernames and the rejected-ingestion banner are shown without control and direction
+characters. In the snippets on /send a key name also loses everything but letters, digits, spaces
+and . _ : / - because they are pasted into a terminal, and zsh runs what follows a # comment.
 
 --- FOLDER STRUCTURE ---
 

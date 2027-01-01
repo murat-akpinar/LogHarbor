@@ -1,6 +1,7 @@
 import type { IngestRejection } from '../../types'
 import { useI18n } from '../../i18n'
 import { useLocalStorage } from '../../hooks/useLocalStorage'
+import { visibleLine, visibleText } from '../../lib/visibleText'
 import { Button } from '../ui/Button'
 
 /** The newest rejection the operator has already seen; anything after it opens the banner again. */
@@ -10,7 +11,7 @@ function Fact({ label, value, mono = false }: { label: string; value: string; mo
   return (
     <span className="flex min-w-0 items-baseline gap-1">
       <span className="shrink-0 text-fg-subtle">{label}</span>
-      <span className={`truncate text-fg ${mono ? 'font-mono' : ''}`}>{value}</span>
+      <span className={`truncate text-fg ${mono ? 'font-mono' : ''}`}>{visibleLine(value)}</span>
     </span>
   )
 }
@@ -98,7 +99,7 @@ export function IngestRejectionBanner({
 
             {rejection.lastDetail && (
               // the client's own payload can reach this string; React escapes it (rules.md)
-              <p className="mt-1 font-mono text-xs break-words text-fg-muted">{rejection.lastDetail}</p>
+              <p className="mt-1 font-mono text-xs break-words text-fg-muted">{visibleText(rejection.lastDetail)}</p>
             )}
           </li>
         ))}

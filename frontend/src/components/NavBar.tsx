@@ -1,6 +1,7 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useAuthStatus, useLogout } from '../hooks/useAuth'
 import { useI18n } from '../i18n'
+import { displayName } from '../lib/serviceMap'
 import { PageIcon } from './icons'
 import type { PageIconName } from './icons'
 import { Button } from './ui/Button'
@@ -158,7 +159,7 @@ export function NavBar() {
             onClick={() => logoutMutation.mutate()}
             disabled={logoutMutation.isPending}
             aria-label={t.settings.signOut}
-            title={t.settings.signedInAs(authStatus.username ?? '', authStatus.role ?? '')}
+            title={t.settings.signedInAs(displayName(authStatus.username ?? ''), authStatus.role ?? '')}
             className="px-2 py-1"
           >
             <SignOutIcon />

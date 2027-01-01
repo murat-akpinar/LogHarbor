@@ -7,6 +7,7 @@ import type { CreatedApiKey } from '../types'
 import { useIsAdmin } from '../hooks/useAuth'
 import { KEY_PLACEHOLDER, SEND_OPTIONS } from '../lib/sendSnippets'
 import type { SendOption } from '../lib/sendSnippets'
+import { displayName } from '../lib/serviceMap'
 import { useI18n } from '../i18n'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
@@ -16,6 +17,10 @@ import { Select } from '../components/ui/Select'
 import { CopyButton } from '../components/detail/CopyButton'
 
 const API_KEYS_KEY = ['apikeys']
+
+// The name is pasted into a terminal, and zsh runs what follows a # unless told otherwise, so only
+// characters that mean nothing to a shell stay.
+const SHELL_SYNTAX = /[^\p{L}\p{N} ._:/-]/gu
 
 /**
  * How to get data in, as a choice rather than a manual.
@@ -87,7 +92,7 @@ export function SendLogsPage() {
                 </option>
                 {(keys.data ?? []).map((key) => (
                   <option key={key.id} value={key.title}>
-                    {key.title}
+                    {displayName(key.title)}
                   </option>
                 ))}
               </Select>
@@ -174,7 +179,7 @@ function OptionCard({
   const { t } = useI18n()
   const pickIf = { otel: t.send.otelPickIf, serilog: t.send.serilogPickIf, http: t.send.httpPickIf }[option.id]
   const body = option.snippet(origin, token ?? KEY_PLACEHOLDER)
-  const snippet = pickedTitle && !token ? `# ${pickedTitle}\n${body}` : body
+  const snippet = pickedTitle && !token ? `# ${displayName(pickedTitle).replace(SHELL_SYNTAX, '')}\n${body}` : body
 
   return (
     <SectionBlock title={option.name} index={index} className="flex flex-col">

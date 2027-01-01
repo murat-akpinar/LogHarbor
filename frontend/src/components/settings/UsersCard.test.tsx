@@ -97,3 +97,10 @@ it('deletes an account only after a confirmation that names it', () => {
   fireEvent.click(button)
   expect(deleteUser).toHaveBeenCalledWith(2)
 })
+
+// a directory decides its own names, and a turned-around one could pass for another account
+it('shows a name without hidden or direction characters', () => {
+  renderCard([{ ...DIRECTORY, username: 'her\u202Emione\u0007' }])
+
+  expect(screen.getAllByRole('cell')[0].textContent).toBe('hermioneLDAP')
+})

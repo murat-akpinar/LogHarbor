@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { LanguageProvider } from '../i18n'
 import { getArchiveSettings, saveArchiveSettings } from '../api/archive'
-import { revokeApiKey } from '../api/settings'
+import { getApiKeys, revokeApiKey } from '../api/settings'
 import { SettingsPage } from './SettingsPage'
 
 vi.mock('../api/settings', async (original) => ({
@@ -25,8 +25,10 @@ vi.mock('../api/archive', async (original) => ({
   saveArchiveSettings: vi.fn(async (settings: unknown) => settings),
 }))
 
+const auth = vi.hoisted(() => ({ status: undefined as Record<string, unknown> | undefined }))
+
 vi.mock('../hooks/useAuth', () => ({
-  useAuthStatus: () => ({ data: undefined }),
+  useAuthStatus: () => ({ data: auth.status }),
   useIsAdmin: () => true,
   useLogout: () => ({ mutate: vi.fn() }),
 }))
@@ -35,6 +37,7 @@ vi.mock('../hooks/useHealth', () => ({ useHealth: () => ({ data: undefined, erro
 
 afterEach(() => {
   cleanup()
+  auth.status = undefined
   localStorage.clear()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
@@ -87,6 +90,28 @@ it('revokes an API key only after a confirmation that names it', async () => {
   confirmed.mockReturnValue(true)
   fireEvent.click(button)
   await waitFor(() => expect(vi.mocked(revokeApiKey)).toHaveBeenCalledWith(3))
+})
+
+// a turned-around name could pass for another key or account on the screen that revokes them
+it('shows key names and the signed-in account without hidden or direction characters', async () => {
+  auth.status = { authRequired: true, username: 'ad\u202Emin\u0007', role: 'admin' }
+  vi.mocked(getApiKeys).mockResolvedValueOnce([
+    { id: 4, title: 'check\u202Eout\u0007', createdAt: '2026-08-07T09:00:00.0000000Z', isActive: true },
+  ])
+  localStorage.setItem('logharbor-lang', 'en')
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/settings?tab=ingestion']}>
+          <SettingsPage />
+        </MemoryRouter>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('button', { name: 'Revoke' })
+
+  expect(screen.getAllByRole('cell')[0].textContent).toBe('checkout')
+  expect(screen.getByText(/^Signed in as/).textContent).toBe('Signed in as admin (admin)')
 })
 
 const RETENTION = /^Delete archives older than/

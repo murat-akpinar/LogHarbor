@@ -8,6 +8,7 @@ import { Select } from '../ui/Select'
 import { Button } from '../ui/Button'
 import { useI18n } from '../../i18n'
 import { displayName } from '../../lib/serviceMap'
+import { visibleLine } from '../../lib/visibleText'
 
 const TH_CLASS = 'pb-2 font-medium'
 const TD_CLASS = 'py-2 text-fg'
@@ -85,7 +86,7 @@ export function UsersCard() {
               <tr key={`${user.source}:${user.username}`} className="border-b border-border last:border-b-0">
                 <td className={TD_CLASS}>
                   <span className="flex items-center gap-2">
-                    {user.username}
+                    {visibleLine(user.username)}
                     {user.source === 'ldap' && (
                       <span
                         title={t.settings.directoryRowHint}
