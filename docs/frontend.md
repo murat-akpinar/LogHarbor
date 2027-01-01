@@ -54,6 +54,8 @@ switched off. A directory user has no row in the users table, so the Users page 
 accounts only (docs/ldap.md).
 Viewers see every page but mutating controls (create/edit/delete forms, API key and
 archive-setting changes) are hidden; the Users section under Settings is admin-only.
+Deleting a signal, an alert rule or a user, and revoking an API key, asks first (window.confirm)
+and names the item.
 
 --- FOLDER STRUCTURE ---
 

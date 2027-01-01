@@ -14,6 +14,7 @@ import { useAuthStatus, useIsAdmin, useLogout } from '../hooks/useAuth'
 import { describeArchiveTimeline, describeStorageForecast } from '../lib/archive'
 import { formatBytes } from '../lib/bytes'
 import { formatTimestamp } from '../lib/dates'
+import { displayName } from '../lib/serviceMap'
 import type { CreatedApiKey } from '../types'
 import { ArchiveSegments } from '../components/ArchiveSegments'
 import { KeyValueList } from '../components/ui/KeyValueList'
@@ -82,6 +83,10 @@ function ApiKeysCard() {
     create.mutate(title.trim() || fallback)
   }
 
+  function handleRevoke(id: number, keyTitle: string) {
+    if (window.confirm(t.settings.revokeConfirm(displayName(keyTitle)))) revoke.mutate(id)
+  }
+
   return (
     <div>
       {isAdmin && (
@@ -145,7 +150,7 @@ function ApiKeysCard() {
                 </td>
                 <td className="py-2 text-right">
                   {isAdmin && key.isActive && (
-                    <Button variant="danger" onClick={() => revoke.mutate(key.id)} disabled={revoke.isPending}>
+                    <Button variant="danger" onClick={() => handleRevoke(key.id, key.title)} disabled={revoke.isPending}>
                       {t.settings.revoke}
                     </Button>
                   )}

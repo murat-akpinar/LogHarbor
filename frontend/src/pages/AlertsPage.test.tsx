@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import type { AlertRule } from '../types'
-import { acknowledgeAlert, getAlerts, resumeAlert } from '../api/alerts'
+import { acknowledgeAlert, deleteAlert, getAlerts, resumeAlert } from '../api/alerts'
 import { AlertsPage } from './AlertsPage'
 
 const RULE: AlertRule = {
@@ -49,6 +49,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   current = RULE
+  vi.unstubAllGlobals()
 })
 
 function renderPage() {
@@ -105,4 +106,25 @@ it('asks the server for the rules', async () => {
   renderPage()
   await screen.findByText('errors-spike')
   expect(vi.mocked(getAlerts)).toHaveBeenCalled()
+})
+
+it('deletes a rule only after a confirmation that names it', async () => {
+  const confirmed = vi.fn<(message?: string) => boolean>().mockReturnValue(false)
+  vi.stubGlobal('confirm', confirmed)
+  current = { ...RULE, title: 'errors\n-spike' }
+  renderPage()
+  const button = await screen.findByRole('button', { name: 'Delete' })
+
+  fireEvent.click(button)
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(confirmed.mock.calls[0][0]).toContain('Delete this alert rule?')
+  // a title cannot add a line of its own under the question
+  expect(confirmed.mock.calls[0][0]).toMatch(/\n\nerrors-spike$/)
+  // the mutation reaches the api a tick later, so give a wrong call the time to show up
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(vi.mocked(deleteAlert)).not.toHaveBeenCalled()
+
+  confirmed.mockReturnValue(true)
+  fireEvent.click(button)
+  await waitFor(() => expect(vi.mocked(deleteAlert)).toHaveBeenCalledWith(1))
 })

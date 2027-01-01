@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { LanguageProvider } from '../../i18n'
 import type { User } from '../../types'
 import { UsersCard } from './UsersCard'
@@ -37,6 +37,7 @@ afterEach(() => {
   localStorage.clear()
   vi.resetAllMocks()
   users.list = []
+  vi.unstubAllGlobals()
 })
 
 function renderCard(list: User[]) {
@@ -78,4 +79,21 @@ it('says so when an account has never been signed in to', () => {
   renderCard([NEVER])
 
   expect(within(rowOf('bob')).getByText('never')).toBeDefined()
+})
+
+it('deletes an account only after a confirmation that names it', () => {
+  const confirmed = vi.fn<(message?: string) => boolean>().mockReturnValue(false)
+  vi.stubGlobal('confirm', confirmed)
+  renderCard([LOCAL, NEVER])
+  const button = within(rowOf('bob')).getByRole('button', { name: 'Delete' })
+
+  fireEvent.click(button)
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(confirmed.mock.calls[0][0]).toContain('Delete this user?')
+  expect(confirmed.mock.calls[0][0]).toContain('bob')
+  expect(deleteUser).not.toHaveBeenCalled()
+
+  confirmed.mockReturnValue(true)
+  fireEvent.click(button)
+  expect(deleteUser).toHaveBeenCalledWith(2)
 })

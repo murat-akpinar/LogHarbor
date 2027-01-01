@@ -8,6 +8,7 @@ import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n'
+import { displayName } from '../lib/serviceMap'
 import { visibleLine } from '../lib/visibleText'
 
 function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
@@ -15,6 +16,10 @@ function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
   const [isEditing, setIsEditing] = useState(false)
   const updateSignal = useUpdateSignal()
   const deleteSignal = useDeleteSignal()
+
+  function handleDelete() {
+    if (window.confirm(t.signals.deleteConfirm(displayName(signal.title)))) deleteSignal.mutate(signal.id)
+  }
 
   if (isEditing) {
     return (
@@ -45,7 +50,7 @@ function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
             <Button variant="ghost" onClick={() => setIsEditing(true)}>
               {t.common.edit}
             </Button>
-            <Button variant="danger" onClick={() => deleteSignal.mutate(signal.id)} disabled={deleteSignal.isPending}>
+            <Button variant="danger" onClick={handleDelete} disabled={deleteSignal.isPending}>
               {t.common.delete}
             </Button>
           </div>

@@ -12,6 +12,7 @@ import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n'
+import { displayName } from '../lib/serviceMap'
 import { visibleLine, visibleText } from '../lib/visibleText'
 
 function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: string; isAdmin: boolean }) {
@@ -23,6 +24,10 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
   // an acknowledgement in the past is none: the server stops honouring it at that instant and
   // the row must not go on claiming a silence that has run out
   const silencedUntil = isAcknowledged(alert) ? alert.acknowledgedUntil : null
+
+  function handleDelete() {
+    if (window.confirm(t.alerts.deleteConfirm(displayName(alert.title)))) deleteAlert.mutate(alert.id)
+  }
 
   if (isEditing) {
     return (
@@ -111,7 +116,7 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
             <Button variant="ghost" onClick={() => setIsEditing(true)}>
               {t.common.edit}
             </Button>
-            <Button variant="danger" onClick={() => deleteAlert.mutate(alert.id)} disabled={deleteAlert.isPending}>
+            <Button variant="danger" onClick={handleDelete} disabled={deleteAlert.isPending}>
               {t.common.delete}
             </Button>
           </div>

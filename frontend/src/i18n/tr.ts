@@ -498,6 +498,7 @@ export const tr: Messages = {
     newSignal: 'Yeni sinyal',
     title: 'Sinyaller',
     noSignals: 'Henüz sinyal yok.',
+    deleteConfirm: (title: string) => `Bu sinyal silinsin mi? Geri alınamaz.\n\n${title}`,
     titlePlaceholder: 'Başlık',
     bothRequired: 'Başlık ve filtre alanlarının ikisi de zorunludur.',
     couldNotSave: 'Sinyal kaydedilemedi.',
@@ -522,6 +523,8 @@ export const tr: Messages = {
   },
   alerts: {
     newRule: 'Yeni kural',
+    deleteConfirm: (title: string) =>
+      `Bu uyarı kuralı silinsin mi? Artık uyarı göndermez ve geri alınamaz.\n\n${title}`,
     title: 'Uyarılar',
     description:
       'İzlenen filtre, pencere içinde en az eşik sayısı kadar olayla eşleştiğinde (en-az) ya da bir zamanlar etkin olan bir filtre tüm pencere boyunca sustuğunda (dead man’s switch) bir webhook POST isteği gönderir. Bir kural kendi filtresini taşıyabilir ya da kayıtlı bir sinyali izleyebilir.',
@@ -661,6 +664,8 @@ export const tr: Messages = {
     active: 'Etkin',
     revoked: 'İptal edildi',
     revoke: 'İptal et',
+    revokeConfirm: (title: string) =>
+      `Bu API anahtarı iptal edilsin mi? Onunla log gönderen her şey artık reddedilir ve geri alınamaz.\n\n${title}`,
     archiving: 'Arşivleme',
     compressAfter: 'Şundan eski olayları sıkıştır',
     compressHint: '(0 arşivlemeyi kapatır)',
@@ -718,6 +723,8 @@ export const tr: Messages = {
     password: 'Parola',
     createUser: 'Kullanıcı oluştur',
     noUsers: 'Henüz kullanıcı yok.',
+    deleteUserConfirm: (username: string) =>
+      `Bu kullanıcı silinsin mi? Hesap artık giriş yapamaz ve geri alınamaz.\n\n${username}`,
     colLastLogin: 'Son giriş',
     colFirstSeen: 'İlk görülme',
     neverSignedIn: 'hiç',

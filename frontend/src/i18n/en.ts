@@ -508,6 +508,8 @@ export const en = {
     newSignal: 'New signal',
     title: 'Signals',
     noSignals: 'No signals yet.',
+    // the name comes last, so the question is read before text someone else wrote
+    deleteConfirm: (title: string) => `Delete this signal? This cannot be undone.\n\n${title}`,
     titlePlaceholder: 'Title',
     bothRequired: 'Title and filter are both required.',
     couldNotSave: 'Could not save signal.',
@@ -532,6 +534,8 @@ export const en = {
   },
   alerts: {
     newRule: 'New rule',
+    deleteConfirm: (title: string) =>
+      `Delete this alert rule? It stops sending alerts, and this cannot be undone.\n\n${title}`,
     title: 'Alerts',
     description:
       'Fires a webhook POST when the watched filter matches at least the threshold count of events in the window (at-least), or when a once-active filter goes silent for the whole window (dead man’s switch). A rule can carry its own filter or watch a saved signal.',
@@ -670,6 +674,8 @@ export const en = {
     active: 'Active',
     revoked: 'Revoked',
     revoke: 'Revoke',
+    revokeConfirm: (title: string) =>
+      `Revoke this API key? Everything that sends logs with it is refused from now on, and this cannot be undone.\n\n${title}`,
     archiving: 'Archiving',
     compressAfter: 'Compress events older than',
     compressHint: '(0 disables archiving)',
@@ -727,6 +733,8 @@ export const en = {
     password: 'Password',
     createUser: 'Create user',
     noUsers: 'No users yet.',
+    deleteUserConfirm: (username: string) =>
+      `Delete this user? The account can no longer sign in, and this cannot be undone.\n\n${username}`,
     colLastLogin: 'Last sign-in',
     colFirstSeen: 'Since',
     neverSignedIn: 'never',

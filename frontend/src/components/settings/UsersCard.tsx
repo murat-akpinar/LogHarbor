@@ -7,6 +7,7 @@ import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Button } from '../ui/Button'
 import { useI18n } from '../../i18n'
+import { displayName } from '../../lib/serviceMap'
 
 const TH_CLASS = 'pb-2 font-medium'
 const TD_CLASS = 'py-2 text-fg'
@@ -34,6 +35,10 @@ export function UsersCard() {
     } catch (createError) {
       setFormError(createError instanceof Error ? createError.message : t.settings.couldNotCreateUser)
     }
+  }
+
+  function handleDelete(id: number, name: string) {
+    if (window.confirm(t.settings.deleteUserConfirm(displayName(name)))) deleteUser.mutate(id)
   }
 
   return (
@@ -100,7 +105,7 @@ export function UsersCard() {
                   {/* a directory row is a record of a sign-in, not an account: there is nothing
                       here to revoke, and deleting it would only forget when they last came in */}
                   {user.id !== null && (
-                    <Button variant="danger" onClick={() => deleteUser.mutate(user.id!)} disabled={deleteUser.isPending}>
+                    <Button variant="danger" onClick={() => handleDelete(user.id!, user.username)} disabled={deleteUser.isPending}>
                       {t.common.delete}
                     </Button>
                   )}
