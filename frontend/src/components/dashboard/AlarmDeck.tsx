@@ -6,6 +6,7 @@ import { useIsAdmin } from '../../hooks/useAuth'
 import { formatRelative } from '../../lib/dates'
 import { ACKNOWLEDGE_DURATIONS } from '../../lib/alertDurations'
 import { useI18n } from '../../i18n'
+import { visibleLine } from '../../lib/visibleText'
 
 interface AlarmDeckProps {
   /** Already filtered to the rules that are alarming, most recently fired first. */
@@ -58,7 +59,7 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
 
       <ul className="mt-3 flex flex-col gap-2">
         {firing.map((rule) => {
-          const watching = watchedName(rule)
+          const watching = visibleLine(watchedName(rule))
           const filter = watchedFilter(rule)
           return (
             <li
@@ -66,7 +67,7 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
               className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 rounded-well bg-surface-inset px-3 py-2"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-fg">{rule.title}</p>
+                <p className="truncate text-sm font-medium text-fg">{visibleLine(rule.title)}</p>
                 <p className="mt-0.5 truncate text-xs text-fg-muted">
                   {rule.condition === 'silence'
                     ? t.alerts.summarySilence(watching, rule.windowMinutes)
@@ -78,7 +79,7 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
                     </span>
                   )}
                 </p>
-                {rule.lastError && <p className="mt-0.5 truncate text-xs text-level-error">{rule.lastError}</p>}
+                {rule.lastError && <p className="mt-0.5 truncate text-xs text-level-error">{visibleLine(rule.lastError)}</p>}
               </div>
 
               <div className="flex shrink-0 items-center gap-2">

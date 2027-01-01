@@ -2,6 +2,7 @@ import { formatAge } from '../lib/dates'
 import { useI18n } from '../i18n'
 import type { ServiceStatusRow } from '../types'
 import { SectionBlock } from './ui/SectionBlock'
+import { visibleLine, visibleText } from '../lib/visibleText'
 
 interface ServiceStatusBoardProps {
   /** Host services as the probe last reported them, worst first (the server orders them). */
@@ -60,7 +61,7 @@ export function ServiceStatusBoard({ services, onOpen }: ServiceStatusBoardProps
         return (
           <section key={host} className="flex flex-col gap-2">
             <div className="flex items-baseline gap-2">
-              <h3 className="font-mono text-sm text-fg">{host}</h3>
+              <h3 className="font-mono text-sm text-fg">{visibleText(host)}</h3>
               <span className={`text-xs ${notUp > 0 ? 'text-level-error' : 'text-fg-muted'}`}>
                 {notUp > 0 ? t.services.statusNotUpCount(notUp) : t.services.statusUpCount(rows.length)}
               </span>
@@ -75,14 +76,14 @@ export function ServiceStatusBoard({ services, onOpen }: ServiceStatusBoardProps
                 >
                   <span className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT_CLASS[row.status]}`} />
-                    <span className="truncate font-mono text-sm text-fg">{row.service}</span>
+                    <span className="truncate font-mono text-sm text-fg">{visibleLine(row.service)}</span>
                     <span className={`ml-auto text-xs ${LABEL_CLASS[row.status]}`}>
                       {t.services.status[row.status]}
                     </span>
                   </span>
                   <span className="truncate pl-[1.125rem] text-xs text-fg-muted">
                     {[row.kind, row.state, formatAge(row.secondsSinceLastSeen, lang)]
-                      .filter(Boolean)
+                      .flatMap((part) => (part ? visibleLine(part) : []))
                       .join(' · ')}
                   </span>
                 </button>

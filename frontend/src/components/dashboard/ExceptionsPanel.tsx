@@ -1,6 +1,7 @@
 import type { TopException } from '../../types'
 import { useI18n } from '../../i18n'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import { visibleLine } from '../../lib/visibleText'
 
 interface ExceptionsPanelProps {
   exceptions: TopException[]
@@ -20,7 +21,7 @@ export function ExceptionsPanel({ exceptions }: ExceptionsPanelProps) {
       {exceptions.map((row) => (
         <PulseRow
           key={row.type}
-          left={<span className="truncate font-mono text-sm text-fg">{row.type}</span>}
+          left={<span className="truncate font-mono text-sm text-fg">{visibleLine(row.type)}</span>}
           right={<span className="text-fg-muted">{row.count.toLocaleString(lang)}</span>}
         />
       ))}

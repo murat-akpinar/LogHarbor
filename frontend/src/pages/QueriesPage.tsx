@@ -21,6 +21,7 @@ import { formatDuration } from '../lib/duration'
 import { quote } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
+import { visibleText } from '../lib/visibleText'
 
 const ROW_LIMIT = 50
 
@@ -167,7 +168,7 @@ export function QueriesPage() {
                 >
                   <td
                     className={`${TD_CLASS} align-top font-mono ${queryLines === '1' ? 'max-w-0' : ''}`}
-                    title={row.value}
+                    title={visibleText(row.value)}
                   >
                     <div className={CLAMP_CLASS[queryLines]}>
                       <SqlText text={row.value} />
@@ -222,7 +223,7 @@ export function QueriesPage() {
               </div>
               <dl className="grid grid-cols-2 gap-2 text-sm">
                 <dt className="text-fg-muted">{t.queries.connection}</dt>
-                <dd className="text-right font-mono text-fg">{selected.connection ?? '—'}</dd>
+                <dd className="text-right font-mono text-fg">{selected.connection ? visibleText(selected.connection) : '—'}</dd>
                 <dt className="text-fg-muted">{t.queries.lastSeen}</dt>
                 <dd className="text-right text-fg">{formatTimestamp(selected.lastSeen, lang)}</dd>
                 {selected.errorCount > 0 && (

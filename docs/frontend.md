@@ -582,6 +582,8 @@ range to ±2 minutes, and the raw JSON collapsed behind a disclosure.
 
 Event text (message, exception, properties, service) is shown without control and direction
 characters in the list, the detail and the trace (lib/visibleText.ts); line breaks and tabs stay.
+The names in the summaries (Analysis, Exceptions, Queries, Requests, Services, Users and the
+dashboard panels) are shown the same way.
 Filters and copy buttons use the exact value, and the raw JSON spells the characters out (\u202e).
 
 Restyled 2026-07-31, having been skipped by the visual pass on the grounds that

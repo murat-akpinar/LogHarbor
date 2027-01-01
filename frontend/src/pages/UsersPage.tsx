@@ -11,6 +11,7 @@ import { formatTimestamp } from '../lib/dates'
 import { propertyEquals } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
+import { visibleText } from '../lib/visibleText'
 
 const ROW_LIMIT = 50
 const DEFAULT_PROPERTY = 'UserId'
@@ -97,7 +98,7 @@ export function UsersPage() {
                   onClick={() => openEvents(row.value)}
                   className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
                 >
-                  <td className={`${TD_CLASS} font-mono`}>{row.value}</td>
+                  <td className={`${TD_CLASS} font-mono`}>{visibleText(row.value)}</td>
                   <td className={`${TD_CLASS} tabular text-right`}>{row.total.toLocaleString(lang)}</td>
                   <td className={`${TD_CLASS} tabular text-right ${errorPct > 0 ? 'text-level-error' : ''}`}>
                     {errorPct.toFixed(1)}%

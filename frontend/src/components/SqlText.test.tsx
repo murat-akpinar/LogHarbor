@@ -37,3 +37,13 @@ it('leaves keywords inside a string literal alone', () => {
   expect(spanFor(container, 'DELETE')).toBeUndefined()
   expect(spanFor(container, "'DELETE pending'")?.className).toContain('text-accent')
 })
+
+// a sender's statement may be 256 KB and the list draws fifty: an element per token froze the tab
+it('colours only the start of a huge statement and still shows all of it', () => {
+  const huge = `SELECT ${'1 '.repeat(100_000)}`
+  const { container } = render(<SqlText text={huge} />)
+
+  expect(container.querySelector('span')?.textContent).toBe('SELECT')
+  expect(container.querySelectorAll('span').length).toBeLessThan(2_000)
+  expect(container.textContent).toBe(huge)
+})

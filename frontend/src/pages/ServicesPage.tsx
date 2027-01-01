@@ -13,6 +13,7 @@ import { quote } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
 import type { ServiceStatusRow } from '../types'
+import { visibleText } from '../lib/visibleText'
 
 const ROW_LIMIT = 50
 const STATUS_LIMIT = 100
@@ -82,7 +83,7 @@ function ServicesOverview() {
                 onClick={() => openFilter(serviceFilter(row.service))}
                 className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
               >
-                <td className={`${TD_CLASS} font-mono`}>{row.service}</td>
+                <td className={`${TD_CLASS} font-mono`}>{visibleText(row.service)}</td>
                 <td className={`${TD_CLASS} tabular text-right`}>
                   {(row.total / rangeMinutes).toLocaleString(lang, {
                     minimumFractionDigits: 1, maximumFractionDigits: 1,

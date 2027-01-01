@@ -11,6 +11,7 @@ import { formatTimestamp } from '../lib/dates'
 import { exceptionStartsWith } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
+import { visibleLine, visibleText } from '../lib/visibleText'
 
 const ROW_LIMIT = 50
 // baseline window start: anything before this predates the server itself
@@ -87,15 +88,15 @@ export function ExceptionsPage() {
                   className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
                 >
                   <td className={`${TD_CLASS} font-mono`}>
-                    {row.type}
+                    {visibleText(row.type)}
                     {isNew(row.type) && (
                       <span className="ml-2 rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">
                         {t.analysis.newBadge}
                       </span>
                     )}
                   </td>
-                  <td className={`${TD_CLASS} max-w-48 truncate font-mono text-xs text-fg-muted`} title={row.location ?? undefined}>
-                    {row.location ?? '—'}
+                  <td className={`${TD_CLASS} max-w-48 truncate font-mono text-xs text-fg-muted`} title={row.location ? visibleText(row.location) : undefined}>
+                    {row.location ? visibleLine(row.location) : '—'}
                   </td>
                   <td className={`${TD_CLASS} tabular text-right`}>{row.count.toLocaleString(lang)}</td>
                   <td className={TD_CLASS}>

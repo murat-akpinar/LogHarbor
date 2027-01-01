@@ -1,3 +1,5 @@
+import { visibleText } from '../lib/visibleText'
+
 /**
  * SQL text with its keywords coloured. The point is not decoration: the verb tells you whether
  * a statement reads, writes or changes the schema, and that is the first thing you want to know
@@ -32,6 +34,9 @@ const CLASS = {
   plain: '',
 } as const
 
+// one element per token, and fifty statements of up to 256 KB each on a page: past this, plain text
+const MAX_COLOURED = 2000
+
 type Kind = keyof typeof CLASS
 
 function classify(token: string): Kind {
@@ -49,11 +54,12 @@ function classify(token: string): Kind {
   return 'plain'
 }
 
-export function SqlText({ text }: { text: string }) {
+export function SqlText({ text: raw }: { text: string }) {
+  const text = visibleText(raw)
   const parts: { text: string; kind: Kind }[] = []
   let cursor = 0
 
-  for (const match of text.matchAll(TOKEN)) {
+  for (const match of text.slice(0, MAX_COLOURED).matchAll(TOKEN)) {
     const start = match.index
     if (start > cursor) {
       parts.push({ text: text.slice(cursor, start), kind: 'plain' })

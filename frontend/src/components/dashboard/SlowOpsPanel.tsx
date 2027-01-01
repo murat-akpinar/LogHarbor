@@ -3,6 +3,7 @@ import type { SlowOperationsResult } from '../../types'
 import { useI18n } from '../../i18n'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import { visibleLine } from '../../lib/visibleText'
 
 interface SlowOpsPanelProps {
   result: SlowOperationsResult | undefined
@@ -45,7 +46,7 @@ export function SlowOpsPanel({ result, from, to }: SlowOpsPanelProps) {
         <PulseRow
           key={op.template}
           onClick={() => openEvents(op.template)}
-          left={<span className="truncate font-mono text-sm text-fg">{op.template}</span>}
+          left={<span className="truncate font-mono text-sm text-fg">{visibleLine(op.template)}</span>}
           right={<span className="font-medium text-level-warning">{(op.currentP95 / op.baselineP95).toFixed(1)}×</span>}
         />
       ))}

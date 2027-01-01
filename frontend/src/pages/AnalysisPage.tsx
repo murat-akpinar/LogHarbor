@@ -12,6 +12,7 @@ import { formatSpan, formatTimestamp } from '../lib/dates'
 import { quote } from '../lib/filter'
 import { LEVEL_CHART } from '../lib/levels'
 import { useI18n } from '../i18n'
+import { visibleText } from '../lib/visibleText'
 
 const ROW_LIMIT = 20
 // baseline window start: anything before this predates the server itself
@@ -97,7 +98,7 @@ export function AnalysisPage() {
                   className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
                 >
                   <td className={`${TD_CLASS} font-mono`}>
-                    {row.template}
+                    {visibleText(row.template)}
                     {isNew(row) && (
                       <span className="ml-2 rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">
                         {t.analysis.newBadge}
@@ -154,7 +155,7 @@ export function AnalysisPage() {
             <tbody>
               {(exceptions.data?.exceptions ?? []).map((row) => (
                 <tr key={row.type} className="border-b border-border last:border-b-0">
-                  <td className={`${TD_CLASS} font-mono`}>{row.type}</td>
+                  <td className={`${TD_CLASS} font-mono`}>{visibleText(row.type)}</td>
                   <td className={`${TD_CLASS} tabular text-right`}>{row.count}</td>
                   <td className={`${TD_CLASS} whitespace-nowrap`}>{formatTimestamp(row.firstSeen, lang)}</td>
                   <td className={`${TD_CLASS} whitespace-nowrap`}>{formatTimestamp(row.lastSeen, lang)}</td>
@@ -206,7 +207,7 @@ export function AnalysisPage() {
                   }
                   className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
                 >
-                  <td className={`${TD_CLASS} font-mono`}>{op.template}</td>
+                  <td className={`${TD_CLASS} font-mono`}>{visibleText(op.template)}</td>
                   <td className={`${TD_CLASS} tabular text-right`}>{formatMs(op.baselineP95, lang)}</td>
                   <td className={`${TD_CLASS} tabular text-right`}>{formatMs(op.currentP95, lang)}</td>
                   <td className={`${TD_CLASS} tabular text-right font-medium text-level-warning`}>

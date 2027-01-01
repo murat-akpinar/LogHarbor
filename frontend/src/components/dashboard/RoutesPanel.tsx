@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n'
 import { METHOD_CLASS, operationFilter } from '../../lib/operations'
 import { formatDuration } from '../../lib/duration'
 import { PulsePanel } from './PulsePanel'
+import { visibleLine } from '../../lib/visibleText'
 
 /** Where a route stops being fast. Not configurable yet: one number the whole panel is read
  *  against beats a per-row judgement nobody has calibrated. */
@@ -67,10 +68,10 @@ export function RoutesPanel({ operations, from, to }: RoutesPanelProps) {
                   <span
                     className={`block font-mono text-xs font-semibold ${METHOD_CLASS[method.toUpperCase()] ?? 'text-fg-muted'}`}
                   >
-                    {method}
+                    {visibleLine(method)}
                   </span>
                 )}
-                <span className="block truncate font-mono text-sm text-fg-muted">{path}</span>
+                <span className="block truncate font-mono text-sm text-fg-muted">{visibleLine(path)}</span>
               </span>
               <span className="flex shrink-0 items-baseline gap-1.5">
                 <span className="text-[0.625rem] tracking-wider text-fg-subtle uppercase">{t.dashboard.p95}</span>

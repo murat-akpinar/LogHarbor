@@ -3,6 +3,7 @@ import type { UserActivity } from '../../types'
 import { useI18n } from '../../i18n'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import { visibleLine } from '../../lib/visibleText'
 
 interface UsersPanelProps {
   users: UserActivity[]
@@ -34,7 +35,7 @@ export function UsersPanel({ users, from, to }: UsersPanelProps) {
           <PulseRow
             key={row.value}
             onClick={() => openEvents(row.value)}
-            left={<span className="truncate font-mono text-sm text-fg">{row.value}</span>}
+            left={<span className="truncate font-mono text-sm text-fg">{visibleLine(row.value)}</span>}
             right={
               <span className={errorPct > 0 ? 'text-level-error' : 'text-fg-muted'}>{row.total.toLocaleString(lang)}</span>
             }

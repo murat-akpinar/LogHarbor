@@ -1,0 +1,185 @@
+// @vitest-environment jsdom
+// One file for every summary, because the promise is the same everywhere: a name a sender chose
+// is shown without the characters that turn or hide text, and is still filtered by exactly as sent.
+import type { ReactElement } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { LanguageProvider } from '../i18n'
+import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
+import { getEvents } from '../api/events'
+import { getHistogram } from '../api/stats'
+import { AlarmDeck } from '../components/dashboard/AlarmDeck'
+import { ExceptionsPanel } from '../components/dashboard/ExceptionsPanel'
+import { FindingsBand } from '../components/dashboard/FindingsBand'
+import { RoutesPanel } from '../components/dashboard/RoutesPanel'
+import { ServicesPanel } from '../components/dashboard/ServicesPanel'
+import { SlowOpsPanel } from '../components/dashboard/SlowOpsPanel'
+import { TopErrorsPanel } from '../components/dashboard/TopErrorsPanel'
+import { UsersPanel } from '../components/dashboard/UsersPanel'
+import type {
+  AlertRule, Finding, OperationOverview, QueryOverview, ServiceOverview, ServiceStatusRow, SlowOperation, TopError,
+  TopException, UserActivity,
+} from '../types'
+import { AnalysisPage } from './AnalysisPage'
+import { ExceptionsPage } from './ExceptionsPage'
+import { QueriesPage } from './QueriesPage'
+import { RequestsPage } from './RequestsPage'
+import { ServicesPage } from './ServicesPage'
+import { UsersPage } from './UsersPage'
+
+const SEEN = { firstSeen: '2026-07-25T08:00:00.000Z', lastSeen: '2026-07-25T09:30:00.000Z' }
+const WINDOW = { from: '2026-07-25T08:00:00Z', to: '2026-07-25T10:00:00Z' }
+
+const ERROR: TopError = { template: 'tem\u202Eplate\u0007', level: 'Error', count: 3, ...SEEN }
+const EXCEPTION: TopException = { type: 'Bo\u202Eom\u0007', count: 3, ...SEEN, location: 'Or\u202Eder.cs:42' }
+const SLOW: SlowOperation = { template: 'slo\u202Ew\u0007', baselineP95: 70, currentP95: 606, count: 8 }
+const SLOW_RESULT = {
+  operations: [SLOW], timedOperationCount: 1, comparableOperationCount: 1, baselineFrom: WINDOW.from,
+}
+const ROUTE: OperationOverview = {
+  template: 'GET /or\u202Eders\u0007', method: 'GE\u202ET', route: '/or\u202Eders\u0007', folded: false,
+  total: 9, errorCount: 0, p95ElapsedMs: 12, trend: [1],
+}
+const JOB: OperationOverview = {
+  template: 'jo\u202Eb\u0007', method: null, route: null, folded: false,
+  total: 8, errorCount: 0, p95ElapsedMs: 12, trend: [1],
+}
+const SERVICE: ServiceOverview = { service: 'che\u202Eckout\u0007', total: 9, errorCount: 0, p95ElapsedMs: 12 }
+const PROBED: ServiceStatusRow = {
+  host: 'ho\u202Est', kind: 'sys\u202Etemd', service: 'ngi\u202Enx\u0007', status: 'up', state: 'act\u202Eive',
+  health: null, lastSeen: SEEN.lastSeen, secondsSinceLastSeen: 5,
+}
+const USER: UserActivity = { value: 'al\u202Eice\u0007', total: 9, errorCount: 0, lastSeen: SEEN.lastSeen, trend: [1] }
+const QUERY: QueryOverview = {
+  value: 'SEL\u202EECT 1\nFROM t\u0007', connection: 'ma\u202Ein', calls: 3, errorCount: 0,
+  totalMs: 3, avgMs: 1, p95Ms: 1, lastSeen: SEEN.lastSeen,
+}
+const FINDING: Finding = {
+  kind: 'went_quiet', subject: 'bil\u202Eling\u0007', filter: "Service = 'bil\u202Eling\u0007'", now: 0, baseline: 40, count: 0,
+}
+const ALERT: AlertRule = {
+  id: 1, title: 'ru\u202Ele', signalId: null, filter: "Service = 'bil\u202Eling\u0007'", thresholdCount: 1,
+  windowMinutes: 5, webhookUrl: 'https://example.com/hook', isEnabled: true, createdAt: SEEN.firstSeen,
+  lastTriggeredAt: SEEN.lastSeen, lastError: 'web\u202Ehook failed', payloadFormat: 'generic', condition: 'at-least',
+  acknowledgedUntil: null, acknowledgedBy: null,
+}
+
+vi.mock('../api/stats', () => ({
+  getTopErrors: async () => ({ errors: [ERROR] }),
+  getTopExceptions: async () => ({ exceptions: [EXCEPTION] }),
+  getSlowOperations: async () => SLOW_RESULT,
+  getOperations: async () => ({ operations: [ROUTE, JOB] }),
+  getServices: async () => ({ services: [SERVICE] }),
+  getServiceStatus: async () => ({ staleMinutes: 5, asOf: WINDOW.to, services: [PROBED] }),
+  getUserActivity: async () => ({ users: [USER] }),
+  getQueries: async () => ({ queries: [QUERY] }),
+  getPropertyValues: async () => ({ values: [] }),
+  getHistogram: vi.fn(async () => ({ buckets: [] })),
+}))
+vi.mock('../api/events', () => ({
+  getEvents: vi.fn(async () => ({ events: [], hasMore: false, archivedDays: [] })),
+}))
+vi.mock('../hooks/useSignals', () => ({ useSignals: () => ({ data: [] }) }))
+vi.mock('../hooks/useAlerts', () => ({
+  useAcknowledgeAlert: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+}))
+vi.mock('../hooks/useAuth', () => ({ useIsAdmin: () => false }))
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+  vi.clearAllMocks()
+})
+
+function EventsProbe() {
+  return <div data-testid="events-query">{useLocation().search}</div>
+}
+
+function show(element: ReactElement) {
+  localStorage.setItem('logharbor-lang', 'en')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(
+    <QueryClientProvider client={client}>
+      <LanguageProvider>
+        <TimeRangeProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route path="/" element={element} />
+              <Route path="/events" element={<EventsProbe />} />
+            </Routes>
+          </MemoryRouter>
+        </TimeRangeProvider>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+}
+
+// jsdom keeps both characters in innerHTML, attributes included, so a tooltip counts as shown
+const shown = () => document.body.innerHTML
+
+const SUMMARIES: { name: string; element: ReactElement; clean: string[] }[] = [
+  { name: 'Analysis', element: <AnalysisPage />, clean: ['template', 'Boom', 'slow'] },
+  { name: 'Exceptions', element: <ExceptionsPage />, clean: ['Boom', 'Order.cs:42'] },
+  { name: 'Queries', element: <QueriesPage />, clean: ['SELECT 1\nFROM t', 'main'] },
+  { name: 'Requests', element: <RequestsPage />, clean: ['GET', '/orders', 'job'] },
+  { name: 'Services', element: <ServicesPage />, clean: ['checkout', 'host', 'nginx', 'systemd · active'] },
+  { name: 'Users', element: <UsersPage />, clean: ['alice'] },
+  { name: 'the alarm deck', element: <AlarmDeck firing={[ALERT]} {...WINDOW} />, clean: ['rule', "Service = 'billing'", 'webhook failed'] },
+  { name: 'the exceptions panel', element: <ExceptionsPanel exceptions={[EXCEPTION]} />, clean: ['Boom'] },
+  { name: 'the findings band', element: <FindingsBand findings={[FINDING]} {...WINDOW} />, clean: ['billing has sent nothing'] },
+  { name: 'the routes panel', element: <RoutesPanel operations={[ROUTE, JOB]} {...WINDOW} />, clean: ['GET', '/orders', 'job'] },
+  { name: 'the services panel', element: <ServicesPanel services={[SERVICE]} {...WINDOW} />, clean: ['checkout'] },
+  { name: 'the slow operations panel', element: <SlowOpsPanel result={SLOW_RESULT} {...WINDOW} />, clean: ['slow'] },
+  { name: 'the top errors panel', element: <TopErrorsPanel errors={[ERROR]} {...WINDOW} />, clean: ['template'] },
+  { name: 'the users panel', element: <UsersPanel users={[USER]} {...WINDOW} />, clean: ['alice'] },
+]
+
+it.each(SUMMARIES)('$name shows names without control and direction characters', async ({ element, clean }) => {
+  show(element)
+
+  await waitFor(() => {
+    for (const text of clean) expect(document.body.textContent).toContain(text)
+  })
+  expect(shown()).not.toContain('\u202E')
+  expect(shown()).not.toContain('\u0007')
+})
+
+const LINKS: { name: string; element: ReactElement; row: string; exact: string }[] = [
+  { name: 'Analysis', element: <AnalysisPage />, row: 'template', exact: "@MessageTemplate = 'tem\u202Eplate\u0007'" },
+  { name: 'Requests', element: <RequestsPage />, row: '/orders', exact: "Path = '/or\u202Eders\u0007' and Method = 'GE\u202ET'" },
+  { name: 'Services', element: <ServicesPage />, row: 'checkout', exact: "(service.name = 'che\u202Eckout\u0007' or Service = 'che\u202Eckout\u0007')" },
+  { name: 'the status board', element: <ServicesPage />, row: 'nginx', exact: "Source = 'service-probe' and host = 'ho\u202Est' and service = 'ngi\u202Enx\u0007'" },
+  { name: 'Users', element: <UsersPage />, row: 'alice', exact: "UserId = 'al\u202Eice\u0007'" },
+  { name: 'the findings band', element: <FindingsBand findings={[FINDING]} {...WINDOW} />, row: 'billing', exact: FINDING.filter },
+  { name: 'the routes panel', element: <RoutesPanel operations={[ROUTE]} {...WINDOW} />, row: '/orders', exact: "Path = '/or\u202Eders\u0007' and Method = 'GE\u202ET'" },
+  { name: 'the services panel', element: <ServicesPanel services={[SERVICE]} {...WINDOW} />, row: 'checkout', exact: "(service.name = 'che\u202Eckout\u0007' or Service = 'che\u202Eckout\u0007')" },
+  { name: 'the slow operations panel', element: <SlowOpsPanel result={SLOW_RESULT} {...WINDOW} />, row: 'slow', exact: "@MessageTemplate = 'slo\u202Ew\u0007'" },
+  { name: 'the top errors panel', element: <TopErrorsPanel errors={[ERROR]} {...WINDOW} />, row: 'template', exact: "@MessageTemplate = 'tem\u202Eplate\u0007'" },
+  { name: 'the users panel', element: <UsersPanel users={[USER]} {...WINDOW} />, row: 'alice', exact: "UserId = 'al\u202Eice\u0007'" },
+]
+
+it.each(LINKS)('$name opens the events of a name exactly as it was sent', async ({ element, row, exact }) => {
+  show(element)
+
+  fireEvent.click(await screen.findByText((text, node) => node?.children.length === 0 && text.startsWith(row)))
+
+  const search = (await screen.findByTestId('events-query')).textContent!
+  expect(new URLSearchParams(search).get('filter')).toBe(exact)
+})
+
+it('asks for the trend of an exception and the events of a query by their exact text', async () => {
+  show(<><ExceptionsPage /><QueriesPage /></>)
+
+  await waitFor(() => {
+    expect(vi.mocked(getHistogram).mock.calls.map(([params]) => params.filter)).toContain("@Exception like 'Bo\u202Eom\u0007%'")
+    expect(vi.mocked(getEvents).mock.calls.map(([params]) => params.filter)).toContain("commandText = 'SEL\u202EECT 1\nFROM t\u0007'")
+  })
+})
+
+it('keeps a very long name from a one-line row off the page', () => {
+  show(<ServicesPanel services={[{ ...SERVICE, service: 'x'.repeat(200_000) }]} {...WINDOW} />)
+
+  expect(document.body.textContent!.length).toBeLessThan(2_000)
+})

@@ -5,6 +5,7 @@ import { FINDING_COLOR, sparklineRange } from '../../lib/findings'
 import { Panel } from '../ui/Panel'
 import { Sparkline } from '../Sparkline'
 import { useI18n } from '../../i18n'
+import { visibleLine } from '../../lib/visibleText'
 
 interface FindingsBandProps {
   findings: Finding[]
@@ -38,15 +39,16 @@ export function FindingsBand({ findings, from, to }: FindingsBandProps) {
    *  own phrasing rather than a shared "x vs y" that means nothing without a unit. */
   function describe(finding: Finding): string {
     const n = (value: number) => value.toLocaleString(lang)
+    const subject = visibleLine(finding.subject)
     switch (finding.kind) {
       case 'went_quiet':
-        return t.findings.wentQuiet(finding.subject, n(finding.baseline))
+        return t.findings.wentQuiet(subject, n(finding.baseline))
       case 'new_exception':
-        return t.findings.newException(finding.subject, n(finding.count))
+        return t.findings.newException(subject, n(finding.count))
       case 'failing_route':
-        return t.findings.failingRoute(finding.subject, n(finding.now), n(finding.baseline))
+        return t.findings.failingRoute(subject, n(finding.now), n(finding.baseline))
       case 'slower_than_usual':
-        return t.findings.slowerThanUsual(finding.subject, n(finding.now), n(finding.baseline))
+        return t.findings.slowerThanUsual(subject, n(finding.now), n(finding.baseline))
     }
   }
 

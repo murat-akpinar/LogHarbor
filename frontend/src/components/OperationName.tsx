@@ -1,5 +1,6 @@
 import { METHOD_CLASS } from '../lib/operations'
 import type { OperationOverview } from '../types'
+import { visibleLine } from '../lib/visibleText'
 
 /**
  * What one operation is called: the verb and its route, or the message template for the groups
@@ -16,7 +17,7 @@ export function OperationName({
   className?: string
 }) {
   if (!operation.route) {
-    return <span className={`truncate font-mono ${className}`}>{operation.template}</span>
+    return <span className={`truncate font-mono ${className}`}>{visibleLine(operation.template)}</span>
   }
   return (
     <span className={`flex min-w-0 items-baseline gap-2 ${className}`}>
@@ -26,10 +27,10 @@ export function OperationName({
             METHOD_CLASS[operation.method.toUpperCase()] ?? 'text-fg-muted'
           }`}
         >
-          {operation.method}
+          {visibleLine(operation.method)}
         </span>
       )}
-      <span className="truncate font-mono">{operation.route}</span>
+      <span className="truncate font-mono">{visibleLine(operation.route)}</span>
     </span>
   )
 }

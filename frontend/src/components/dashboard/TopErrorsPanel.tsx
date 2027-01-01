@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n'
 import { LevelBadge } from '../LevelBadge'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import { visibleLine } from '../../lib/visibleText'
 
 interface TopErrorsPanelProps {
   errors: TopError[]
@@ -29,7 +30,7 @@ export function TopErrorsPanel({ errors, from, to }: TopErrorsPanelProps) {
           left={
             <>
               <LevelBadge level={row.level} />
-              <span className="truncate font-mono text-sm text-fg">{row.template}</span>
+              <span className="truncate font-mono text-sm text-fg">{visibleLine(row.template)}</span>
             </>
           }
           right={<span className="text-fg-muted">{row.count.toLocaleString(lang)}</span>}

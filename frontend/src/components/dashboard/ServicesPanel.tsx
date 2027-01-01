@@ -3,6 +3,7 @@ import type { ServiceOverview } from '../../types'
 import { useI18n } from '../../i18n'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import { visibleLine } from '../../lib/visibleText'
 
 interface ServicesPanelProps {
   services: ServiceOverview[]
@@ -32,7 +33,7 @@ export function ServicesPanel({ services, from, to }: ServicesPanelProps) {
           <PulseRow
             key={row.service}
             onClick={() => openEvents(row.service)}
-            left={<span className="truncate font-mono text-sm text-fg">{row.service}</span>}
+            left={<span className="truncate font-mono text-sm text-fg">{visibleLine(row.service)}</span>}
             right={<span className={errorPct > 0 ? 'text-level-error' : 'text-fg-muted'}>{errorPct.toFixed(1)}%</span>}
           />
         )
