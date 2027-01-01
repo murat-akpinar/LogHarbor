@@ -1,11 +1,10 @@
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useServices, useServiceStatus } from '../hooks/useStats'
 import { Sparkline } from '../components/Sparkline'
 import { ServiceStatusBoard } from '../components/ServiceStatusBoard'
 import { LiveRangeControls } from '../components/LiveRangeControls'
 import { useLiveRange } from '../hooks/useLiveRange'
 import { TrafficPanel } from '../components/traffic/TrafficPanel'
-import { Tabs } from '../components/ui/Tabs'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
@@ -116,31 +115,15 @@ function ServicesOverview() {
   )
 }
 
-const TAB_PARAM = 'tab'
-
 export function ServicesPage() {
   const { t } = useI18n()
   // the app's one window: whatever range the reader picked on any page, they still have here
   const { live, range, presetKey, toggleLive, setRange, setPreset } = useLiveRange()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const active = searchParams.get(TAB_PARAM) === 'traffic' ? 'traffic' : 'overview'
 
   return (
     <div className="flex h-full flex-col gap-6 overflow-y-auto p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <h1 className="text-lg font-semibold text-fg">{t.services.title}</h1>
-          <Tabs
-            name="services"
-            tabs={[
-              { id: 'overview', label: t.services.tabOverview },
-              { id: 'traffic', label: t.services.tabTraffic },
-            ]}
-            active={active}
-            // replace, not push: flipping through tabs should not fill the back button
-            onChange={(id) => setSearchParams({ [TAB_PARAM]: id }, { replace: true })}
-          />
-        </div>
+        <h1 className="text-lg font-semibold text-fg">{t.services.title}</h1>
         <LiveRangeControls
           live={live}
           onToggleLive={toggleLive}
@@ -152,13 +135,11 @@ export function ServicesPage() {
         />
       </div>
 
-      <div
-        role="tabpanel"
-        id={`services-panel-${active}`}
-        aria-labelledby={`services-tab-${active}`}
-        className="flex flex-col gap-6"
-      >
-        {active === 'traffic' ? <TrafficPanel /> : <ServicesOverview />}
+      {/* one child of the scroller, or a page taller than the window squeezes its placeholders */}
+      <div className="flex flex-col gap-6">
+        <TrafficPanel />
+        {/* the map knows only what sends traces; these two cover everything else */}
+        <ServicesOverview />
       </div>
     </div>
   )

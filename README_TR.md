@@ -345,19 +345,19 @@ kullanıyorsa sayfanın üstünden property adlarını (`commandText` / `elapsed
 Servis başına tek satır; kimlik `service.name` (OTLP) ya da `Service` (CLEF/Seq): olay hızı,
 hata %, p95 `Elapsed`, eğilim. "Hangi servisin günü kötü geçiyor" sorusunun en hızlı cevabı.
 
-Üstünde, sunucunun kendi servisleri için bir **durum panosu** — systemd unit'leri ve Docker
+Tablonun üstünde, sunucunun kendi servisleri için bir **durum panosu** — systemd unit'leri ve Docker
 container'ları — bir makineye [`tools/service-probe`](docs/service-status.md) kurduysanız.
 Servis başına bir kutu: yeşil ayakta, kırmızı kapalı, sarı sağlıksız ya da sinyal yok, gri
 "sonda bakamadı". Birine tıklayınca o servisin bütün açılma/kapanma geçmişi Olaylar'da açılır.
 Sonda yoksa pano da yok.
 
-**Trafik** sekmesi, OpenTelemetry izi gönderen bütün istekleri tek bir canlı haritada gösterir:
+Sayfanın en üstünde **Trafik**, OpenTelemetry izi gönderen bütün istekleri tek bir canlı haritada gösterir:
 üstte dakikadaki istek, hata oranı ve p95, altta son istekler. Çok kullanılan yol kalın, hata alan yol
 kırmızıdır ve beş dakika hatasız çalışınca yeşil ✓ işaretine döner; yeni istekler çizgilerde akar, hatalı çağrıda kırmızı olup yarı yolda durur. Yalnızca bir uygulamadan geçen istekleri görmek için onu
 seç ya da kutusuna tıkla; bir isteği oynatmak için listede ona tıkla; başarısız istekte hatanın çıktığı adım ve sebebi yazar. Haritanın altında renklerin
 açıklaması vardır: yalnızca kırmızı sorun demektir, yeşil ✓ yeniden çalıştığını söyler, diğer renkler uygulamaları ayırır.
 
-Tek sunucuda birkaç proje varsa her uygulamaya projesini söyle, sekme uygulamadan önce projeyi
+Tek sunucuda birkaç proje varsa her uygulamaya projesini söyle, sayfa uygulamadan önce projeyi
 listeler: `OTEL_RESOURCE_ATTRIBUTES=service.namespace=projem`. Bunu vermeyen uygulamalar "Projesiz"
 altında görünür.
 

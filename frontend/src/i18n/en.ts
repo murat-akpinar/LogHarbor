@@ -420,8 +420,6 @@ export const en = {
     trend: 'Trend',
     empty: 'No events with a service identity (service.name or Service) in the selected range.',
     logTraffic: 'Application services',
-    tabOverview: 'Overview',
-    tabTraffic: 'Traffic',
     statusTitle: 'Host services',
     statusHint: 'What the host probe last reported, as of the end of the selected range.',
     statusUpCount: (count: number) => `${count} up`,

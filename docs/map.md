@@ -119,7 +119,7 @@ components/ui/        the design primitives (Card, Panel, Button, Input, Select,
 components/dashboard/ the dashboard panels (AlarmDeck, FindingsBand, PulsePanel, RoutesPanel,
                       TopErrorsPanel, SlowOpsPanel, ServicesPanel, UsersPanel,
                       ActivityTimeline, IngestionLagStrip, IngestRejectionBanner, ...)
-components/traffic/   the Services page's Traffic tab (TrafficPanel, TrafficMap, RecentRequests)
+components/traffic/   the traffic half of the Services page (TrafficPanel, TrafficMap, RecentRequests)
 components/settings/  the settings cards (LdapCard, LdapCertificate, RedactionCard, UsersCard)
 components/detail/    event detail internals (PropertyRows, StackTrace, CopyButton)
 i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible

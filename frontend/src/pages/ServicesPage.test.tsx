@@ -17,6 +17,12 @@ vi.mock('../api/stats', () => ({
     ],
   })),
   getHistogram: vi.fn(async () => ({ buckets: [] })),
+  getServiceStatus: vi.fn(async () => ({ services: [] })),
+  getTraffic: vi.fn(async () => ({
+    from: '2026-07-24T00:00:00.0000000Z', to: '2026-07-25T00:00:00.0000000Z', truncated: false,
+    projects: [], applications: [], requests: { total: 0, failed: 0, p95Ms: null }, buckets: [],
+    stops: [], links: [], mapTooLarge: false, recent: [],
+  })),
 }))
 
 afterEach(() => {

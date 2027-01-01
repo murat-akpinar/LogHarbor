@@ -413,8 +413,6 @@ export const tr: Messages = {
     trend: 'Eğilim',
     empty: 'Seçilen aralıkta servis kimliği (service.name veya Service) taşıyan olay yok.',
     logTraffic: 'Uygulama servisleri',
-    tabOverview: 'Genel',
-    tabTraffic: 'Trafik',
     statusTitle: 'Sunucu servisleri',
     statusHint: 'Sunucu sondasının en son bildirdiği durum, seçilen aralığın sonuna göre.',
     statusUpCount: (count: number) => `${count} ayakta`,

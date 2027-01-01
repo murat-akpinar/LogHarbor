@@ -21,8 +21,8 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
              total, avg, p95 per SQL text), right the selected query's detail
              (full SQL, stat tiles, connection, trend, recent occurrences,
              Events deep link); property names configurable (commandText/elapsed)
-/services    Per-service RED table (event rate, error %, p95 Elapsed); ?tab=traffic is the
-             live map of all traced requests
+/services    The live map of all traced requests, then the host status board and the
+             per-service RED table (event rate, error %, p95 Elapsed)
 /users       Per-user activity (events, error %, last seen) for a chosen property
 /analysis    Top errors (grouped by message template + level), top exception types,
              and operations slower than their own baseline; rows deep-link to
@@ -535,8 +535,9 @@ Empty state: with zero events in range, a card links to the Events onboarding.
 
 --- SERVICES PAGE ---
 
-Two tabs, kept in the URL (?tab=): "Overview", described first, and "Traffic".
-Overview has two sections: "Host services" (the probe board, below) and "Application
+One page, no tabs (2027-01-01): Traffic (below) on top, because the map shows at a glance what is
+failing, then what it cannot know, since it sees only applications that send traces. An old
+?tab= link still opens the page. Under the map are two sections: "Host services" (the probe board, below) and "Application
 services", the per-service RED table (/api/stats/services): event rate (events/min from
 total over the selected range), error % (Error+Fatal share, tinted red when
 non-zero), p95 Elapsed (em dash when the service carries no Elapsed), and a

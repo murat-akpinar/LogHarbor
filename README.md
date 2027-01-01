@@ -342,18 +342,18 @@ differently, change the property names (`commandText` / `elapsed`) at the top of
 One row per service, identified by `service.name` (OTLP) or `Service` (CLEF/Seq): event rate,
 error %, p95 `Elapsed`, trend. The quickest answer to "which service is having a bad day".
 
-Above it, a **status board** for the host's own services — systemd units and Docker containers —
+Above the table, a **status board** for the host's own services — systemd units and Docker containers —
 if you installed [`tools/service-probe`](docs/service-status.md) on a machine. One tile per
 service: green up, red down, amber unhealthy or no heartbeat, grey "the probe could not tell".
 Click one to read that service's whole up/down timeline in Events. No probe, no board.
 
-The **Traffic** tab shows every request that sends OpenTelemetry traces on one live map: requests
+At the top of the page, **Traffic** shows every request that sends OpenTelemetry traces on one live map: requests
 per minute, failed share and p95 above it, the latest requests below. Busy calls are thick, failing
 ones red until they have worked for five minutes (then marked with a green ✓), and new requests travel the lines, stopping short in red where a call failed. Pick an application, or click its box, to see only the
 requests that pass through it; click a request to replay it; a failed one names the step it failed in and the error. A legend under the map explains the
 colours: only red means trouble, a green ✓ means it works again, the others tell applications apart.
 
-With several projects on one server, give each application its project and the tab lists projects
+With several projects on one server, give each application its project and the page lists projects
 before applications: `OTEL_RESOURCE_ATTRIBUTES=service.namespace=my-project`. Applications that set
 none are under "No project".
 

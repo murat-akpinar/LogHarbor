@@ -5,7 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../../i18n'
 import { TimeRangeProvider } from '../../hooks/TimeRangeProvider'
-import { getTraffic } from '../../api/stats'
+import { getServices, getTraffic } from '../../api/stats'
 import { ServicesPage } from '../../pages/ServicesPage'
 import type { Traffic, TrafficRequest } from '../../types'
 
@@ -86,14 +86,21 @@ function live() {
   return renderPage('/services?tab=traffic')
 }
 
-it('opens from the Services tabs', async () => {
+it('opens with the Services page, above what the logs say about each service', async () => {
   open('/services')
-  expect(getTraffic).not.toHaveBeenCalled()
 
-  fireEvent.click(screen.getByRole('tab', { name: 'Traffic' }))
+  const map = await screen.findByRole('group', { name: 'Traffic map' })
+  const services = screen.getByRole('heading', { name: /Application services/ })
+  expect(map.compareDocumentPosition(services) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.queryByRole('tab')).toBeNull()
+})
 
-  expect(await screen.findByRole('group', { name: 'Traffic map' })).toBeDefined()
-  expect(screen.getByTestId('address').textContent).toBe('/services?tab=traffic')
+it('still shows the services table when no application sends traces', async () => {
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ requests: { total: 0, failed: 0, p95Ms: null }, recent: [] }))
+  vi.mocked(getServices).mockResolvedValue({ services: [{ service: 'nightly-job', total: 12, errorCount: 0, p95ElapsedMs: null }] })
+  open('/services')
+
+  expect(await screen.findByText('nightly-job')).toBeDefined()
 })
 
 it('shows the rate, the failed share and the p95', async () => {
