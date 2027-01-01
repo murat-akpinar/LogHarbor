@@ -45,6 +45,15 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
     return rule.filter ?? signalOf(rule)?.filter ?? null
   }
 
+  /** The window the rule counted when it fired: a longer one than the dashboard's, or one that has
+   *  rolled out of it, would open other events than the alarm is about. A silence counted none, so
+   *  it keeps the range of the page. */
+  function watchedRange(rule: AlertRule) {
+    if (rule.condition === 'silence' || rule.lastTriggeredAt === null) return { from, to }
+    const start = Date.parse(rule.lastTriggeredAt) - rule.windowMinutes * 60_000
+    return { from: new Date(start).toISOString(), to: rule.lastTriggeredAt }
+  }
+
   return (
     <section
       role="alert"
@@ -86,7 +95,7 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
                 {/* look at it, or silence it — the only two things anybody does at this moment */}
                 {filter && (
                   <Link
-                    to={`/events?${new URLSearchParams({ from, to, filter }).toString()}`}
+                    to={`/events?${new URLSearchParams({ ...watchedRange(rule), filter }).toString()}`}
                     className="rounded-lg border border-border px-2 py-1 text-xs font-medium text-fg transition-colors hover:bg-surface-hover"
                   >
                     {t.dashboard.alarmOpenEvents}

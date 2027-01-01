@@ -31,7 +31,7 @@ export const FINDING_COLOR: Record<FindingKind, string> = {
 }
 
 /**
- * The window a finding's sparkline is drawn over.
+ * The window a finding's sparkline is drawn over, and its events are opened over.
  *
  * Everything but silence is drawn over the range the reader picked, because that is where the
  * thing happened. Silence is the exception and it is the reason this function exists: a service

@@ -479,7 +479,8 @@ the server noticed by itself, no rule written for any of it — a service that w
 quiet, an exception type never recorded before, a route whose failure share climbed,
 an operation past its own p95. One line each, said as a sentence, clicking opens the
 events behind it with the filter the server derived (handed through untouched — the
-band never rebuilds one from the subject text). It sits above the panels and below
+band never rebuilds one from the subject text). A quiet service opens from before it stopped,
+the window its strip draws, since the range itself holds nothing of it. It sits above the panels and below
 the alarm deck, inside the dimmed block: while a real alarm is up, a guess is context
 too. Deliberately quiet — no glow, no pulse, never turns the page red. An alarm is
 something a person decided was worth waking up for and a finding is a guess; giving
@@ -801,7 +802,8 @@ minute, which is how often the server evaluates.
 
 The deck carries the two things anybody does at that moment: open the watched
 filter's events (the rule's own, or the signal's — either way there is one, so the
-button never goes missing), or silence it for 1h / 4h / 24h — the same durations the Alerts page
+button never goes missing) over the window the rule counted when it last fired (a silence
+counted nothing, so it opens the page's range), or silence it for 1h / 4h / 24h — the same durations the Alerts page
 offers, from lib/alertDurations.ts so the two can never drift. Acknowledging from
 the deck makes it disappear and the page brighten, which is how the reader knows
 the click landed. Viewers get the deck and the link, not the durations.

@@ -104,13 +104,26 @@ it('phrases a failing route as a share, with where it came from', () => {
 // the finding carries the filter the server derived it from; the band must hand that through
 // untouched rather than rebuild one from the subject text
 it('opens the events behind a finding with the filter the server sent', () => {
+  renderBand([SLOW])
+
+  fireEvent.click(screen.getByRole('button'))
+
+  const query = new URLSearchParams(screen.getByTestId('events-query').textContent!)
+  expect(query.get('filter')).toBe("@MessageTemplate = 'DB query {Query} took {Elapsed} ms'")
+  expect(query.get('from')).toBe('2026-08-08T09:00:00Z')
+  expect(query.get('to')).toBe('2026-08-08T10:00:00Z')
+})
+
+// nothing was sent in the range, so the range alone opens an empty page: what there is to see is
+// the service running before it, over the same four windows the strip beside it draws
+it('opens a quiet service from before it stopped', () => {
   renderBand([QUIET])
 
   fireEvent.click(screen.getByRole('button'))
 
   const query = new URLSearchParams(screen.getByTestId('events-query').textContent!)
   expect(query.get('filter')).toBe("(service.name = 'billing' or Service = 'billing')")
-  expect(query.get('from')).toBe('2026-08-08T09:00:00Z')
+  expect(Date.parse(query.get('from')!)).toBe(Date.parse('2026-08-08T05:00:00Z'))
   expect(query.get('to')).toBe('2026-08-08T10:00:00Z')
 })
 

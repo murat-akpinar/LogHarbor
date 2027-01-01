@@ -31,8 +31,10 @@ export function FindingsBand({ findings, from, to }: FindingsBandProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
 
+  // the window of the strip beside it: a service that went quiet has nothing in the range itself
   function openEvents(finding: Finding) {
-    navigate(`/events?${new URLSearchParams({ from, to, filter: finding.filter }).toString()}`)
+    const range = sparklineRange(finding, from, to)
+    navigate(`/events?${new URLSearchParams({ ...range, filter: finding.filter }).toString()}`)
   }
 
   /** The finding said as a sentence. Each kind measures something different, so each gets its

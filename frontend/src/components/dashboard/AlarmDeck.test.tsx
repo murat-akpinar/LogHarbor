@@ -43,11 +43,13 @@ function rule(over: Partial<AlertRule> = {}): AlertRule {
   }
 }
 
-/** The filter the "Open events" link carries, read back out of its query string. */
-function openEventsFilter() {
+/** What the "Open events" link carries, read back out of its query string. */
+function openEventsQuery() {
   const href = screen.getByRole('link', { name: 'Open events' }).getAttribute('href')!
-  return new URL(href, 'http://test.local').searchParams.get('filter')
+  return new URL(href, 'http://test.local').searchParams
 }
+
+const openEventsFilter = () => openEventsQuery().get('filter')
 
 function renderDeck(firing: AlertRule[]) {
   localStorage.setItem('logharbor-lang', 'en')
@@ -73,6 +75,22 @@ it('opens the rule’s own filter when there is no signal', () => {
   renderDeck([rule({ signalId: null, filter: "StatusCode >= 500 and Path = '/api/checkout'" })])
 
   expect(openEventsFilter()).toBe("StatusCode >= 500 and Path = '/api/checkout'")
+})
+
+// the rule counted its own window, which the range on the dashboard may be shorter than or miss
+it('opens the window the rule counted, not the range of the dashboard', () => {
+  renderDeck([rule({ windowMinutes: 120 })])
+
+  expect(Date.parse(openEventsQuery().get('from')!)).toBe(Date.parse('2026-08-08T07:58:00Z'))
+  expect(Date.parse(openEventsQuery().get('to')!)).toBe(Date.parse('2026-08-08T09:58:00Z'))
+})
+
+// the window of a silence is empty by definition: opening it would show nothing at all
+it('keeps the range of the dashboard for a silence', () => {
+  renderDeck([rule({ condition: 'silence' })])
+
+  expect(openEventsQuery().get('from')).toBe('2026-08-08T09:00:00Z')
+  expect(openEventsQuery().get('to')).toBe('2026-08-08T10:00:00Z')
 })
 
 it('names the filter itself when the rule has no signal to name', () => {
