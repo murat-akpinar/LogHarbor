@@ -99,12 +99,15 @@ Filter bar (components/FilterBar.tsx): chips, "+ Add filter", and a box that is 
   A chip keeps a value as it was written, so `X = true` does not become `X = 'true'`.
 Autocomplete: the field, then the operator, then the value, by where the cursor is
   (lib/suggestContext.ts). Inside an open quoted text only that text is completed: anything
-  else would close it, and an event's value would run as a condition. Built-in fields,
+  else would close it, and an event's value would run as a condition. For the same reason it
+  is completed only at its end, with nothing or its closing quote after the cursor. Built-in fields,
   operators and levels come from lib/suggestions.ts, the rest from /api/search/suggest. Names
   the query language cannot read are left out: they come from events and could spell a
   condition of their own. Arrow keys pick, Enter takes a picked one and otherwise applies
   the filter, Escape closes the list and keeps the text. Values come as literals and
-  go into the filter as such; the quotes are shown only where they tell the text '42' from the number 42. Values, earlier filters
+  go into the filter as such; the quotes are shown only where they tell the text '42' from
+  the number 42. After = and <> a picked value replaces the quotes that are already typed, so the
+  number goes in without it; like and contains take a text only. Values, earlier filters
   and chips are shown without control and direction characters (displayName in
   lib/serviceMap.ts); the filter uses the exact value.
 Export: JSON/CSV links next to the time range picker build a GET /api/events/export

@@ -23,8 +23,8 @@ async function candidatesFor(context: SuggestContext): Promise<string[]> {
   if (context.property.toLowerCase() === '@level') return startingWith(LEVELS, prefix).map(quote)
   if (context.property.startsWith('@')) return []
   const literals = (await suggest({ property: context.property, prefix })).suggestions
-  // inside quotes that are already typed, 42 and '42' come out the same
-  return context.quoted ? [...new Set(literals.map((literal) => quote(literalText(literal))))] : literals
+  // like and contains take a text only, and there 42 and '42' come out the same
+  return context.textOnly ? [...new Set(literals.map((literal) => quote(literalText(literal))))] : literals
 }
 
 /** What was found for one word of the text. Values are literals, quotes included. */
@@ -47,7 +47,7 @@ export function stillFitting(found: Found | null, now: SuggestContext | null): s
   const isValue = now.mode === 'value'
   return found.candidates.filter((candidate) => {
     const text = isValue ? literalText(candidate) : candidate
-    const isTyped = (isValue && !now.quoted ? candidate : text) === now.prefix
+    const isTyped = candidate === (isValue && now.quoted ? `'${now.prefix}'` : now.prefix)
     return !isTyped && plain(text).startsWith(plain(now.prefix))
   })
 }
@@ -58,8 +58,11 @@ export function suggestionLabel(context: SuggestContext | null, suggestion: stri
 }
 
 /** A suggestion as it goes into the text, ready for whatever comes after it. */
-export function completion(context: SuggestContext, suggestion: string): string {
+export function completion(context: SuggestContext, suggestion: string, after: string): string {
   if (context.mode === 'property') return `${suggestion} `
-  if (context.mode === 'operator') return /[a-z]/.test(suggestion) ? `${suggestion} '` : `${suggestion} `
-  return context.quoted ? suggestion.slice(1) : suggestion
+  if (context.mode === 'operator') {
+    // a quote opened in front of a value would close at that value's own, and leave its text outside
+    return /[a-z]/.test(suggestion) && after.trim() === '' ? `${suggestion} '` : `${suggestion} `
+  }
+  return suggestion
 }

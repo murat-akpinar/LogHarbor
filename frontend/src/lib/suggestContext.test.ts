@@ -21,16 +21,32 @@ describe('getSuggestContext', () => {
 
   it('offers values after an operator, with or without the quote', () => {
     expect(at("service.name = 'ga")).toEqual(
-      { mode: 'value', property: 'service.name', prefix: 'ga', replaceFrom: 16, quoted: true })
+      { mode: 'value', property: 'service.name', prefix: 'ga', replaceFrom: 15, quoted: true, textOnly: false })
     expect(at('@Level = Er')).toEqual({ mode: 'value', property: '@Level', prefix: 'Er', replaceFrom: 9, quoted: false })
     expect(at('@Level = ')).toEqual({ mode: 'value', property: '@Level', prefix: '', replaceFrom: 9, quoted: false })
     expect(at("Path contains '/a b")).toEqual(
-      { mode: 'value', property: 'Path', prefix: '/a b', replaceFrom: 15, quoted: true })
+      { mode: 'value', property: 'Path', prefix: '/a b', replaceFrom: 14, quoted: true, textOnly: true })
   })
 
   // a suggestion put there would close the string, and an event's own text would be read as a condition
   it.each(["'foo UserId = ", "'foo UserId = an", "'foo UserId ", "'foo Use", "'a and ", "A = 'it''s B = "])(
     'offers nothing inside a quoted text: %s', (text) => expect(at(text)).toBeNull())
+
+  // the rest of the text would be left outside the quotes: 42 before a 2 makes 422, and the tail of
+  // an event's value would be read as a condition
+  it.each([
+    ["UserId = '4", '2'],
+    ["UserId = '4", "2'"],
+    ["UserId = '4", " or @Message <> ' and B = '"],
+    ["UserId = '4", "''s'"],
+  ])('offers nothing in the middle of a quoted text: %s|%s', (before, after) => {
+    expect(getSuggestContext(before + after, before.length)).toBeNull()
+  })
+
+  it('offers values right before the closing quote', () => {
+    expect(getSuggestContext("UserId = '4' and B = 1", 11)).toEqual(
+      { mode: 'value', property: 'UserId', prefix: '4', replaceFrom: 9, quoted: true, textOnly: false })
+  })
 
   it('offers nothing right after a quote that closes a text', () => {
     expect(at("'foo UserId = '")).toBeNull()

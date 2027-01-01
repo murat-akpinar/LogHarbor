@@ -84,9 +84,11 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
   function applySuggestion(value: string) {
     const input = inputRef.current
     if (!context || !input) return
-    const before = text.slice(0, context.replaceFrom) + completion(context, value)
+    // the suggestion brings its own closing quote, so one that is already there goes
+    const after = text.slice(context.mode === 'value' && context.quoted ? cursor + 1 : cursor)
+    const before = text.slice(0, context.replaceFrom) + completion(context, value, after)
     const caret = before.length
-    edit(before + text.slice(cursor), caret)
+    edit(before + after, caret)
     requestAnimationFrame(() => input.setSelectionRange(caret, caret))
   }
 

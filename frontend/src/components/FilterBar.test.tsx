@@ -188,6 +188,55 @@ it('offers a value once where the quotes are already typed', async () => {
   expect(box().value).toBe("UserId contains '4''s'")
 })
 
+it.each(['=', '<>'])('takes the typed quote away when a number is picked after %s', async (operator) => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['42', "'42'", "'4''s'"] })
+  bar()
+
+  // nothing is hidden as already typed: the number still needs its quote gone
+  type(`UserId ${operator} '42`)
+  await waitFor(() => expect(options()).toEqual(['42']))
+  type(`UserId ${operator} '4`)
+  await waitFor(() => expect(options()).toEqual(['42', "'42'", "4's"]))
+  fireEvent.mouseDown(screen.getByText('42'))
+
+  expect(box().value).toBe(`UserId ${operator} 42`)
+})
+
+it('keeps the typed quote when a text is picked', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['42', "'42'"] })
+  bar()
+
+  type("A = 'x' and UserId = '4")
+  fireEvent.mouseDown(await screen.findByText("'42'"))
+
+  expect(box().value).toBe("A = 'x' and UserId = '42'")
+})
+
+it.each([
+  ['42', 'UserId = 42 and B = 1'],
+  ["'42'", "UserId = '42' and B = 1"],
+])('replaces a closing quote that is already there when %s is picked', async (picked, filter) => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['42', "'42'"] })
+  bar()
+
+  const caret = "UserId = '4".length
+  fireEvent.change(box(), { target: { value: "UserId = '4' and B = 1", selectionStart: caret, selectionEnd: caret } })
+  fireEvent.mouseDown(await screen.findByText(picked))
+
+  expect(box().value).toBe(filter)
+})
+
+// a quote added there would close at the value's own, and its text would be read as a condition
+it('opens no quote for a text operator when a value already follows', async () => {
+  bar()
+
+  const value = "Name c ' or @Message <> ' and B = '"
+  fireEvent.change(box(), { target: { value, selectionStart: 6, selectionEnd: 6 } })
+  fireEvent.mouseDown(await screen.findByText('contains'))
+
+  expect(box().value).toBe("Name contains  ' or @Message <> ' and B = '")
+})
+
 it.each(["UserId = '42'", 'IsAdmin = true'])('keeps the kind of value when the chip %s is edited', (filter) => {
   const onCommit = bar(filter)
 
