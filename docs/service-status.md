@@ -45,7 +45,7 @@ One event per service per cycle:
 Property names are lowercase on purpose. The /services page groups on `service.name` or
 `Service`; a lowercase `service` therefore never merges status events into the RED metrics of
 a real application service. The message template is fixed, so every status event of every host
-is one group in Analysis.
+is one group.
 
 `@l` is Information when up and Warning when down — never Error. A stopped service must not
 inflate the dashboard error count or the top-errors list; alerting is the alert rule's job.

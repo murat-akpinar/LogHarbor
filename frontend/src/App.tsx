@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { shouldRetry } from './api/client'
 import { LoginGate } from './components/LoginGate'
 import { NavBar } from './components/NavBar'
 import { TimeRangeProvider } from './hooks/TimeRangeProvider'
 import { EventsPage } from './pages/EventsPage'
 import { RequestsPage } from './pages/RequestsPage'
-import { ExceptionsPage } from './pages/ExceptionsPage'
+import { ErrorsPage } from './pages/ErrorsPage'
 import { QueriesPage } from './pages/QueriesPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ServicesPage } from './pages/ServicesPage'
@@ -28,6 +28,12 @@ function makeQueryClient() {
   return new QueryClient({
     defaultOptions: { queries: { staleTime: 10_000, retry: shouldRetry } },
   })
+}
+
+/** An address the menu no longer has. Its query travels along: a kept link may carry a filter. */
+function MovedTo({ path }: { path: string }) {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: path, search }} replace />
 }
 
 function App() {
@@ -51,8 +57,9 @@ function App() {
                   <Route path="/" element={<DashboardPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/events" element={<EventsPage />} />
+                  <Route path="/errors" element={<ErrorsPage />} />
+                  <Route path="/exceptions" element={<MovedTo path="/errors" />} />
                   <Route path="/requests" element={<RequestsPage />} />
-                  <Route path="/exceptions" element={<ExceptionsPage />} />
                   <Route path="/queries" element={<QueriesPage />} />
                   <Route path="/services" element={<ServicesPage />} />
                   <Route path="/users" element={<UsersPage />} />

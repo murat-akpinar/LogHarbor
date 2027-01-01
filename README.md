@@ -30,11 +30,12 @@ container, sign in, create a key, see your first log line on screen.
 - **Live tail** over SignalR, filtered server-side
 - **Signals**: saved filters you can toggle on
 - **Dashboard**: level histogram, summary cards, activity heatmap
-- **Analysis**: top errors grouped by message template, top exception types, and
-  operations slower than their own p95 baseline
+- **Errors**: top errors grouped by message template, and the exceptions behind them with their
+  source location
+- **Analysis**: operations slower than their own p95 baseline
 - **Services**: per-service RED overview (event rate, error %, p95) straight from the logs
-- **Lens pages**: the same data read four ways — Requests (endpoints + status codes),
-  Exceptions (live feed with source location), Queries (SQL by cost), Users (activity per id)
+- **Lens pages**: the same data read three ways — Requests (endpoints + status codes),
+  Queries (SQL by cost), Users (activity per id)
 - **Live traffic map**: every traced request on one map as it happens, per application
 - **Traces**: follow one request across services; OTLP spans render as a waterfall
 - **Alerts**: webhook when a signal matches N events — or a dead man's switch when one
@@ -252,15 +253,15 @@ among themselves on a narrow window, and a pinned group at the right edge that n
 [docs/frontend.md](docs/frontend.md) for why.
 
 **Two controls behave the same on every page that has a time dimension** (Dashboard, Events,
-Requests, Exceptions, Queries, Services, Users, Analysis), top right:
+Errors, Requests, Queries, Services, Users, Analysis), top right:
 
 ```
 [ ● Live ]  |  [ Last hour ▾ ]
 ```
 
-- **Live** keeps a rolling window and refreshes every 10 s. On the Dashboard and the three
-  lens pages it is on by default over the last hour; on Services, Users and Analysis it is off
-  and their window is 24 h. On Events, Live is a real socket subscription (SignalR) and the dot
+- **Live** keeps a rolling window and refreshes every 10 s. It is on by default over the last
+  hour, and the window you pick on one page stays on the next. On Events, Live is a real socket
+  subscription (SignalR) and the dot
   shows the connection: green connected, amber connecting, red dropped.
 - **Time range** picks a preset or a custom from/to. Choosing one leaves Live — an explicit
   window and "now" contradict each other — so the pair never shifts under your cursor.
@@ -321,12 +322,16 @@ That matters more than it sounds: without it the busiest route in an application
 from the table entirely, shattered across thousands of one-hit rows, while its p95 is measured
 over the two or three requests that happened to share an id.
 
-### Exceptions (`/exceptions`)
+### Errors (`/errors`)
 
-A live feed grouped by exception type: count, trend, first and last seen, and **Source** —
-the `path:line` parsed out of the latest stack trace (.NET, PHP, Python and Node formats).
-Expand a row and the latest occurrence opens inline, together with the other events of its
-trace, so you read the failure in context instead of hunting for it.
+What is failing, in two tables with a `new` badge on anything first seen inside the range:
+
+- **Top errors** grouped by message template, so `Order {OrderId} failed` is one row no matter
+  how many order ids it rendered. Click one to open its events.
+- **Exceptions** grouped by type: count, trend, first and last seen, and **Source** — the
+  `path:line` parsed out of the latest stack trace (.NET, PHP, Python and Node formats). Expand a
+  row and the latest occurrence opens inline, together with the other events of its trace, so you
+  read the failure in context instead of hunting for it.
 
 ### Queries (`/queries`)
 
@@ -368,13 +373,8 @@ and string ids correctly.
 
 ### Analysis (`/analysis`)
 
-Three questions on one page:
-
-- **Top errors** grouped by message template, so `Order {OrderId} failed` is one row no matter
-  how many order ids it rendered.
-- **Top exception types**, with a `new` badge on anything first seen inside the range.
-- **Slower than usual** — operations whose p95 in this window regressed past their own
-  baseline from before it. This is the one that finds a slowdown nobody reported yet.
+**Slower than usual** — operations whose p95 in this window regressed past their own
+baseline from before it. This is the one that finds a slowdown nobody reported yet.
 
 ### Signals (`/signals`)
 
@@ -469,7 +469,7 @@ Log.Error(ex, "Order {OrderId} failed for {Customer}", 123, "acme");
 ```
 
 `OrderId` and `Customer` become queryable fields, and every `Order {OrderId} failed` event
-groups as one error on the Analysis page regardless of the id.
+groups as one error on the Errors page regardless of the id.
 
 `seqlog` (Python) and `@datalust/winston-seq` (Node) work the same way. Their snippets live
 in [docs/ingestion-app.md](docs/ingestion-app.md) — read them rather than guessing, because
@@ -535,7 +535,7 @@ Both protobuf and JSON encodings are accepted on `/v1/logs`, and OTLP traces on
 
 Your message template survives the trip, whichever SDK you use: LogHarbor reads it from
 `message_template.text` (Serilog's OTel sink) or `{OriginalFormat}` (the .NET, Python and
-Log4j2 bridges), so `Order {OrderId} failed` groups as one error on the Analysis page instead
+Log4j2 bridges), so `Order {OrderId} failed` groups as one error on the Errors page instead
 of as one error per order id. Trace ids are carried whenever the log is written inside an
 active span. See [docs/ingestion-otlp.md](docs/ingestion-otlp.md) for the Collector config and
 the full field mapping.

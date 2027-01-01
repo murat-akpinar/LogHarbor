@@ -22,7 +22,7 @@ export function TopErrorsPanel({ errors, from, to }: TopErrorsPanelProps) {
   }
 
   return (
-    <PulsePanel title={t.analysis.topErrors} to="/analysis" isEmpty={errors.length === 0} emptyText={t.analysis.noErrors}>
+    <PulsePanel title={t.analysis.topErrors} to="/errors" isEmpty={errors.length === 0} emptyText={t.analysis.noErrors}>
       {errors.map((row) => (
         <PulseRow
           key={`${row.level}\n${row.template}`}

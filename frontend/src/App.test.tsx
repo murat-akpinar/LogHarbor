@@ -133,6 +133,16 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Alerts' })).toBeDefined()
   })
 
+  // links people kept, and links in old chat messages, outlive the menu they were copied from
+  it.each([
+    { old: '/exceptions', now: '/errors', heading: 'Errors' },
+  ])('sends the old address $old to $now', async ({ old, now, heading }) => {
+    renderApp(old)
+
+    expect(await screen.findByRole('heading', { name: heading, level: 1 })).toBeDefined()
+    expect(window.location.pathname + window.location.search).toBe(now)
+  })
+
   it('answers an unknown route with the not-found page, not a blank screen', async () => {
     renderApp('/no-such-page')
 

@@ -93,12 +93,12 @@ Tests mirror this tree one-to-one: backend/LogHarbor.Tests/<same folder>/.
 pages/          one file per route, composes components, owns no styling of its own
                   /            + /dashboard  DashboardPage
                   /events                    EventsPage       search + live tail
+                  /errors                    ErrorsPage       top errors, exceptions
                   /requests                  RequestsPage     HTTP requests view
-                  /exceptions                ExceptionsPage
                   /queries                   QueriesPage      slow/frequent queries
                   /services                  ServicesPage     up/down board, live traffic map
                   /users                     UsersPage        user activity
-                  /analysis                  AnalysisPage     findings
+                  /analysis                  AnalysisPage     slower than usual
                   /signals                   SignalsPage
                   /alerts                    AlertsPage
                   /settings                  SettingsPage
@@ -120,6 +120,7 @@ components/dashboard/ the dashboard panels (AlarmDeck, FindingsBand, PulsePanel,
                       TopErrorsPanel, SlowOpsPanel, ServicesPanel, UsersPanel,
                       ActivityTimeline, IngestionLagStrip, IngestRejectionBanner, ...)
 components/traffic/   the traffic half of the Services page (TrafficPanel, TrafficMap, RecentRequests)
+components/errors/    the top errors table of the Errors page
 components/settings/  the settings cards (LdapCard, LdapCertificate, RedactionCard, UsersCard)
 components/detail/    event detail internals (PropertyRows, StackTrace, CopyButton)
 i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible

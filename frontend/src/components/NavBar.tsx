@@ -52,8 +52,8 @@ export function NavBar() {
   const links: { to: string; label: string; end: boolean; icon: PageIconName }[] = [
     { to: '/', label: t.nav.dashboard, end: true, icon: 'dashboard' },
     { to: '/events', label: t.nav.events, end: false, icon: 'events' },
+    { to: '/errors', label: t.nav.errors, end: false, icon: 'exceptions' },
     { to: '/requests', label: t.nav.requests, end: false, icon: 'requests' },
-    { to: '/exceptions', label: t.nav.exceptions, end: false, icon: 'exceptions' },
     { to: '/queries', label: t.nav.queries, end: false, icon: 'queries' },
     { to: '/services', label: t.nav.services, end: false, icon: 'services' },
     { to: '/users', label: t.nav.users, end: false, icon: 'users' },

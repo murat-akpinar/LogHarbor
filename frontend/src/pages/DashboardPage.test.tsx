@@ -315,6 +315,8 @@ describe('DashboardPage', () => {
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
     expect(hrefs).toContain('/events')
     expect(hrefs).toContain('/analysis')
+    // top errors and top exceptions are samples of the same page
+    expect(hrefs.filter((href) => href === '/errors')).toHaveLength(2)
     // the Routes card deep-links to the /requests lens page
     expect(hrefs).toContain('/requests')
   })

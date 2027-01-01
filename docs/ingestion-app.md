@@ -9,7 +9,7 @@ buried in a message.
   app route:     @mt = "Order {OrderId} failed for {Customer}"
                  OrderId = 123, Customer = "acme"        filter: OrderId = 123
                  and every "Order {OrderId} failed" event groups as one error on the
-                 Analysis page, no matter the OrderId
+                 Errors page, no matter the OrderId
 
 Both can run at the same time; they are independent sources.
 

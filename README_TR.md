@@ -30,11 +30,12 @@ başlat, giriş yap, anahtar oluştur, ilk log satırını ekranda gör.
 - **Canlı akış (live tail)**: SignalR üzerinden, filtre sunucu tarafında uygulanır
 - **Signal**: kaydedilmiş filtreler, tek tıkla açılıp kapanır
 - **Pano**: seviye histogramı, özet kartları, yoğunluk haritası
-- **Analiz**: mesaj şablonuna göre gruplanmış en sık hatalar, en sık exception tipleri,
-  ve kendi p95 baseline'ından yavaşlayan işlemler
+- **Hatalar**: mesaj şablonuna göre gruplanmış en sık hatalar ve arkalarındaki istisnalar,
+  kaynak konumlarıyla
+- **Analiz**: kendi p95 baseline'ından yavaşlayan işlemler
 - **Servisler**: loglardan servis başına RED özeti (olay hızı, hata %, p95)
-- **Lens sayfaları**: aynı veriyi dört ayrı açıdan okur — İstekler (uç noktalar + durum
-  kodları), İstisnalar (kaynak konumlu canlı akış), Sorgular (maliyete göre SQL),
+- **Lens sayfaları**: aynı veriyi üç ayrı açıdan okur — İstekler (uç noktalar + durum
+  kodları), Sorgular (maliyete göre SQL),
   Kullanıcılar (id başına etkinlik)
 - **Canlı trafik haritası**: izlenen bütün istekler olurken tek haritada, uygulama bazında
 - **Trace**: bir isteği servisler arasında izle; OTLP span'leri waterfall olarak çizilir
@@ -252,16 +253,16 @@ aralarında kayan sayfa sekmeleri, ve sağ kenara sabitlenmiş, hiç kaymayan bi
 **Log gönder**, EN/TR dil düğmesi ve çıkış. Tek tema vardır ve koyudur; gerekçesi
 [docs/frontend.md](docs/frontend.md) dosyasında.
 
-**Zaman boyutu olan her sayfada** (Panel, Olaylar, İstekler, İstisnalar, Sorgular, Servisler,
+**Zaman boyutu olan her sayfada** (Panel, Olaylar, Hatalar, İstekler, Sorgular, Servisler,
 Kullanıcılar, Analiz) sağ üstte aynı iki kontrol durur:
 
 ```
 [ ● Canlı ]  |  [ Son 1 saat ▾ ]
 ```
 
-- **Canlı** kayan bir pencere tutar ve 10 saniyede bir tazeler. Panel'de ve üç lens sayfasında
-  varsayılan olarak açıktır (son 1 saat); Servisler, Kullanıcılar ve Analiz'de kapalıdır ve
-  pencereleri 24 saattir. Olaylar sayfasında Canlı gerçek bir soket aboneliğidir (SignalR) ve
+- **Canlı** kayan bir pencere tutar ve 10 saniyede bir tazeler. Varsayılan olarak
+  açıktır (son 1 saat) ve bir sayfada seçtiğin aralık diğerlerinde de geçerlidir.
+  Olaylar sayfasında Canlı gerçek bir soket aboneliğidir (SignalR) ve
   noktanın rengi bağlantıyı gösterir: yeşil bağlı, amber bağlanıyor, kırmızı koptu.
 - **Zaman aralığı** hazır bir aralık ya da elle başlangıç/bitiş seçer. Aralık seçmek Canlı'dan
   çıkar — belirli bir pencere ile "şu an" birbiriyle çelişir — böylece ikili imlecin altında
@@ -324,12 +325,16 @@ Bu kulağa geldiğinden önemlidir: olmadan, uygulamanın en yoğun route'u binl
 satıra dağılıp tablodan tamamen kaybolur, p95'i de aynı id'ye denk gelmiş iki üç istek üzerinden
 ölçülür.
 
-### İstisnalar (`/exceptions`)
+### Hatalar (`/errors`)
 
-İstisna tipine göre gruplanmış canlı akış: sayı, eğilim, ilk ve son görülme, ve **Kaynak** —
-en son stack trace'inden ayrıştırılan `dosya:satır` (.NET, PHP, Python ve Node biçimleri).
-Bir satırı açtığında en son oluşumu, yanında da aynı trace'in diğer olaylarıyla birlikte gelir;
-hatayı aramak yerine bağlamıyla okursun.
+Neyin hata verdiği, iki tabloda; aralık içinde ilk kez görülenlerde `yeni` rozeti vardır:
+
+- **En sık hatalar**, mesaj şablonuna göre gruplanmış; yani `Order {OrderId} failed` kaç farklı
+  sipariş numarası basmış olursa olsun tek satırdır. Tıklayınca olayları açılır.
+- **İstisnalar**, tipine göre gruplanmış: sayı, eğilim, ilk ve son görülme, ve **Kaynak** — en son
+  stack trace'inden ayrıştırılan `dosya:satır` (.NET, PHP, Python ve Node biçimleri). Bir satırı
+  açtığında en son oluşumu, aynı trace'in diğer olaylarıyla birlikte gelir; hatayı aramak yerine
+  bağlamıyla okursun.
 
 ### Sorgular (`/queries`)
 
@@ -372,13 +377,8 @@ bağlantılar sayısal ve metin id'leri doğru işler.
 
 ### Analiz (`/analysis`)
 
-Tek sayfada üç soru:
-
-- **En sık hatalar**, mesaj şablonuna göre gruplanmış; yani `Order {OrderId} failed` kaç farklı
-  sipariş numarası basmış olursa olsun tek satırdır.
-- **En sık istisna tipleri**, aralık içinde ilk kez görülenlerde `yeni` rozetiyle.
-- **Normalden yavaş** — bu penceredeki p95'i, kendisinin önceki baseline'ını aşan işlemler.
-  Kimsenin henüz bildirmediği yavaşlamayı bulan bölüm burasıdır.
+**Normalden yavaş** — bu penceredeki p95'i, kendisinin önceki baseline'ını aşan işlemler.
+Kimsenin henüz bildirmediği yavaşlamayı bulan bölüm burasıdır.
 
 ### Sinyaller (`/signals`)
 
@@ -473,7 +473,7 @@ Log.Error(ex, "Order {OrderId} failed for {Customer}", 123, "acme");
 ```
 
 `OrderId` ve `Customer` artık sorgulanabilir birer alan; ayrıca `Order {OrderId} failed`
-olaylarının hepsi, id'si ne olursa olsun, Analiz sayfasında tek bir hata olarak gruplanır.
+olaylarının hepsi, id'si ne olursa olsun, Hatalar sayfasında tek bir hata olarak gruplanır.
 
 `seqlog` (Python) ve `@datalust/winston-seq` (Node) da aynı şekilde çalışır. Örnekleri
 [docs/ingestion-app.md](docs/ingestion-app.md) içinde — tahmin etmek yerine oradan bak,
@@ -540,7 +540,7 @@ OTEL_EXPORTER_OTLP_HEADERS=X-LogHarbor-ApiKey=<anahtarınız>
 
 Mesaj şablonun hangi SDK'yı kullanırsan kullan yolculuktan sağ çıkar: LogHarbor onu
 `message_template.text` (Serilog'un OTel sink'i) ya da `{OriginalFormat}` (.NET, Python ve
-Log4j2 köprüleri) alanından okur — yani `Order {OrderId} failed` Analiz sayfasında her sipariş
+Log4j2 köprüleri) alanından okur — yani `Order {OrderId} failed` Hatalar sayfasında her sipariş
 için ayrı bir hata değil, tek bir hata olarak gruplanır. İz kimliği ise log aktif bir span
 içinde yazıldığında taşınır. Collector yapılandırması ve alan eşleme tablosu için
 [docs/ingestion-otlp.md](docs/ingestion-otlp.md).

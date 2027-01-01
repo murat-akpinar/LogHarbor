@@ -56,7 +56,7 @@ time_unix_nano -> timestamp (UTC fixed format, future clamp — same normalizati
 body            -> message (string bodies as-is, structured bodies as JSON text;
   empty/absent body falls back to the message_template text)
 message_template.text OR {OriginalFormat} -> message_template (error grouping on the
-  Analysis page then works exactly like CLEF @mt). Serilog's OTel sink sends the first;
+  Errors page then works exactly like CLEF @mt). Serilog's OTel sink sends the first;
   every bridge built on a structured logging API — .NET's ILogger, Python's logging,
   Log4j2 — sends the second, which is the key the OTel spec itself names. Reading only
   message_template.text until 2026-07-31 meant every non-Serilog OTel sender silently

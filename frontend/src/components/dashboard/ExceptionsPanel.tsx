@@ -8,13 +8,13 @@ interface ExceptionsPanelProps {
 }
 
 // There is no @ExceptionType query builtin, so rows aren't individually deep-linked; the
-// header link opens the full Analysis table where exception grouping lives.
+// header link opens the Errors page, where a row opens on its latest occurrence.
 export function ExceptionsPanel({ exceptions }: ExceptionsPanelProps) {
   const { t, lang } = useI18n()
   return (
     <PulsePanel
       title={t.analysis.topExceptions}
-      to="/analysis"
+      to="/errors"
       isEmpty={exceptions.length === 0}
       emptyText={t.analysis.noExceptions}
     >

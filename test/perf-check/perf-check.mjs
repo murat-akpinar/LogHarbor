@@ -42,8 +42,8 @@ const REPO = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 // Dashboard's nav href is "/", not "/dashboard" -- both routes render it.
 const PAGES = [
   ['Events', '/events'],
+  ['Errors', '/errors'],
   ['Requests', '/requests'],
-  ['Exceptions', '/exceptions'],
   ['Queries', '/queries'],
   ['Services', '/services'],
   ['Users', '/users'],

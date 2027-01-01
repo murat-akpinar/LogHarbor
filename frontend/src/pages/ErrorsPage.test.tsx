@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
 import type { Event } from '../types'
-import { ExceptionsPage } from './ExceptionsPage'
+import { ErrorsPage } from './ErrorsPage'
 
 const LATEST: Event = {
   id: 2,
@@ -63,7 +63,16 @@ const TIMEOUT = {
   location: null,
 }
 
+const KNOWN_ERROR = {
+  template: 'Order {OrderId} failed', level: 'Error', count: 12,
+  firstSeen: '2026-07-25T08:00:00.000Z', lastSeen: '2026-07-25T09:30:00.000Z',
+}
+const NEW_ERROR = { ...KNOWN_ERROR, template: 'Payment {PaymentId} refused', count: 5 }
+
 vi.mock('../api/stats', () => ({
+  getTopErrors: vi.fn(async ({ from }: { from: string }) => ({
+    errors: from.startsWith('2000-') ? [KNOWN_ERROR] : [KNOWN_ERROR, NEW_ERROR],
+  })),
   // the baseline call asks for everything before the window; this server had only ever seen
   // the null reference before it, so the timeout is the one that is new
   getTopExceptions: vi.fn(async ({ from }: { from: string }) => ({
@@ -85,7 +94,7 @@ function renderPage() {
       <LanguageProvider>
         <TimeRangeProvider>
         <MemoryRouter>
-          <ExceptionsPage />
+          <ErrorsPage />
         </MemoryRouter>
       </TimeRangeProvider>
       </LanguageProvider>
@@ -111,6 +120,18 @@ it('marks the exception types this range saw for the first time', async () => {
   const rows = screen.getAllByRole('row').slice(1).map((row) => row.textContent ?? '')
   expect(rows.find((row) => row.includes('System.TimeoutException'))).toContain('new')
   expect(rows.find((row) => row.includes('System.NullReferenceException'))).not.toContain('new')
+})
+
+// the page answers "what is failing" once: messages first, then the exceptions behind them
+it('lists the top errors above the exceptions, and marks the new ones', async () => {
+  renderPage()
+  await screen.findByText('System.TimeoutException')
+  await screen.findByText('Payment {PaymentId} refused')
+
+  expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Errors', 'Top errors2', 'Exceptions2'])
+  const rows = screen.getAllByRole('row').map((row) => row.textContent ?? '')
+  expect(rows.find((row) => row.includes('Payment {PaymentId} refused'))).toContain('new')
+  expect(rows.find((row) => row.includes('Order {OrderId} failed'))).not.toContain('new')
 })
 
 it('expands a row into the latest occurrence with its same-trace events', async () => {

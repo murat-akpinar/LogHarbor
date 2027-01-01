@@ -13,10 +13,11 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
              SEND LOGS PAGE below
 /events      Events page: filter chips and a box to type filters in, level chips, event
              list, live tail toggle, export (JSON/CSV)
+/errors      Top errors (grouped by message template + level; rows deep-link to filtered
+             Events), then the live exception feed (type, count, trend, first/last seen)
+             with an inline context panel per row (latest occurrence + same-trace events)
 /requests    Operations RED table as its own lens (events/min, error %, p95 Elapsed,
              trend sparkline; sortable columns); rows deep-link to filtered Events
-/exceptions  Live exception feed (type, count, trend, first/last seen) with an
-             inline context panel per row (latest occurrence + same-trace events)
 /queries     DB query lens, split master-detail: left a sortable table (calls,
              total, avg, p95 per SQL text), right the selected query's detail
              (full SQL, stat tiles, connection, trend, recent occurrences,
@@ -24,20 +25,20 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
 /services    The live map of all traced requests, then the host status board and the
              per-service RED table (event rate, error %, p95 Elapsed)
 /users       Per-user activity (events, error %, last seen) for a chosen property
-/analysis    Top errors (grouped by message template + level), top exception types,
-             and operations slower than their own baseline; rows deep-link to
-             filtered Events
+/analysis    Operations slower than their own baseline; rows deep-link to filtered Events
 /signals     List, create, edit, delete signals
 /alerts      List, create, edit, delete alert rules (filter or signal + threshold -> webhook)
 /settings    API key management, archive/retention settings, backup download
              (admin only), user management (admin only), directory sign-in
              (LDAP, admin only), health status, sign out
 
-The nav bar scrolls itself horizontally when eleven links do not fit; the page below
+The nav bar scrolls itself horizontally when ten links do not fit; the page below
 never scrolls sideways with it.
-From 1280 to 1680px the links are set smaller and closer, so all eleven show on a 1366 or
+From 1280 to 1680px the links are set smaller and closer, so all ten show on a 1366 or
 1440px laptop in both languages; at full size they need about 1660px.
-Nav order: Dashboard (home, /), Events, Requests, Exceptions, Queries, Services,
+An address the menu no longer has redirects, with its query, to the page that took it over
+(MovedTo in App.tsx): /exceptions -> /errors.
+Nav order: Dashboard (home, /), Events, Errors, Requests, Queries, Services,
 Users, Analysis, Signals, Alerts, Settings — every link carries a small inline
 line icon (components/icons.tsx). (A grouped left sidebar shipped 2026-07-25 and
 was reverted the same day by user preference — the classic top bar stays; the
@@ -68,7 +69,7 @@ frontend/src/
   api/          typed API client (fetch wrappers per resource: events.ts, signals.ts, ...). client.ts
                 gives up on a request after 30 seconds and says so; a timed-out query is not retried
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
-  pages/        EventsPage, DashboardPage, RequestsPage, ExceptionsPage, AnalysisPage,
+  pages/        EventsPage, DashboardPage, ErrorsPage, RequestsPage, AnalysisPage,
                 SignalsPage, AlertsPage, SettingsPage
   hooks/        useLiveTail (SignalR), useEventSearch (React Query), useLiveRange
   i18n/         typed TR/EN dictionaries (en.ts source of truth, tr.ts typed as Messages) + LanguageProvider/useI18n
@@ -259,7 +260,7 @@ First-run onboarding: when the server has no events at all (empty result with no
 --- LIVE + TIME RANGE (EVERY TIME-RANGED PAGE) ---
 
 One control group, top right of the page header, in the same place on Dashboard, Events,
-Requests, Exceptions, Queries, Services, Users and Analysis: [Live] | [time range].
+Errors, Requests, Queries, Services, Users and Analysis: [Live] | [time range].
 Both stay visible in both states — picking a range leaves live mode rather than making the
 picker appear, so the row never shifts under the cursor.
 
@@ -298,8 +299,8 @@ frame of its own, just a change of surface.
 
 The frame belongs to the section and nowhere inside it. A page of individually framed cards
 reads as a pile of boxes with nothing saying which belong together; a page of named sections
-reads as answers. Dashboard, Requests, Services, Analysis and the settings tabs name their
-sections; Users, Exceptions and Queries take the plate with no header, because repeating the
+reads as answers. Dashboard, Errors, Requests, Services, Analysis and the settings tabs name
+their sections; Users and Queries take the plate with no header, because repeating the
 page's own h1 over its only table names nothing. Tables live in a well with
 `overflow-x-auto`, charts in a padded well, and figures inside a well go one surface lighter
 again (the query detail's tiles) rather than taking a border.
@@ -329,7 +330,7 @@ The viewer marks the culprit (the topmost app frame) with an accent rule, keeps
 app frames open, and collapses runs of more than two non-app frames into one
 "N frames elsewhere" row. A trace no reader recognises is drawn exactly as before,
 as text under the old path:line pill (lib/exceptionLocation.ts, which the backend
-mirrors for the Exceptions page's Source column).
+mirrors for the Errors page's Source column).
 
 --- SETTINGS: REDACTION CARD ---
 
@@ -609,7 +610,7 @@ range to ±2 minutes, and the raw JSON collapsed behind a disclosure.
 
 Event text (message, exception, properties, service) is shown without control and direction
 characters in the list, the detail and the trace (lib/visibleText.ts); line breaks and tabs stay.
-The names in the summaries (Analysis, Exceptions, Queries, Requests, Services, Users and the
+The names in the summaries (Errors, Analysis, Queries, Requests, Services, Users and the
 dashboard panels) are shown the same way, and so are saved signals and alert rules. Their edit
 boxes keep the exact text: cleaned there, saving would change what the filter matches.
 Filters and copy buttons use the exact value, and the raw JSON spells the characters out (\u202e).
@@ -684,7 +685,7 @@ StatusCode = N). The row is absent when nothing in the range carries the
 property. Selection is one thing (lib/status.ts StatusSelection): a class or a
 code, never both, and ?status= accepts either spelling (server, 502).
 Live toggle: the page shares the app's window and live flag — the rolling last
-hour, live until the reader pauses it — same as Exceptions and Queries.
+hour, live until the reader pauses it — same as Errors and Queries.
 
 Operations RED table as its own lens (Nightwatch's "Requests" view):
 /api/stats/operations (limit 50), per-operation RED grouped by route where
@@ -701,9 +702,17 @@ the filter the row was grouped on — the route and method properties, `like`
 with % where the server folded ids out of the path, or @MessageTemplate for
 a template group (lib/operations.ts).
 
---- EXCEPTIONS PAGE ---
+--- ERRORS PAGE ---
 
-Live exception feed: one row per exception group (type, count, trend
+Top errors table: /api/stats/top-errors grouped by (message template, level);
+  a "new" badge marks groups that never occurred before the selected range
+  (checked against a baseline top-errors query ending at the range start);
+  each row shows a 24-bucket sparkline (/api/stats/histogram filtered to the
+  row's template + level, colored by level). Row click: navigates to Events with
+  @MessageTemplate = '...' and the range as from/to; EventsPage reads the ?filter=
+  deep link on mount
+
+Exceptions, under it: one row per exception group (type, count, trend
 sparkline filtered by @Exception like 'Type%', first/last seen) from
 /api/stats/top-exceptions over the app's rolling last-hour window, refreshed
 every 10 s — the shared Live toggle; pausing holds that window still.
@@ -716,12 +725,6 @@ Events filtered by @TraceId (which renders the trace waterfall).
 
 --- ANALYSIS PAGE ---
 
-Top errors table: /api/stats/top-errors grouped by (message template, level);
-  a "new" badge marks groups that never occurred before the selected range
-  (checked against a baseline top-errors query ending at the range start);
-  each row shows a 24-bucket sparkline (/api/stats/histogram filtered to the
-  row's template + level, colored by level)
-Top exceptions table: /api/stats/top-exceptions grouped by exception type
 Slower than usual table: /api/stats/slow-operations lists operation groups whose
   p95 of the Elapsed property in the range is >= factor x the group's own baseline
   p95 — adaptive, no fixed threshold; columns are usual p95, now p95, x slower, count
@@ -732,9 +735,7 @@ Slower than usual table: /api/stats/slow-operations lists operation groups whose
   the response to say which case it is: no event carries an Elapsed duration, no group has
   enough baseline history to compare against (widen the range — the baseline scales with it
   up to a day), or nothing regressed.
-Row click (errors and slow operations): navigates to Events with
-  @MessageTemplate = '...' and the range as from/to; EventsPage reads the ?filter=
-  deep link on mount
+Row click: navigates to Events with @MessageTemplate = '...' and the range as from/to
 
 --- ALERTS PAGE ---
 

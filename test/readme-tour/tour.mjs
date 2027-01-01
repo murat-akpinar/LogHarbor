@@ -282,8 +282,8 @@ async function record(server, live) {
 
     for (const [route, label, dwell, scroll] of [
       ['/events', 'Events', 3000, 0],
+      ['/errors', 'Errors', 2400, 0],
       ['/requests', 'Requests', 2200, 300],
-      ['/exceptions', 'Exceptions', 2400, 0],
       ['/analysis', 'Analysis', 2400, 260],
     ]) {
       await clickNav(page, route, label);
