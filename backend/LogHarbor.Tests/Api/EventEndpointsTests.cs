@@ -71,6 +71,33 @@ public sealed class EventEndpointsTests : IAsyncLifetime
             byFreeText.GetProperty("events").EnumerateArray().Single().GetProperty("message").GetString());
     }
 
+    // the event detail's filter buttons rely on this: a literal only finds values of its own type
+    [Theory]
+    [InlineData("Value = true", "boolean")]
+    [InlineData("Value = 'true'", "boolean as text")]
+    [InlineData("Value = 42", "number")]
+    [InlineData("Value = '42'", "number as text")]
+    [InlineData("Value = 0.0000001", "tiny number")]
+    [InlineData("Value = 1000000000000000000000", "huge number")]
+    public async Task Query_LiteralMatchesOnlyItsOwnType(string filter, string expected)
+    {
+        var store = _factory.Services.GetRequiredService<IEventStore>();
+        await store.WriteBatchAsync(
+        [
+            Seed("2026-07-10T15:00:00.0000000Z", "Information", "boolean", """{"Value":true}""", null),
+            Seed("2026-07-10T15:00:01.0000000Z", "Information", "boolean as text", """{"Value":"true"}""", null),
+            Seed("2026-07-10T15:00:02.0000000Z", "Information", "number", """{"Value":42}""", null),
+            Seed("2026-07-10T15:00:03.0000000Z", "Information", "number as text", """{"Value":"42"}""", null),
+            Seed("2026-07-10T15:00:04.0000000Z", "Information", "tiny number", """{"Value":1e-7}""", null),
+            Seed("2026-07-10T15:00:05.0000000Z", "Information", "huge number", """{"Value":1e21}""", null),
+        ]);
+
+        var page = await GetPage("/api/events?filter=" + Uri.EscapeDataString(filter));
+
+        Assert.Equal([expected], page.GetProperty("events").EnumerateArray()
+            .Select(e => e.GetProperty("message").GetString()));
+    }
+
     [Fact]
     public async Task Query_ContainsTreatsWildcardCharactersAsLiterals()
     {

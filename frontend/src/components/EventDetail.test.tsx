@@ -80,6 +80,38 @@ it('offers a filter action per scalar property', () => {
   expect(onFilter).toHaveBeenCalledWith("Tag = 'beta'")
 })
 
+// SQLite never equates 1 with 'true' or 42 with '42', so the filter has to carry the value's own
+// type; an exponent is spelled out because the query language has no way to write one
+it.each([
+  ['true', 'UserId = true'],
+  ['false', 'UserId = false'],
+  ['42', 'UserId = 42'],
+  ['-1.5', 'UserId = -1.5'],
+  ['1e-7', 'UserId = 0.0000001'],
+  ['1e21', 'UserId = 1000000000000000000000'],
+  ['"true"', "UserId = 'true'"],
+  ['"42"', "UserId = '42'"],
+  ['""', "UserId = ''"],
+])('filters by %s as the type it was sent with', (json, filter) => {
+  const onFilter = vi.fn()
+  renderDetail({ ...base, properties: `{"UserId":${json}}` }, { onFilter })
+
+  screen.getByRole('button', { name: /^UserId:/ }).click()
+  screen.getByRole('button', { name: 'Filter by UserId' }).click()
+  expect(onFilter.mock.calls).toEqual([[filter], [filter]])
+})
+
+// JSON.parse reads 1e400 as Infinity, which in a filter is the name of a property the sender may
+// have added as well
+it.each(['1e400', '-1e400'])('offers no filter for %s, which has no literal', (json) => {
+  const onFilter = vi.fn()
+  renderDetail({ ...base, properties: `{"UserId":${json}}` }, { onFilter })
+
+  screen.getByRole('button', { name: /^UserId:/ }).click()
+  expect(onFilter).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: 'Filter by UserId' })).toBeNull()
+})
+
 // whoever holds an ingestion key names the properties; `A = 1 or B` in a filter is a second
 // condition, and a name the query language cannot spell only ever gives an error
 it('offers no filter action for a property the query language cannot name', () => {

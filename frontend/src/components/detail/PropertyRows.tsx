@@ -1,6 +1,6 @@
 import type { Json } from '../JsonTree'
 import { JsonTree, REDACTED } from '../JsonTree'
-import { propertyEquals } from '../../lib/filter'
+import { hasLiteral, propertyEquals } from '../../lib/filter'
 import { isFieldName } from '../../lib/filterChips'
 import { visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
@@ -11,16 +11,18 @@ interface PropertyRowsProps {
   onFilter?: (filter: string) => void
 }
 
-function isScalar(value: Json): value is string | number | boolean {
-  return value === null || typeof value !== 'object'
+type Scalar = string | number | boolean | null
+
+function isScalar(entry: [string, Json]): entry is [string, Scalar] {
+  return entry[1] === null || typeof entry[1] !== 'object'
 }
 
 /** Flat rows for scalar properties (filter/copy per row); nested values keep the collapsible tree. */
 export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
   const { t } = useI18n()
   const entries = Object.entries(properties)
-  const scalars = entries.filter(([, value]) => isScalar(value))
-  const nested = entries.filter(([, value]) => !isScalar(value))
+  const scalars = entries.filter(isScalar)
+  const nested = entries.filter((entry) => !isScalar(entry))
 
   return (
     <div className="flex flex-col divide-y divide-white/[0.04]">
@@ -50,10 +52,10 @@ export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
               {/* nothing to filter by: every redacted row holds the same placeholder, so the
                   filter would select the redactions rather than anything about this event. Nor by a
                   name the query language cannot spell: `A = 1 or B` would become a condition */}
-              {onFilter && value !== null && text !== REDACTED && isFieldName(key) && (
+              {onFilter && value !== null && hasLiteral(value) && text !== REDACTED && isFieldName(key) && (
                 <button
                   type="button"
-                  onClick={() => onFilter(propertyEquals(key, text))}
+                  onClick={() => onFilter(propertyEquals(key, value))}
                   aria-label={t.detail.filterBy(name)}
                   title={t.detail.filterBy(name)}
                   className="rounded px-1.5 py-0.5 text-xs text-fg-muted transition-colors hover:bg-surface-raised hover:text-accent"

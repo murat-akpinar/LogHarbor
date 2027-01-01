@@ -577,7 +577,9 @@ the deep link and sparkline match how the value is stored.
 Detail panel (right side, on row click): level badge + relative timestamp
 (absolute in the title, and again under it in full), identity chips for the
 well-known properties (Service/service.name, StatusCode, Method, Path, UserId,
-connection) that filter the list on click, the message and exception with copy
+connection) that filter the list on click by the value in the type it was sent with
+(`Flag = true`, `Id = '42'` for text; propertyEquals in lib/filter.ts; a number too
+large for the browser to read has no filter), the message and exception with copy
 buttons plus the exception's parsed source location (path:line), the trace
 section with "View trace", per-property rows with filter/copy actions (nested
 values keep the JSON tree), an "events around this" control that narrows the

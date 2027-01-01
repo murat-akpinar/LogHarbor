@@ -3,7 +3,7 @@ import type { Event } from '../types'
 import { formatRelative, formatTimestamp } from '../lib/dates'
 import { exceptionLocation } from '../lib/exceptionLocation'
 import { parseStackTrace } from '../lib/stackTrace'
-import { propertyEquals } from '../lib/filter'
+import { hasLiteral, propertyEquals } from '../lib/filter'
 import { escapeInvisible, visibleText } from '../lib/visibleText'
 import { LEVEL_HEX } from '../lib/levels'
 import { useI18n } from '../i18n'
@@ -145,7 +145,7 @@ export function EventDetail({
   const chips = IDENTITY_KEYS.flatMap((key) => {
     const value = properties[key]
     if (value === undefined || value === null || typeof value === 'object') return []
-    return [{ key, text: String(value) }]
+    return [{ key, value, text: String(value) }]
   })
 
   function lookAround() {
@@ -208,14 +208,14 @@ export function EventDetail({
 
         {chips.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {chips.map(({ key, text }) => (
+            {chips.map(({ key, value, text }) => (
               <button
                 key={key}
                 type="button"
-                onClick={() => onFilter?.(propertyEquals(key, text))}
-                disabled={!onFilter}
+                onClick={() => onFilter?.(propertyEquals(key, value))}
+                disabled={!onFilter || !hasLiteral(value)}
                 aria-label={`${key}: ${visibleText(text)}`}
-                title={onFilter ? t.detail.filterBy(key) : undefined}
+                title={onFilter && hasLiteral(value) ? t.detail.filterBy(key) : undefined}
                 className="rounded-full border border-border bg-surface-inset px-2 py-0.5 font-mono text-xs transition-all duration-200 enabled:hover:border-accent/40 enabled:hover:bg-accent/10 enabled:hover:text-accent"
               >
                 <span className="text-fg-subtle">{key}: </span>

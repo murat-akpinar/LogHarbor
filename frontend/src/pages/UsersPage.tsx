@@ -8,7 +8,7 @@ import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
 import { formatTimestamp } from '../lib/dates'
-import { propertyEquals } from '../lib/filter'
+import { propertyEqualsText } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
 import { visibleText } from '../lib/visibleText'
@@ -34,7 +34,7 @@ export function UsersPage() {
   const users = useUserActivity({ ...range, property, limit: ROW_LIMIT, trendBuckets: TREND_BUCKETS })
 
   function openEvents(value: string) {
-    const params = new URLSearchParams({ from: range.from, to: range.to, filter: propertyEquals(property, value) })
+    const params = new URLSearchParams({ from: range.from, to: range.to, filter: propertyEqualsText(property, value) })
     navigate(`/events?${params.toString()}`)
   }
 
