@@ -8,6 +8,7 @@ import { InfoIcon } from '../icons'
 import { useLiveRange } from '../../hooks/useLiveRange'
 import { TrendBars } from '../Sparkline'
 import { OperationName } from '../OperationName'
+import { visibleLine } from '../../lib/visibleText'
 import { SlowerThanUsual } from './SlowerThanUsual'
 import { StatusChart } from './StatusChart'
 import { STATUS_FILTERS, statusFilter } from '../../lib/status'
@@ -184,7 +185,7 @@ export function RequestsTab() {
                   onClick={() => openEvents(op)}
                   className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
                 >
-                  <td className={TD_CLASS}>
+                  <td className={`${TD_CLASS} max-w-60 sm:max-w-xl truncate`} title={visibleLine(op.route ?? op.template)}>
                     <OperationName operation={op} />
                   </td>
                   <td className={`${TD_CLASS} tabular text-right`}>

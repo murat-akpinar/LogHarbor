@@ -11,7 +11,7 @@ import { formatTimestamp } from '../../lib/dates'
 import { errorGroupFilter } from '../../lib/filter'
 import { LEVEL_CHART } from '../../lib/levels'
 import { useI18n } from '../../i18n'
-import { visibleText } from '../../lib/visibleText'
+import { visibleLine } from '../../lib/visibleText'
 
 const ROW_LIMIT = 20
 // baseline window start: anything before this predates the server itself
@@ -72,13 +72,15 @@ export function TopErrorsTable() {
                 onClick={() => openEvents(row)}
                 className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
               >
-                <td className={`${TD_CLASS} font-mono`}>
-                  {visibleText(row.template)}
-                  {isNew(row) && (
-                    <span className="ml-2 rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">
-                      {t.analysis.newBadge}
-                    </span>
-                  )}
+                <td className={`${TD_CLASS} font-mono`} title={visibleLine(row.template)}>
+                  <div className="flex items-center gap-2">
+                    <span className="line-clamp-3 max-w-60 sm:max-w-xl min-w-0 break-words">{visibleLine(row.template)}</span>
+                    {isNew(row) && (
+                      <span className="shrink-0 rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">
+                        {t.analysis.newBadge}
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className={TD_CLASS}>
                   <LevelBadge level={row.level} />

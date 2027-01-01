@@ -10,7 +10,7 @@ import { formatDuration, formatFactor } from '../../lib/duration'
 import { quote } from '../../lib/filter'
 import { LEVEL_CHART } from '../../lib/levels'
 import { useI18n } from '../../i18n'
-import { visibleText } from '../../lib/visibleText'
+import { visibleLine } from '../../lib/visibleText'
 
 const ROW_LIMIT = 20
 // the frontend never overrides the endpoint's `property` default, so the timed message names it
@@ -63,7 +63,9 @@ export function SlowerThanUsual() {
                 }
                 className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
               >
-                <td className={`${TD_CLASS} font-mono`}>{visibleText(op.template)}</td>
+                <td className={`${TD_CLASS} font-mono`} title={visibleLine(op.template)}>
+                  <div className="line-clamp-3 max-w-60 sm:max-w-xl break-words">{visibleLine(op.template)}</div>
+                </td>
                 <td className={`${TD_CLASS} tabular text-right`}>{formatDuration(op.baselineP95, lang)}</td>
                 <td className={`${TD_CLASS} tabular text-right`}>{formatDuration(op.currentP95, lang)}</td>
                 <td className={`${TD_CLASS} tabular text-right font-medium text-level-warning`}>

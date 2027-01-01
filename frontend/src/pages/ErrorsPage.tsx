@@ -12,7 +12,7 @@ import { formatTimestamp } from '../lib/dates'
 import { exceptionOfType } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
-import { visibleLine, visibleText } from '../lib/visibleText'
+import { visibleLine } from '../lib/visibleText'
 
 const ROW_LIMIT = 50
 // baseline window start: anything before this predates the server itself
@@ -71,15 +71,17 @@ function ExceptionsTable() {
                 onClick={() => setExpandedType(expandedType === row.type ? null : row.type)}
                 className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
               >
-                <td className={`${TD_CLASS} font-mono`}>
-                  {visibleText(row.type)}
-                  {isNew(row.type) && (
-                    <span className="ml-2 rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">
-                      {t.analysis.newBadge}
-                    </span>
-                  )}
+                <td className={`${TD_CLASS} font-mono`} title={visibleLine(row.type)}>
+                  <div className="flex items-center gap-2">
+                    <span className="max-w-60 sm:max-w-xl truncate">{visibleLine(row.type)}</span>
+                    {isNew(row.type) && (
+                      <span className="shrink-0 rounded border border-accent/30 bg-accent/15 px-1.5 py-0.5 text-xs font-medium text-accent">
+                        {t.analysis.newBadge}
+                      </span>
+                    )}
+                  </div>
                 </td>
-                <td className={`${TD_CLASS} max-w-48 truncate font-mono text-xs text-fg-muted`} title={row.location ? visibleText(row.location) : undefined}>
+                <td className={`${TD_CLASS} max-w-48 truncate font-mono text-xs text-fg-muted`} title={row.location ? visibleLine(row.location) : undefined}>
                   {row.location ? visibleLine(row.location) : '—'}
                 </td>
                 <td className={`${TD_CLASS} tabular text-right`}>{row.count.toLocaleString(lang)}</td>

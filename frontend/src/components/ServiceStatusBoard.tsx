@@ -2,7 +2,7 @@ import { formatAge } from '../lib/dates'
 import { useI18n } from '../i18n'
 import type { ServiceStatusRow } from '../types'
 import { SectionBlock } from './ui/SectionBlock'
-import { visibleLine, visibleText } from '../lib/visibleText'
+import { visibleLine } from '../lib/visibleText'
 
 interface ServiceStatusBoardProps {
   /** Host services as the probe last reported them, worst first (the server orders them). */
@@ -61,8 +61,8 @@ export function ServiceStatusBoard({ services, onOpen }: ServiceStatusBoardProps
         return (
           <section key={host} className="flex flex-col gap-2">
             <div className="flex items-baseline gap-2">
-              <h3 className="font-mono text-sm text-fg">{visibleText(host)}</h3>
-              <span className={`text-xs ${notUp > 0 ? 'text-level-error' : 'text-fg-muted'}`}>
+              <h3 className="min-w-0 truncate font-mono text-sm text-fg">{visibleLine(host)}</h3>
+              <span className={`shrink-0 text-xs ${notUp > 0 ? 'text-level-error' : 'text-fg-muted'}`}>
                 {notUp > 0 ? t.services.statusNotUpCount(notUp) : t.services.statusUpCount(rows.length)}
               </span>
             </div>

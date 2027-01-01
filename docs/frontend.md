@@ -634,6 +634,9 @@ characters in the list, the detail and the trace (lib/visibleText.ts); line brea
 The names in the summaries (Errors, Queries, Requests, Services, Users and the
 dashboard panels) are shown the same way, and so are saved signals and alert rules. Their edit
 boxes keep the exact text: cleaned there, saving would change what the filter matches.
+A name in a summary row is cut to 1000 characters and shortened on screen (visibleLine), because
+whoever holds an ingestion key chooses its length; the tooltip shows the cut text. A query row is
+the exception: it holds the whole statement, which its "all lines" view shows.
 Filters and copy buttons use the exact value, and the raw JSON spells the characters out (\u202e).
 
 Restyled 2026-07-31, having been skipped by the visual pass on the grounds that

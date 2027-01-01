@@ -12,7 +12,7 @@ import { formatPercent } from '../lib/duration'
 import { propertyEqualsText } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
-import { visibleText } from '../lib/visibleText'
+import { visibleLine } from '../lib/visibleText'
 
 const ROW_LIMIT = 50
 const DEFAULT_PROPERTY = 'UserId'
@@ -99,7 +99,9 @@ export function UsersPage() {
                   onClick={() => openEvents(row.value)}
                   className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
                 >
-                  <td className={`${TD_CLASS} font-mono`}>{visibleText(row.value)}</td>
+                  <td className={`${TD_CLASS} max-w-60 sm:max-w-xl truncate font-mono`} title={visibleLine(row.value)}>
+                    {visibleLine(row.value)}
+                  </td>
                   <td className={`${TD_CLASS} tabular text-right`}>{row.total.toLocaleString(lang)}</td>
                   <td className={`${TD_CLASS} tabular text-right ${errorPct > 0 ? 'text-level-error' : ''}`}>
                     {formatPercent(errorPct, lang)}

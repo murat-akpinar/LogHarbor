@@ -78,17 +78,25 @@ const SIGNAL_ALERT: AlertRule = {
 }
 let signals = [SIGNAL]
 let alerts = [ALERT, SIGNAL_ALERT]
+// what every summary answers with instead of its own name, for the tests about very long ones
+let sentName: string | null = null
+const probed = (): ServiceStatusRow =>
+  sentName === null ? PROBED : { ...PROBED, host: sentName, kind: sentName, service: sentName, state: sentName }
 
 const save = vi.hoisted(() => ({ signal: vi.fn(async () => {}), alert: vi.fn(async () => {}) }))
 
 vi.mock('../api/stats', () => ({
-  getTopErrors: async () => ({ errors: [ERROR] }),
-  getTopExceptions: async () => ({ exceptions: [EXCEPTION] }),
-  getSlowOperations: async () => SLOW_RESULT,
-  getOperations: async () => ({ operations: [ROUTE, JOB] }),
-  getServices: async () => ({ services: [SERVICE] }),
-  getServiceStatus: async () => ({ staleMinutes: 5, asOf: WINDOW.to, services: [PROBED] }),
-  getUserActivity: async () => ({ users: [USER] }),
+  getTopErrors: async () => ({ errors: [{ ...ERROR, template: sentName ?? ERROR.template }] }),
+  getTopExceptions: async () => ({
+    exceptions: [{ ...EXCEPTION, type: sentName ?? EXCEPTION.type, location: sentName ?? EXCEPTION.location }],
+  }),
+  getSlowOperations: async () => ({ ...SLOW_RESULT, operations: [{ ...SLOW, template: sentName ?? SLOW.template }] }),
+  getOperations: async () => ({
+    operations: [{ ...ROUTE, method: sentName ?? ROUTE.method, route: sentName ?? ROUTE.route }, { ...JOB, template: sentName ?? JOB.template }],
+  }),
+  getServices: async () => ({ services: [{ ...SERVICE, service: sentName ?? SERVICE.service }] }),
+  getServiceStatus: async () => ({ staleMinutes: 5, asOf: WINDOW.to, services: [probed()] }),
+  getUserActivity: async () => ({ users: [{ ...USER, value: sentName ?? USER.value }] }),
   getQueries: async () => ({ queries: [QUERY] }),
   getPropertyValues: async () => ({ values: [] }),
   getHistogram: vi.fn(async () => ({ buckets: [] })),
@@ -125,6 +133,7 @@ afterEach(() => {
   vi.mocked(useIsAdmin).mockReturnValue(false)
   signals = [SIGNAL]
   alerts = [ALERT, SIGNAL_ALERT]
+  sentName = null
 })
 
 function EventsProbe() {
@@ -242,6 +251,20 @@ it('keeps a very long name from a one-line row off the page', () => {
   show(<ServicesPanel services={[{ ...SERVICE, service: 'x'.repeat(200_000) }]} {...WINDOW} />)
 
   expect(document.body.textContent!.length).toBeLessThan(2_000)
+})
+
+// an ingestion key is enough to send one, and everybody who opens the page gets it
+it.each([
+  { name: 'Errors', element: <ErrorsPage />, rows: 2 },
+  { name: 'Requests', element: <RequestsTab />, rows: 3 },
+  { name: 'Services', element: <ServicesPage />, rows: 2 },
+  { name: 'Users', element: <UsersPage />, rows: 1 },
+])('$name keeps a very long name off the page, tooltips included', async ({ element, rows }) => {
+  sentName = 'x'.repeat(200_000)
+  show(element)
+
+  await waitFor(() => expect(screen.getAllByText(/^x{100}/).length).toBeGreaterThanOrEqual(rows))
+  expect(shown().length).toBeLessThan(50_000)
 })
 
 // the server does not limit a title, and everybody who opens Events gets the signal toggles
