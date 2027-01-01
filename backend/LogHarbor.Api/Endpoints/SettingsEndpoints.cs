@@ -201,12 +201,10 @@ public static class SettingsEndpoints
             {
                 CaCertificatePem = unsavedCertificate ?? stored.CaCertificatePem,
             };
-            if (settings.Host.Length == 0)
+            // stored ones too: they may be older than the check, or saved half-filled
+            if (HostProblem(settings.Host, "Required to test a sign-in.") is { } problem)
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["host"] = ["Required to test a sign-in."],
-                });
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["host"] = [problem] });
             }
             // Enabled decides whether the login page offers LDAP, not whether a test may run
             var result = await ldap.AuthenticateAsync(
@@ -317,6 +315,14 @@ public static class SettingsEndpoints
         };
     }
 
+    /// <summary>Refused rather than tidied up: dropping a pasted "ldaps://" or ":636" could silently
+    /// contradict the Connection and Port fields.</summary>
+    private static string? HostProblem(string host, string whenEmpty) =>
+        host.Length == 0 ? whenEmpty
+        : LdapHost.IsValid(host) ? null
+        : "Type one DNS name or IP address and nothing else, such as dc01.corp.example, 10.0.0.5 or 2001:db8::5 "
+          + "(no brackets, %zone or final dot). The port goes in the Port field, and LDAPS or StartTLS is chosen under Connection.";
+
     /// <summary>Catches what would otherwise surface only as a 401 with no reason. Enforced
     /// only when LDAP is switched on — a half-filled card saved disabled is someone still
     /// typing.</summary>
@@ -336,9 +342,9 @@ public static class SettingsEndpoints
             return errors;
         }
 
-        if (settings.Host.Length == 0)
+        if (HostProblem(settings.Host, "Required when LDAP sign-in is enabled.") is { } problem)
         {
-            errors["host"] = ["Required when LDAP sign-in is enabled."];
+            errors["host"] = [problem];
         }
         if (settings.BaseDn.Length == 0)
         {

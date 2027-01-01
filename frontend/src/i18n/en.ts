@@ -568,6 +568,7 @@ export const en = {
     ldapEnable: 'Enable directory sign-in',
     ldapEnableHint: 'Adds an LDAP tab to the login page. Turning this on also turns authentication on, even with no local accounts.',
     ldapHost: 'Server',
+    ldapHostHint: "DNS name or IP address. It must be in the directory's certificate: Active Directory certificates usually hold only the DNS name, and then an IP address is refused.",
     ldapPort: 'Port',
     ldapSecurity: 'Connection',
     ldapSecurityLdaps: 'LDAPS (implicit TLS, usually 636)',

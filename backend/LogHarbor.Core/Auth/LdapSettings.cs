@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json.Serialization;
 using LogHarbor.Core.Storage;
@@ -18,6 +19,40 @@ public static class LdapSecurity
     public const string None = "none";
 
     public static bool IsValid(string value) => value is Ldaps or StartTls or None;
+}
+
+/// <summary>What the Server field may hold.</summary>
+public static class LdapHost
+{
+    /// <summary>RFC 1035's 255 bytes on the wire, written out.</summary>
+    private const int MaxNameLength = 253;
+
+    /// <summary>
+    /// One DNS name, IPv4 or IPv6 address and nothing around it.
+    /// </summary>
+    /// <remarks>
+    /// Asked on save and test only, never at sign-in: a value stored before this check keeps working.
+    /// .NET's own parsers are too generous alone. They read "1" and "010.0.0.1" as other IPv4
+    /// addresses, drop the port of "[::1]:636", and accept an IPv6 zone, which libldap cannot take.
+    /// </remarks>
+    public static bool IsValid(string value)
+    {
+        if (value.Contains(':'))
+        {
+            return IPAddress.TryParse(value, out _) && value.All(c => char.IsAsciiHexDigit(c) || c is ':' or '.');
+        }
+        if (IPAddress.TryParse(value, out var address))
+        {
+            return address.ToString() == value;
+        }
+        // a name that ends in a dot is valid DNS, but libldap compares the dot with the certificate too;
+        // and no top-level domain is a number, so that is a mistyped IPv4 address.
+        // Both end in a label that is empty or all digits
+        return value.Length <= MaxNameLength
+            && Ascii.IsValid(value)
+            && Uri.CheckHostName(value) == UriHostNameType.Dns
+            && !value[(value.LastIndexOf('.') + 1)..].All(char.IsAsciiDigit);
+    }
 }
 
 /// <summary>

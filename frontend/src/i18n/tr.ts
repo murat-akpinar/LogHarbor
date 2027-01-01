@@ -558,6 +558,7 @@ export const tr: Messages = {
     ldapEnable: 'Dizin ile girişi aç',
     ldapEnableHint: 'Giriş sayfasına LDAP sekmesi ekler. Bunu açmak, hiç yerel hesap olmasa bile kimlik doğrulamayı da açar.',
     ldapHost: 'Sunucu',
+    ldapHostHint: 'DNS adı ya da IP adresi. Dizinin sertifikasında da bulunmalı: Active Directory sertifikalarında genelde yalnızca DNS adı olur, o zaman IP adresi reddedilir.',
     ldapPort: 'Port',
     ldapSecurity: 'Bağlantı',
     ldapSecurityLdaps: 'LDAPS (örtük TLS, genelde 636)',

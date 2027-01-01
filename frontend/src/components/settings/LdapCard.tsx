@@ -10,6 +10,7 @@ import { Input } from '../ui/Input'
 import { LdapCertificate } from './LdapCertificate'
 
 const LDAP_SETTINGS_KEY = ['settings', 'ldap']
+const HOST_HINT_ID = 'ldap-host-hint'
 
 /** Ports that go with each choice, so switching the mode does not leave the wrong one behind. */
 const DEFAULT_PORT: Record<LdapSettings['security'], number> = {
@@ -26,6 +27,7 @@ function Field({
   disabled,
   placeholder,
   type = 'text',
+  describedBy,
 }: {
   label: string
   hint?: string
@@ -34,6 +36,7 @@ function Field({
   disabled: boolean
   placeholder?: string
   type?: string
+  describedBy?: string
 }) {
   return (
     <label className="block">
@@ -47,6 +50,7 @@ function Field({
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
+        aria-describedby={describedBy}
         className="w-full"
       />
     </label>
@@ -153,13 +157,21 @@ export function LdapCard() {
         />
 
         <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-          <Field
-            label={t.settings.ldapHost}
-            value={form.host}
-            onChange={(value) => set('host', value)}
-            disabled={locked}
-            placeholder="dc01.corp.example"
-          />
+          <div>
+            <Field
+              label={t.settings.ldapHost}
+              value={form.host}
+              onChange={(value) => set('host', value)}
+              disabled={locked}
+              placeholder="dc01.corp.example"
+              describedBy={insecure ? undefined : HOST_HINT_ID}
+            />
+            {!insecure && (
+              <p id={HOST_HINT_ID} className="mt-1 text-xs text-fg-muted">
+                {t.settings.ldapHostHint}
+              </p>
+            )}
+          </div>
           <Field
             label={t.settings.ldapPort}
             type="number"

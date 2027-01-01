@@ -112,6 +112,28 @@ async function runTest(): Promise<Record<string, unknown>> {
   return JSON.parse(String(callsTo('POST', TEST)[0].body)) as Record<string, unknown>
 }
 
+it('ties the certificate hint to the Server field, and drops it when nothing is encrypted', async () => {
+  await renderCard()
+  const describedBy = () => {
+    const id = screen.getByLabelText('Server').getAttribute('aria-describedby')
+    return id && document.getElementById(id)?.textContent
+  }
+
+  expect(describedBy()).toMatch(/must be in the directory's certificate/)
+  fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'none' } })
+  expect(describedBy()).toBeNull()
+  expect(screen.queryByText(/must be in the directory's certificate/)).toBeNull()
+})
+
+it('shows what the server says about a refused Server value', async () => {
+  answers['PUT /api/settings/ldap'] = () =>
+    json({ title: 'One or more validation errors occurred.', errors: { host: ['Type one DNS name.'] } }, 400)
+  await renderCard()
+  fireEvent.click(button('Save directory settings'))
+
+  expect(await screen.findByText('Type one DNS name.')).toBeDefined()
+})
+
 it('shows every stored certificate and says in words which one has expired', async () => {
   answers[`GET ${CERTIFICATE}`] = () => json({ certificates: [ROOT, EXPIRED] })
   await renderCard()

@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using LogHarbor.Core.Auth;
+using LogHarbor.Core.Storage;
+using LogHarbor.Tests.Auth;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LogHarbor.Tests.Api;
 
@@ -208,5 +212,105 @@ public sealed class LdapSettingsEndpointsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _));
+    }
+
+    // arrays and not theories: every case of a theory would start a server of its own
+    private static readonly string[] HostsThatAreRefused =
+    [
+        "ldaps://dc01.corp.local:636", "ldap://dc01", "dc01:636", "10.0.0.5:636", "dc01/", "dc01/dc=corp", "admin@dc01",
+        "dc01 dc02", "dc01,dc02", "dc01\tdc02", "dc01\ndc02", "dc01\0", "dc01?x", "dc01#x", "dc01%20dc02", "*.corp.local",
+        // .NET reads both as an IPv6 address and drops the port without a word
+        "[2001:db8::1]:636", "[2001:db8::1]",
+        // libldap cannot take a zone
+        "fe80::1%eth0", "fe80::1%1", "2001:db8::1/64", "2001:db8::1::2",
+        // .NET and the resolver read these as some other IPv4 address, or as a name that cannot exist
+        "1", "0x7f.1", "010.0.0.1", "256.1.1.1", "10.0.0.5.", "1.2.3.4.5",
+        // libldap compares the final dot with the certificate too, so TLS could never work
+        "dc01.corp.local.", "dc..corp", ".corp", "dc01..", "-dc01", "d\u00e701.corp", new string('a', 64), Name(254),
+    ];
+
+    /// <summary>A host name of this many characters, in labels of 49.</summary>
+    private static string Name(int length) =>
+        string.Join('.', Enumerable.Repeat(new string('a', 49), 5)) + "." + new string('b', length - 250);
+
+    private async Task<HttpResponseMessage> TestHostAsync(object? settings) =>
+        await _admin.PostAsJsonAsync("/api/settings/ldap/test",
+            new { username = "ali", password = "password", settings });
+
+    private static async Task AssertHostRefusedAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var message = problem.GetProperty("errors").GetProperty("host")[0].GetString();
+        Assert.Contains("one DNS name or IP address", message);
+        Assert.Contains("port", message);
+    }
+
+    [Fact]
+    public Task AHostThatIsNotOneNameOrAddress_IsRefusedOnSaveAndTest() =>
+        Assert.AllAsync(HostsThatAreRefused, async host =>
+        {
+            var body = Valid();
+            body["host"] = host;
+            await AssertHostRefusedAsync(await _admin.PutAsJsonAsync("/api/settings/ldap", body));
+            await AssertHostRefusedAsync(await TestHostAsync(body));
+            Assert.Equal("", (await _admin.GetFromJsonAsync<JsonElement>("/api/settings/ldap"))
+                .GetProperty("host").GetString());
+        });
+
+    private static readonly string[] HostsThatAreAccepted =
+    [
+        "dc01", "dc01.corp.local", "dc_01.corp.local", "DC01.Corp.Local", "1dc", "xn--d01-1la.corp",
+        "10.0.0.5", "2001:db8::1", "2001:DB8:0:0:0:0:0:1", "::1", "::ffff:10.0.0.5", Name(253),
+    ];
+
+    [Fact]
+    public Task OneNameOrAddress_IsSavedAsTyped() =>
+        Assert.AllAsync(HostsThatAreAccepted, async host =>
+        {
+            var body = Valid();
+            body["host"] = $" {host} ";
+            Assert.Equal(HttpStatusCode.OK, (await _admin.PutAsJsonAsync("/api/settings/ldap", body)).StatusCode);
+            Assert.Equal(host, (await _admin.GetFromJsonAsync<JsonElement>("/api/settings/ldap"))
+                .GetProperty("host").GetString());
+        });
+
+    private Task StoreAsync(LdapSettings settings) =>
+        _factory.Services.GetRequiredService<ISettingsStore>().SaveLdapSettingsAsync(settings);
+
+    private static LdapSettings Stored(string host, int port) => new()
+    {
+        Enabled = true, Host = host, Port = port, Security = "none", BaseDn = "dc=corp,dc=example",
+        UserDnPattern = "uid={0},dc=corp,dc=example",
+    };
+
+    private async Task<HttpStatusCode> SignInAsync() => (await NewClient().PostAsJsonAsync("/api/auth/login",
+        new { username = "ali", password = "password", method = "ldap" })).StatusCode;
+
+    // saved before hosts were checked; the library takes a port that is part of the host and ignores the other
+    [Fact]
+    public async Task AStoredHostThatWouldBeRefusedToday_StillSignsIn_AndLdapCanBeSwitchedOff()
+    {
+        using var directory = new FakeDirectory(new DirectoryEntry("uid=ali,dc=corp,dc=example",
+            ("memberOf", "cn=logharbor-admin,dc=corp,dc=example")));
+        var host = $"127.0.0.1:{directory.Port}";
+        await StoreAsync(Stored(host, port: 1));
+
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync());
+
+        await AssertHostRefusedAsync(await TestHostAsync(null));
+        var body = Valid();
+        body["host"] = host;
+        await AssertHostRefusedAsync(await _admin.PutAsJsonAsync("/api/settings/ldap", body));
+        body["enabled"] = false;
+        Assert.Equal(HttpStatusCode.OK, (await _admin.PutAsJsonAsync("/api/settings/ldap", body)).StatusCode);
+    }
+
+    // the library refuses a list itself, by throwing
+    [Fact]
+    public async Task AStoredListOfServers_RefusesTheSignIn_InsteadOfFailing()
+    {
+        await StoreAsync(Stored("127.0.0.1 127.0.0.2", port: 1));
+        Assert.Equal(HttpStatusCode.Unauthorized, await SignInAsync());
     }
 }

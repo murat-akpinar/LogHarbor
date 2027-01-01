@@ -536,6 +536,34 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
     }
 
     [Theory]
+    [InlineData("none")]
+    [InlineData("ldaps")]
+    [InlineData("starttls")]
+    public async Task AnIpv6Address_IsReachedOnItsPort_AndCheckedAgainstTheCertificate(string security)
+    {
+        using var authority = TestCertificates.Authority();
+        FakeDirectory Listening(IPAddress named) =>
+            new(IPAddress.IPv6Loopback, new DirectoryEntry("uid=ali,dc=corp,dc=example",
+                ("memberOf", "cn=logharbor-admin,dc=corp,dc=example")))
+            {
+                Certificate = security == "none" ? null : TestCertificates.ForServer(
+                    authority, names => names.AddIpAddress(named), Now.AddDays(-1), Now.AddDays(30)),
+                StartTls = security == "starttls",
+            };
+
+        using var right = Listening(IPAddress.IPv6Loopback);
+        var signedIn = await TestAsync(Settings(right.Port, security, "::1"), authority);
+        Assert.True(signedIn.GetProperty("succeeded").GetBoolean(), signedIn.GetProperty("detail").GetString());
+
+        if (security != "none")
+        {
+            using var misnamed = Listening(IPAddress.Parse("2001:db8::7"));
+            Assert.Contains("is for 2001:db8::7, not for ::1",
+                await RefusalAsync(Settings(misnamed.Port, security, "::1"), authority));
+        }
+    }
+
+    [Theory]
     [InlineData("ldaps", "without showing a certificate")]
     [InlineData("starttls", "refused StartTLS")]
     public async Task ADirectoryWithoutACertificate_IsSaidToHaveNone(string security, string expected)
@@ -610,6 +638,21 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
             Host = "127.0.0.1", Port = ((IPEndPoint)silent.LocalEndpoint).Port,
         }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
         Assert.Contains("timed out", explanation);
+    }
+
+    // called directly: no test machine has such an address, and a directory that refuses it is not needed
+    [Theory]
+    [InlineData("fd00::1", true)]
+    [InlineData("2a00::1", true)]
+    [InlineData("::1", false)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("dc01.invalid", false)]
+    public async Task AnIpv6AddressSentAsAServerName_IsNamedAsAPossibleReason(string host, bool named)
+    {
+        var explanation = await LdapCertificateProbe.ExplainAsync(
+            new LdapSettings { Host = host, Port = 1 }, CancellationToken.None);
+        Assert.Contains("reason is not known", explanation);
+        Assert.Equal(named, explanation.Contains("use the directory's DNS name", StringComparison.Ordinal));
     }
 
     // anyone can send a login; only an admin may cause the second connection that finds the reason

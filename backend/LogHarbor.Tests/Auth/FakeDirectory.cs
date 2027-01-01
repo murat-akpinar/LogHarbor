@@ -34,11 +34,16 @@ internal sealed class FakeDirectory : IDisposable
     /// <summary>A TLS 1.2 handshake record of 100 bytes, of which only the first is sent.</summary>
     private static readonly byte[] StartOfServerHello = [0x16, 0x03, 0x03, 0x00, 0x64, 0x02];
 
-    private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+    private readonly TcpListener _listener;
     private readonly DirectoryEntry[] _entries;
 
-    public FakeDirectory(params DirectoryEntry[] entries)
+    public FakeDirectory(params DirectoryEntry[] entries) : this(IPAddress.Loopback, entries)
     {
+    }
+
+    public FakeDirectory(IPAddress address, params DirectoryEntry[] entries)
+    {
+        _listener = new TcpListener(address, 0);
         _entries = entries;
         _listener.Start();
         _ = AcceptAsync();

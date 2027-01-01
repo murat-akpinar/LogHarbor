@@ -20,6 +20,21 @@ are and lets it read their own groups back.
 | Admin group | `logharbor-admin` | same |
 | Viewer group | `logharbor-viewer` | same |
 
+**Server takes one DNS name, IPv4 or IPv6 address and nothing else.** With LDAPS and StartTLS that
+name or address has to be in the directory's certificate. Active Directory certificates usually hold
+only the DNS name, so an IP address is refused unless it was added to the certificate.
+
+* A pasted `ldaps://dc01.corp.example:636`, `dc01:636` or `[2001:db8::5]:636` is refused, not tidied
+  up: the port and LDAPS or StartTLS have their own fields, and dropping a part could contradict them.
+  So are a path, `user@`, a list of servers, a name with non-ASCII letters (type its `xn--` form), and
+  short forms of an IPv4 address such as `10.1` or `010.0.0.1`.
+* IPv6 goes without brackets. An address with a zone (`fe80::1%eth0`) is refused: libldap cannot take it.
+* A name with a final dot is refused: libldap compares the dot with the certificate, which has none.
+* This is checked when enabled settings are saved and on every Test, never at sign-in. A value stored
+  by an earlier version keeps signing in as it did, but the next save with LDAP on asks for it to be
+  corrected. Switching LDAP off is always possible. Note that for a stored `dc01:636` the port in the
+  name is the one in use, not the Port field.
+
 **One of UPN suffix or user DN pattern is required.** They are two ways of turning a username
 into something to bind as:
 
@@ -182,6 +197,7 @@ into a success. A login never opens it, so the log only has the line above: pres
 | `it is for …, not for …` | Put one of the names it lists in the **Server** field. `localhost` never works: libldap looks for the machine's own name instead |
 | `without showing a certificate` | See the first point below |
 | `The reason is not known` | The second look failed, timed out or found nothing wrong |
+| `an IPv6 address with a letter before its first colon` | Use the DNS name. libldap sends `fd00::5` or `2a00::5` as the TLS server name, which OpenLDAP built on GnuTLS (Debian, Ubuntu) refuses; `2001:db8::5` is not affected |
 
 Measured 2027-01-01 from the image against a local OpenLDAP, for LDAPS and StartTLS.
 

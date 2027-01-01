@@ -60,11 +60,11 @@ public static class LdapCertificateProbe
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return "The reason is not known: a second connection to look at the certificate timed out.";
+            return Unknown(settings, "a second connection to look at the certificate timed out");
         }
         catch (Exception exception) when (exception is SocketException or InvalidDataException or AsnContentException)
         {
-            return "The reason is not known: a second connection to look at the certificate failed.";
+            return Unknown(settings, "a second connection to look at the certificate failed");
         }
         catch (CryptographicException)
         {
@@ -76,6 +76,21 @@ public static class LdapCertificateProbe
         }
         return verdict ?? "The directory ended the handshake without showing a certificate: most likely it has none, "
             + "or this port does not speak TLS.";
+    }
+
+    /// <remarks>
+    /// libldap takes a host for an address only while it sees digits and dots before the first colon, so
+    /// it sends fd00::1 as the TLS server name. A directory on GnuTLS hangs up over that, one on OpenSSL
+    /// does not (measured with libldap 2.6.10, 2027-01-01).
+    /// </remarks>
+    private static string Unknown(LdapSettings settings, string why)
+    {
+        var sentAsName = settings.Host.Contains(':')
+            && settings.Host.TakeWhile(c => c != ':').Any(char.IsAsciiLetter);
+        return $"The reason is not known: {why}." + (sentAsName
+            ? " Some directories refuse a TLS connection to an IPv6 address with a letter before its first colon: "
+              + "use the directory's DNS name."
+            : "");
     }
 
     private static X509ChainPolicy ChainPolicy(string? pem)
@@ -125,7 +140,7 @@ public static class LdapCertificateProbe
         }
         return reasons.Count > 0
             ? $"The directory's certificate was refused: {string.Join("; ", reasons)}."
-            : "The reason is not known: LogHarbor's own check of the directory's certificate found nothing wrong with it.";
+            : Unknown(settings, "LogHarbor's own check of the directory's certificate found nothing wrong with it");
     }
 
     /// <summary>libldap trusts every uploaded certificate by itself, .NET only a self-signed one, so an

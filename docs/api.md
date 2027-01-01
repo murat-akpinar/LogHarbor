@@ -466,8 +466,9 @@ PUT /api/settings/ldap
   Admin only. Same body; validated only when enabled is true, because a half-filled card
   saved with the feature off is someone still typing. 400 when: neither upnSuffix nor
   userDnPattern is set (nothing to bind as), userDnPattern has no {0}, both group names
-  are blank (no directory user could earn a role), security is not
-  ldaps/starttls/none, or port is outside 1..65535.
+  are blank (no directory user could earn a role), or host is not exactly one DNS name, IPv4
+  or IPv6 address (errors.host; no scheme, port, brackets, zone, final dot or list, docs/ldap.md).
+  Whether enabled or not, 400 when security is not ldaps/starttls/none or port is outside 1..65535.
   Saving enabled=true turns authentication on for the whole server even with no local
   accounts, and takes effect without a restart. Turning it off is a 400 while there is no
   local admin: nothing else would keep authentication on, and the server would open.
@@ -496,8 +497,8 @@ POST /api/settings/ldap/test
   Admin only. Body: { username, password, settings?, certificate? }. Asks the directory what it would
   say about these credentials and creates NO session. Uses `settings` when sent, so the
   Settings card can test what is on screen before saving; falls back to the stored ones.
-  400 when `settings` names an unknown `security` or a port out of range, or when no server is set
-  there or stored; nothing is sent then.
+  400 when `settings` names an unknown `security` or a port out of range, or when the server to test,
+  sent or stored, is missing or not one a PUT would accept; nothing is sent then.
   `certificate` is a CA certificate file not uploaded yet, base64, checked like the PUT above
   (same 400) and not saved; without it the stored certificate is used, with `settings` or not.
   200: { bound, succeeded, role, groups, detail, certificateVerified }

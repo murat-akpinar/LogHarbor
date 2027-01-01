@@ -216,7 +216,7 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         try
         {
             // owned here, so that a connect that fails or times out closes its socket too
-            using var connection = new LdapConnection(new LdapDirectoryIdentifier(settings.Host, settings.Port))
+            using var connection = new LdapConnection(new LdapDirectoryIdentifier(LibraryHost(settings), settings.Port))
             {
                 AuthType = AuthType.Basic,
                 Timeout = Timeout,
@@ -261,12 +261,26 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             return LdapAuthResult.Failed(
                 $"the stored CA certificate could not be handed to the LDAP library: {exception.Message}");
         }
+        // ArgumentException: a list of servers, stored before the field was checked
         catch (Exception exception) when (exception is DirectoryOperationException
-                                              or InvalidOperationException or COMException)
+                                              or InvalidOperationException or COMException or ArgumentException)
         {
             return LdapAuthResult.Failed($"{exception.GetType().Name}: {exception.Message}");
         }
     }
+
+    /// <summary>
+    /// The host as the library wants it.
+    /// </summary>
+    /// <remarks>
+    /// On Linux the package pastes it into a URL for libldap, where an IPv6 address needs brackets. It
+    /// adds the port only when the host has no colon, so here the port has to come along (measured with
+    /// 10.0.16, 2027-01-01). Anything else goes through unchanged, whatever was stored.
+    /// </remarks>
+    private static string LibraryHost(LdapSettings settings) =>
+        settings.Host.Contains(':') && !settings.Host.StartsWith('[') && IPAddress.TryParse(settings.Host, out _)
+            ? $"[{settings.Host}]:{settings.Port}"
+            : settings.Host;
 
     private static LdapAuthResult SignIn(
         LdapConnection connection, LdapSettings settings, string username, NetworkCredential credential)
