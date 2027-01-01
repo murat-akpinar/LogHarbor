@@ -10,6 +10,7 @@ import { SpanTimeline } from './SpanTimeline'
 import type { TimelineDot, TimelineRow } from './SpanTimeline'
 import { SpanTrace } from './SpanTrace'
 import { TraceFrame } from './TraceFrame'
+import { ErrorState } from './ui/States'
 
 interface TracePanelProps {
   traceId: string
@@ -47,6 +48,20 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
 
   const ms = (value: number) => `${Math.round(value).toLocaleString(lang)} ms`
 
+  // an answer already on screen stays true when refreshing it fails, so only a missing one is reported
+  const logsError = traceEvents.data ? null : traceEvents.error
+  const spansError = spanQuery.data ? null : spanQuery.error
+  const loadErrors = (logsError || spansError) && (
+    <div className="mb-2 flex flex-col gap-2">
+      {logsError && (
+        <ErrorState message={t.trace.logsFailed(logsError.message)} onRetry={() => traceEvents.refetch()} />
+      )}
+      {spansError && (
+        <ErrorState message={t.trace.spansFailed(spansError.message)} onRetry={() => spanQuery.refetch()} />
+      )}
+    </div>
+  )
+
   if (waterfall) {
     return (
       <TraceFrame
@@ -55,13 +70,14 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
         totalMs={waterfall.endMs - waterfall.startMs}
         spanCount={waterfall.rows.length}
         failures={failures}
+        notes={loadErrors}
       >
         <SpanTrace key={traceId} waterfall={waterfall} dotsFor={dotsFor} />
       </TraceFrame>
     )
   }
 
-  if (!layout) return null
+  if (!layout) return loadErrors && <div className="shrink-0 px-3 pt-3">{loadErrors}</div>
 
   const allSpanless = layout.spans.every((span) => span.spanId === null)
 
@@ -91,12 +107,15 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
       spanCount={layout.spans.length}
       failures={failures}
       notes={
-        (allSpanless || traceEvents.data?.hasMore) && (
-          <div className="mb-2 flex flex-col gap-0.5 text-xs text-fg-muted">
-            {allSpanless && <p>{t.trace.noSpanIds}</p>}
-            {traceEvents.data?.hasMore && <p>{t.trace.truncated}</p>}
-          </div>
-        )
+        <>
+          {loadErrors}
+          {(allSpanless || traceEvents.data?.hasMore) && (
+            <div className="mb-2 flex flex-col gap-0.5 text-xs text-fg-muted">
+              {allSpanless && <p>{t.trace.noSpanIds}</p>}
+              {traceEvents.data?.hasMore && <p>{t.trace.truncated}</p>}
+            </div>
+          )}
+        </>
       }
     >
       <SpanTimeline startMs={layout.startMs} endMs={layout.endMs} rows={rows} maxHeightClass="max-h-56" />

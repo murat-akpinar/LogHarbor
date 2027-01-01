@@ -4,6 +4,7 @@ import type { Event } from '../../types'
 import { getEvents } from '../../api/events'
 import { useTraceEvents } from '../../hooks/useTraceEvents'
 import { LevelBadge } from '../LevelBadge'
+import { ErrorState } from '../ui/States'
 import { formatTimestamp } from '../../lib/dates'
 import { exceptionStartsWith, quote } from '../../lib/filter'
 import { visibleLine, visibleText } from '../../lib/visibleText'
@@ -30,6 +31,9 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
   const traceEvents = [...(traceQuery.data?.events ?? [])].reverse()
 
   if (latestQuery.isLoading) return <p className="p-3 text-sm text-fg-muted">{t.common.loading}</p>
+  if (latestQuery.error && !latestQuery.data) {
+    return <ErrorState className="m-3" message={latestQuery.error.message} onRetry={() => latestQuery.refetch()} />
+  }
   if (!latest) return null
 
   return (
@@ -57,6 +61,10 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
               {t.exceptions.viewFullTrace} ↗
             </Link>
           </div>
+          {traceQuery.isLoading && <p className="mt-1 text-sm text-fg-muted">{t.common.loading}</p>}
+          {traceQuery.error && !traceQuery.data && (
+            <ErrorState className="mt-1" message={traceQuery.error.message} onRetry={() => traceQuery.refetch()} />
+          )}
           <ul className="mt-1 max-h-64 overflow-y-auto">
             {traceEvents.map((event) => (
               <li

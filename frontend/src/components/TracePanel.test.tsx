@@ -385,3 +385,44 @@ it('shows a trace built from hostile logs without their invisible characters', a
   expect(screen.getByText('payment')).toBeDefined()
   expect(document.body.innerHTML).not.toContain('\u202E')
 })
+
+it('says the logs could not be loaded instead of looking like a trace without any', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [] })
+  vi.mocked(getTraceEvents).mockRejectedValueOnce(new Error('database is locked'))
+  vi.mocked(getTraceEvents).mockResolvedValue({
+    events: [makeEvent({ id: 1, spanId: 'b7ad6b7169203331', messageTemplate: 'inferred-op' })],
+    hasMore: false,
+  })
+  renderPanel()
+
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'The logs of this trace could not be loaded: database is locked',
+  )
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('inferred-op')).toBeDefined()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('keeps the spans on screen when only the logs could not be loaded', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  vi.mocked(getTraceEvents).mockRejectedValue(new Error('database is locked'))
+  renderPanel()
+
+  expect(await screen.findByRole('button', { name: /GET \/cart/ })).toBeDefined()
+  expect((await screen.findByRole('alert')).textContent).toContain('The logs of this trace could not be loaded')
+})
+
+it('says the spans could not be loaded when it falls back to the logs for that reason', async () => {
+  vi.mocked(getTrace).mockRejectedValue(new Error('database is locked'))
+  vi.mocked(getTraceEvents).mockResolvedValue({
+    events: [makeEvent({ id: 1, spanId: 'b7ad6b7169203331', messageTemplate: 'inferred-op' })],
+    hasMore: false,
+  })
+  renderPanel()
+
+  expect(await screen.findByText('inferred-op')).toBeDefined()
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'The spans of this trace could not be loaded: database is locked',
+  )
+})
