@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { Event } from '../types'
+import type { TraceEvent } from '../types'
 import { useTraceEvents } from '../hooks/useTraceEvents'
 import { useTrace } from '../hooks/useTrace'
 import { buildTraceLayout, buildSpanWaterfall } from '../lib/trace'
@@ -13,7 +13,7 @@ import { TraceFrame } from './TraceFrame'
 
 interface TracePanelProps {
   traceId: string
-  onSelectEvent: (event: Event) => void
+  onSelectEvent: (id: number) => void
 }
 
 /**
@@ -34,7 +34,7 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
 
   const failures = events.filter((event) => ALERT_LEVELS.includes(event.level) && event.level !== 'Warning').length
 
-  const dotsFor = (list: Event[]): TimelineDot[] =>
+  const dotsFor = (list: TraceEvent[]): TimelineDot[] =>
     list.map((event) => ({
       key: String(event.id),
       atMs: Date.parse(event.timestamp),
@@ -42,7 +42,7 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
       label: t.trace.dotAria(event.level, visibleLine(event.message)),
       // the one thing a reader scanning a trace is looking for is where it went wrong
       lit: ALERT_LEVELS.includes(event.level),
-      onClick: () => onSelectEvent(event),
+      onClick: () => onSelectEvent(event.id),
     }))
 
   const ms = (value: number) => `${Math.round(value).toLocaleString(lang)} ms`

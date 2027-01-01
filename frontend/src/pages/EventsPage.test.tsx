@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
-import { getEvents } from '../api/events'
+import { getEvent, getEvents } from '../api/events'
+import { getTraceEvents } from '../api/traces'
 import { startHydration } from '../api/archive'
 import type { Event } from '../types'
 import { EventsPage } from './EventsPage'
@@ -34,6 +35,7 @@ vi.mock('../hooks/useSignals', () => ({
 }))
 vi.mock('../api/traces', () => ({
   getTrace: vi.fn(async () => ({ spans: [] })),
+  getTraceEvents: vi.fn(async () => ({ events: [], hasMore: false })),
 }))
 vi.mock('../api/archive', () => ({
   startHydration: vi.fn(async () => ({ segments: [] })),
@@ -157,11 +159,28 @@ it('keeps the banner hidden when the whole range is hot', async () => {
 })
 
 const TRACE = '0af7651916cd43dd8448eb211c80319c'
+// the timeline labels its row with the template, so the message alone finds the row of the list
+const TRACED: Event = {
+  ...SAMPLE_EVENT, id: 2, messageTemplate: 'hello {Who}', traceId: TRACE, spanId: 'b7ad6b7169203331',
+}
+
+/** The list holds one event of the trace; the timeline holds it and one the list has not loaded. */
+function mockTrace() {
+  const { id, timestamp, level, message, messageTemplate, spanId } = TRACED
+  const dot = { id, timestamp, level, message, messageTemplate, service: null, spanId }
+  vi.mocked(getEvents).mockResolvedValue({ events: [TRACED], hasMore: false, archivedDays: [] })
+  vi.mocked(getTraceEvents).mockResolvedValue({
+    events: [{ ...dot, id: 3, level: 'Error', message: 'boom' }, dot],
+    hasMore: false,
+  })
+}
+
+const openTrace = () => renderPage('/?filter=' + encodeURIComponent(`@TraceId = '${TRACE}'`))
+const WHOLE: Event = { ...TRACED, id: 3, level: 'Error', message: 'boom', exception: 'Boom: only in the whole event' }
 
 it('shows the trace timeline panel when the filter is exactly a trace filter', async () => {
-  const traced = { ...SAMPLE_EVENT, id: 2, traceId: TRACE, spanId: 'b7ad6b7169203331' }
-  vi.mocked(getEvents).mockResolvedValue({ events: [traced], hasMore: false, archivedDays: [] })
-  renderPage('/?filter=' + encodeURIComponent(`@TraceId = '${TRACE}'`))
+  mockTrace()
+  openTrace()
 
   expect(await screen.findByText('Trace timeline')).toBeDefined()
 })
@@ -172,9 +191,8 @@ it('shows the trace timeline panel when the filter is exactly a trace filter', a
 // answers "which trace am I looking at", which is the search text's question alone.
 it('keeps the trace timeline while a signal narrows the list', async () => {
   signals = [{ id: 1, title: 'Errors', filter: "@Level = 'Error'" }]
-  const traced = { ...SAMPLE_EVENT, id: 2, traceId: TRACE, spanId: 'b7ad6b7169203331' }
-  vi.mocked(getEvents).mockResolvedValue({ events: [traced], hasMore: false, archivedDays: [] })
-  renderPage('/?filter=' + encodeURIComponent(`@TraceId = '${TRACE}'`))
+  mockTrace()
+  openTrace()
 
   expect(await screen.findByText('Trace timeline')).toBeDefined()
 
@@ -252,4 +270,48 @@ it('keeps streaming when a preset is picked, and narrows the window to it', asyn
   })
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
   expect(useLiveTailSpy.mock.calls.at(-1)?.[0]).toMatchObject({ enabled: true })
+})
+
+// the timeline is sent without properties and exceptions, so the clicked event is asked for alone
+it('opens the whole event when its dot on the timeline is clicked', async () => {
+  mockTrace()
+  vi.mocked(getEvent).mockResolvedValue(WHOLE)
+  openTrace()
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Error: boom' }))
+
+  expect(await screen.findByText(/^Boom: only/, { selector: 'pre' })).toBeDefined()
+  expect(vi.mocked(getEvent).mock.calls.map(([id]) => id)).toEqual([3])
+})
+
+it('says so when the event behind a dot cannot be loaded', async () => {
+  mockTrace()
+  vi.mocked(getEvent).mockRejectedValue(new Error('Event not found'))
+  openTrace()
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Error: boom' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Event not found')
+
+  // opening something else answers the failure
+  fireEvent.click(await screen.findByText('hello there'))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+})
+
+it.each([
+  ['another event is opened', () => fireEvent.click(screen.getByText('hello there'))],
+  ['the detail is closed', () => fireEvent.keyDown(document, { key: 'Escape' })],
+  ['the trace is left', () => fireEvent.click(screen.getByRole('button', { name: 'Remove filter' }))],
+])('drops a slow event once %s', async (_, leave) => {
+  mockTrace()
+  let answer: (event: Event) => void = () => {}
+  vi.mocked(getEvent).mockReturnValue(new Promise((resolve) => { answer = resolve }))
+  openTrace()
+
+  await screen.findByText('hello there')
+  fireEvent.click(await screen.findByRole('button', { name: 'Error: boom' }))
+  await waitFor(() => expect(getEvent).toHaveBeenCalled())
+  leave()
+  await act(async () => answer(WHOLE))
+
+  expect(screen.queryAllByText(/only in the whole event/)).toHaveLength(0)
 })

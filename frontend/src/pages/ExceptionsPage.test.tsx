@@ -35,11 +35,15 @@ const SIBLING: Event = {
 }
 
 vi.mock('../api/events', () => ({
-  getEvents: vi.fn(async (params: { filter?: string }) => ({
+  getEvents: vi.fn(async () => ({ events: [LATEST], hasMore: false, archivedDays: [] })),
+}))
+vi.mock('../api/traces', () => ({
+  getTraceEvents: vi.fn(async () => ({
     // newest first, like the real API
-    events: params.filter?.startsWith('@TraceId') ? [LATEST, SIBLING] : [LATEST],
+    events: [LATEST, SIBLING].map(({ id, timestamp, level, message, messageTemplate, spanId }) => ({
+      id, timestamp, level, message, messageTemplate, service: null, spanId,
+    })),
     hasMore: false,
-    archivedDays: [],
   })),
 }))
 

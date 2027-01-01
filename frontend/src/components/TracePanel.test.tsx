@@ -3,32 +3,26 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
-import { getEvents } from '../api/events'
-import { getTrace } from '../api/traces'
-import type { Event } from '../types'
+import { getTrace, getTraceEvents } from '../api/traces'
+import type { TraceEvent } from '../types'
 import { TracePanel } from './TracePanel'
 import { DURATION_W, LABEL_W } from './SpanTimeline'
 
-vi.mock('../api/events', () => ({
-  getEvents: vi.fn(async () => ({ events: [], hasMore: false, archivedDays: [] })),
-}))
 vi.mock('../api/traces', () => ({
+  getTraceEvents: vi.fn(async () => ({ events: [], hasMore: false })),
   getTrace: vi.fn(async () => ({ spans: [] })),
 }))
 
 const TRACE = '0af7651916cd43dd8448eb211c80319c'
 
-function makeEvent(overrides: Partial<Event>): Event {
+function makeEvent(overrides: Partial<TraceEvent>): TraceEvent {
   return {
     id: 1,
     timestamp: '2026-07-18T10:00:00.000Z',
     level: 'Information',
     message: 'msg',
     messageTemplate: null,
-    properties: null,
-    exception: null,
-    ingestedAt: '2026-07-18T10:00:00.000Z',
-    traceId: TRACE,
+    service: null,
     spanId: null,
     ...overrides,
   }
@@ -52,7 +46,7 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-function renderPanel(onSelectEvent: (event: Event) => void = () => {}) {
+function renderPanel(onSelectEvent: (id: number) => void = () => {}) {
   localStorage.setItem('logharbor-lang', 'en')
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -65,7 +59,7 @@ function renderPanel(onSelectEvent: (event: Event) => void = () => {}) {
 }
 
 it('renders span rows with service, label, duration and a spanless row', async () => {
-  vi.mocked(getEvents).mockResolvedValue({
+  vi.mocked(getTraceEvents).mockResolvedValue({
     events: [
       makeEvent({ id: 3, timestamp: '2026-07-18T10:00:00.250Z', spanId: 'b7ad6b7169203331' }),
       makeEvent({
@@ -73,12 +67,11 @@ it('renders span rows with service, label, duration and a spanless row', async (
         timestamp: '2026-07-18T10:00:00.100Z',
         spanId: 'b7ad6b7169203331',
         messageTemplate: 'GET {Path}',
-        properties: '{"service.name":"checkout"}',
+        service: 'checkout',
       }),
       makeEvent({ id: 1, message: 'orphan log' }),
     ],
     hasMore: false,
-    archivedDays: [],
   })
   renderPanel()
 
@@ -91,7 +84,7 @@ it('renders span rows with service, label, duration and a spanless row', async (
   expect(screen.getByText('—')).toBeDefined()
 })
 
-it('hands the clicked dot event to onSelectEvent', async () => {
+it('hands the id of the clicked dot to onSelectEvent', async () => {
   const boom = makeEvent({
     id: 2,
     timestamp: '2026-07-18T10:00:00.100Z',
@@ -99,23 +92,21 @@ it('hands the clicked dot event to onSelectEvent', async () => {
     level: 'Error',
     message: 'boom',
   })
-  vi.mocked(getEvents).mockResolvedValue({
+  vi.mocked(getTraceEvents).mockResolvedValue({
     events: [boom, makeEvent({ id: 1, spanId: 'b7ad6b7169203331' })],
     hasMore: false,
-    archivedDays: [],
   })
   const onSelectEvent = vi.fn()
   renderPanel(onSelectEvent)
 
   ;(await screen.findByRole('button', { name: 'Error: boom' })).click()
-  expect(onSelectEvent).toHaveBeenCalledWith(boom)
+  expect(onSelectEvent).toHaveBeenCalledWith(2)
 })
 
 it('notes truncation when the API reports more events than fetched', async () => {
-  vi.mocked(getEvents).mockResolvedValue({
+  vi.mocked(getTraceEvents).mockResolvedValue({
     events: [makeEvent({ id: 1, spanId: 'b7ad6b7169203331' })],
     hasMore: true,
-    archivedDays: [],
   })
   renderPanel()
 
@@ -123,10 +114,9 @@ it('notes truncation when the API reports more events than fetched', async () =>
 })
 
 it('explains when the whole trace carries no span ids', async () => {
-  vi.mocked(getEvents).mockResolvedValue({
+  vi.mocked(getTraceEvents).mockResolvedValue({
     events: [makeEvent({ id: 1 }), makeEvent({ id: 2, timestamp: '2026-07-18T10:00:00.100Z' })],
     hasMore: false,
-    archivedDays: [],
   })
   renderPanel()
 
@@ -144,7 +134,7 @@ it('renders the real waterfall when the trace has spans', async () => {
       },
     ],
   })
-  vi.mocked(getEvents).mockResolvedValue({ events: [], hasMore: false, archivedDays: [] })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
   renderPanel()
 
   expect(await screen.findByRole('button', { name: /GET \/cart/ })).toBeDefined()
@@ -202,10 +192,9 @@ it('reads the offset under the pointer off the time axis', async () => {
 
 it('falls back to the inferred layout when the trace has no spans', async () => {
   vi.mocked(getTrace).mockResolvedValue({ spans: [] })
-  vi.mocked(getEvents).mockResolvedValue({
+  vi.mocked(getTraceEvents).mockResolvedValue({
     events: [makeEvent({ id: 1, spanId: 'b7ad6b7169203331', messageTemplate: 'inferred-op' })],
     hasMore: false,
-    archivedDays: [],
   })
   renderPanel()
 
@@ -292,7 +281,7 @@ it('plays the request to its end, then offers to play it again', async () => {
 it('starts over when another trace is opened', async () => {
   localStorage.setItem('logharbor-lang', 'en')
   vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
-  vi.mocked(getEvents).mockResolvedValue({ events: [], hasMore: false, archivedDays: [] })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const panel = (traceId: string) => (
     <QueryClientProvider client={queryClient}>
@@ -383,13 +372,12 @@ it('stops indenting a deep trace before the names leave their column', async () 
 })
 
 it('shows a trace built from hostile logs without their invisible characters', async () => {
-  vi.mocked(getEvents).mockResolvedValue({
+  vi.mocked(getTraceEvents).mockResolvedValue({
     events: [
-      makeEvent({ id: 1, spanId: 'b7ad6b7169203331', message: 'pay\u202Ement', properties: '{"Service":"che\\u202Eckout"}' }),
+      makeEvent({ id: 1, spanId: 'b7ad6b7169203331', message: 'pay\u202Ement', service: 'che\u202Eckout' }),
       makeEvent({ id: 2, message: 'no\u202E span' }),
     ],
     hasMore: false,
-    archivedDays: [],
   })
   renderPanel()
 

@@ -21,6 +21,11 @@ export interface EventPage {
   archivedDays: string[]
 }
 
+/** One log of a trace, without what makes an event large; getEvent has the rest. */
+export type TraceEvent = Pick<Event, 'id' | 'timestamp' | 'level' | 'message' | 'messageTemplate' | 'spanId'> & {
+  service: string | null
+}
+
 export interface ValidateResult {
   valid: boolean
   error?: string

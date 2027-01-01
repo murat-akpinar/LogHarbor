@@ -107,6 +107,27 @@ public sealed class ArchiveEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TraceEvents_IncludeTheOnesBroughtBackFromTheArchive()
+    {
+        static Event Traced(string at, string message) =>
+            new(0, at, "Information", message, null, null, null, at, "abab");
+        await _factory.Services.GetRequiredService<IEventStore>().WriteBatchAsync(
+        [
+            Traced("2026-03-01T12:00:00.0000000Z", "archived step"),
+            Traced("2026-07-12T12:00:00.0000000Z", "hot step"),
+        ]);
+        await RunArchiveAsync();
+        await _client.PostAsJsonAsync("/api/archive/hydrate",
+            new { from = "2026-03-01T00:00:00Z", to = "2026-03-02T00:00:00Z" });
+        await WaitForStatusAsync("2026-03-01", "hydrated");
+
+        var page = await _client.GetFromJsonAsync<JsonElement>("/api/traces/abab/events");
+
+        Assert.Equal(["hot step", "archived step"],
+            page.GetProperty("events").EnumerateArray().Select(e => e.GetProperty("message").GetString()));
+    }
+
+    [Fact]
     public async Task Hydrate_MissingBounds_Returns400()
     {
         var response = await _client.PostAsJsonAsync("/api/archive/hydrate", new { from = "2026-03-01T00:00:00Z" });

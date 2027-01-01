@@ -599,6 +599,15 @@ GET /api/traces/{traceId}
   At most the first 5000 spans, with 16 MB of attributes between them. Past that the largest
   attributes are left out: attributes is null and attributesOmitted true on those spans.
 
+GET /api/traces/{traceId}/events
+  The trace's logs as the timeline draws them: the newest 1000, by id descending, hot and
+  extracted days together. An unknown id returns an empty list, not 404.
+  200: { "events": [ { id, timestamp, level, message, messageTemplate, service, spanId } ],
+         "hasMore": bool }
+  message, messageTemplate and service are cut to 1000 characters. service is "service.name",
+  else "Service", when that is text. Properties and the exception are not sent, as 1000 events of
+  MaxEventBytes each are 250 MB; GET /api/events/{id} has them.
+
 --- ARCHIVE ---
 
 GET  /api/archive/segments                200: [ { day, filePath, eventCount, sizeBytes,

@@ -9,6 +9,13 @@ public sealed record EventQuery(QuerySql? Filter, string? From, string? To, long
 /// <summary>ArchivedDays lists cold (non-hydrated) archive days the query range touches.</summary>
 public sealed record EventPage(IReadOnlyList<Event> Events, bool HasMore, IReadOnlyList<string> ArchivedDays);
 
+/// <summary>One log of a trace as a timeline draws it. Message and template are cut, and what an
+/// event may carry by the hundred kilobytes is left to <see cref="IEventStore.FindAsync"/>.</summary>
+public sealed record TraceEvent(
+    long Id, string Timestamp, string Level, string Message, string? MessageTemplate, string? Service, string? SpanId);
+
+public sealed record TraceEventPage(IReadOnlyList<TraceEvent> Events, bool HasMore);
+
 public sealed record HistogramBucket(string Start, IReadOnlyDictionary<string, long> Counts);
 
 public sealed record StatsSummary(long Total, IReadOnlyDictionary<string, long> ByLevel);
@@ -118,6 +125,9 @@ public interface IEventStore
     Task<EventPage> QueryAsync(EventQuery query, CancellationToken cancellationToken = default);
 
     Task<Event?> FindAsync(long id, CancellationToken cancellationToken = default);
+
+    /// <summary>The newest 1000 logs of a trace, newest first. Searches hot + hydrated data.</summary>
+    Task<TraceEventPage> GetTraceEventsAsync(string traceId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Events among <paramref name="ids"/> that match the filter, newest first. Live tail runs each

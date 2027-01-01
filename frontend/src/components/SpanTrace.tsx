@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Event, SpanRecord } from '../types'
+import type { SpanRecord, TraceEvent } from '../types'
 import type { SpanWaterfall } from '../lib/trace'
 import { buildServiceMap, displayName, slowestStep } from '../lib/serviceMap'
 import { STOP_COLORS } from '../lib/series'
@@ -93,7 +93,7 @@ function SpanDetail({ span }: { span: SpanRecord }) {
 
 interface SpanTraceProps {
   waterfall: SpanWaterfall
-  dotsFor: (events: Event[]) => TimelineDot[]
+  dotsFor: (events: TraceEvent[]) => TimelineDot[]
 }
 
 /**

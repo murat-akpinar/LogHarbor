@@ -249,6 +249,60 @@ public sealed class SqliteEventStore : IEventStore
         return found;
     }
 
+    private const int MaxTraceEvents = 1000;
+
+    // as much as the pages show of one line (MAX_LINE in frontend/src/lib/visibleText.ts)
+    private const int MaxTraceTextLength = 1000;
+
+    private static string TextProperty(string name) =>
+        $"CASE WHEN json_type(properties, '$.\"{name}\"') = 'text' THEN json_extract(properties, '$.\"{name}\"') END";
+
+    private static readonly string TraceEventColumns =
+        $"id, timestamp, level, substr(message, 1, {MaxTraceTextLength}), " +
+        $"substr(message_template, 1, {MaxTraceTextLength}), CASE WHEN json_valid(properties) THEN " +
+        $"substr(COALESCE({TextProperty("service.name")}, {TextProperty("Service")}), 1, {MaxTraceTextLength}) END, span_id";
+
+    // The ids first: a sender may reuse one trace id for all it sends, and only the rows that are
+    // returned should have their properties parsed.
+    private static readonly string TraceEventsQuery =
+        "WITH picked AS (SELECT id FROM events WHERE trace_id = @traceId " +
+        "UNION ALL SELECT id FROM events_cache WHERE trace_id = @traceId ORDER BY id DESC LIMIT @limit) " +
+        $"SELECT {TraceEventColumns} FROM events WHERE id IN (SELECT id FROM picked) " +
+        $"UNION ALL SELECT {TraceEventColumns} FROM events_cache WHERE id IN (SELECT id FROM picked) " +
+        "ORDER BY id DESC;";
+
+    public async Task<TraceEventPage> GetTraceEventsAsync(
+        string traceId, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.OpenConnection();
+        var (_, anyHydrated) = await GetOverlappingSegmentsAsync(connection, null, null, cancellationToken);
+        if (anyHydrated)
+        {
+            await TouchHydratedSegmentsAsync(connection, null, null, cancellationToken);
+        }
+
+        using var command = connection.CreateCommand();
+        command.CommandText = TraceEventsQuery;
+        command.Parameters.AddWithValue("@traceId", traceId);
+        // the extra row tells whether there are more
+        command.Parameters.AddWithValue("@limit", MaxTraceEvents + 1);
+
+        var events = new List<TraceEvent>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            events.Add(new TraceEvent(
+                reader.GetInt64(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6)));
+        }
+        return new TraceEventPage(events.Take(MaxTraceEvents).ToList(), events.Count > MaxTraceEvents);
+    }
+
     private static async Task<(IReadOnlyList<string> ArchivedDays, bool AnyHydrated)> GetOverlappingSegmentsAsync(
         SqliteConnection connection, string? fromDay, string? toDay, CancellationToken cancellationToken)
     {

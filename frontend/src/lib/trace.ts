@@ -1,4 +1,4 @@
-import type { Event, SpanRecord } from '../types'
+import type { SpanRecord, TraceEvent } from '../types'
 
 /** One waterfall row; spanId null is the trailing row collecting spanless events. */
 export interface TraceSpan {
@@ -7,7 +7,7 @@ export interface TraceSpan {
   /** First event's message template, falling back to its message. */
   label: string
   /** Ascending by timestamp (id breaks ties — insertion order). */
-  events: Event[]
+  events: TraceEvent[]
   startMs: number
   endMs: number
   hasError: boolean
@@ -36,26 +36,14 @@ export function matchTraceFilter(filter: string | undefined): string | null {
   return match ? match[1] : null
 }
 
-/** "service.name" (OTLP) falls back to "Service" (CLEF/Seq) — the Services page rule. */
-function serviceOf(event: Event): string | null {
-  if (!event.properties) return null
-  try {
-    const parsed = JSON.parse(event.properties) as Record<string, unknown>
-    const value = parsed['service.name'] ?? parsed['Service']
-    return typeof value === 'string' ? value : null
-  } catch {
-    return null
-  }
-}
-
-export function buildTraceLayout(events: Event[]): TraceLayout | null {
+export function buildTraceLayout(events: TraceEvent[]): TraceLayout | null {
   if (events.length === 0) return null
 
   const ascending = [...events].sort(
     (a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.id - b.id,
   )
 
-  const groups = new Map<string | null, Event[]>()
+  const groups = new Map<string | null, TraceEvent[]>()
   for (const event of ascending) {
     const group = groups.get(event.spanId)
     if (group) group.push(event)
@@ -64,7 +52,7 @@ export function buildTraceLayout(events: Event[]): TraceLayout | null {
 
   const spans: TraceSpan[] = [...groups.entries()].map(([spanId, group]) => ({
     spanId,
-    service: group.map(serviceOf).find((service) => service !== null) ?? null,
+    service: group.find((event) => event.service !== null)?.service ?? null,
     label: group[0].messageTemplate ?? group[0].message,
     events: group,
     startMs: Date.parse(group[0].timestamp),
@@ -91,7 +79,7 @@ export interface SpanWaterfallRow {
   depth: number
   startMs: number
   endMs: number
-  events: Event[]
+  events: TraceEvent[]
 }
 
 export interface SpanWaterfall {
@@ -99,7 +87,7 @@ export interface SpanWaterfall {
   startMs: number
   endMs: number
   /** Log events whose spanId matches no span (or is null). */
-  orphanEvents: Event[]
+  orphanEvents: TraceEvent[]
 }
 
 /**
@@ -108,7 +96,7 @@ export interface SpanWaterfall {
  * no root, so each circle is opened at one of its own spans and follows. Log events attach to the row whose
  * spanId matches; the rest are orphans. Returns null when there are no spans.
  */
-export function buildSpanWaterfall(spans: SpanRecord[], events: Event[]): SpanWaterfall | null {
+export function buildSpanWaterfall(spans: SpanRecord[], events: TraceEvent[]): SpanWaterfall | null {
   if (spans.length === 0) return null
 
   const ids = new Set(spans.map((span) => span.spanId))
@@ -128,8 +116,8 @@ export function buildSpanWaterfall(spans: SpanRecord[], events: Event[]): SpanWa
   const byStart = (a: SpanRecord, b: SpanRecord) =>
     Date.parse(a.startTimestamp) - Date.parse(b.startTimestamp) || a.spanId.localeCompare(b.spanId)
 
-  const eventsBySpan = new Map<string, Event[]>()
-  const orphanEvents: Event[] = []
+  const eventsBySpan = new Map<string, TraceEvent[]>()
+  const orphanEvents: TraceEvent[] = []
   for (const event of events) {
     if (event.spanId !== null && ids.has(event.spanId)) {
       const group = eventsBySpan.get(event.spanId)

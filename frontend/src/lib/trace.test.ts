@@ -1,20 +1,17 @@
 import { expect, it } from 'vitest'
 import { buildSpanWaterfall, buildTraceLayout, matchTraceFilter } from './trace'
-import type { Event, SpanRecord } from '../types'
+import type { SpanRecord, TraceEvent } from '../types'
 
 const TRACE = '0af7651916cd43dd8448eb211c80319c'
 
-function makeEvent(overrides: Partial<Event>): Event {
+function makeEvent(overrides: Partial<TraceEvent>): TraceEvent {
   return {
     id: 1,
     timestamp: '2026-07-18T10:00:00.000Z',
     level: 'Information',
     message: 'msg',
     messageTemplate: null,
-    properties: null,
-    exception: null,
-    ingestedAt: '2026-07-18T10:00:00.000Z',
-    traceId: TRACE,
+    service: null,
     spanId: null,
     ...overrides,
   }
@@ -38,8 +35,8 @@ it('groups events into spans ordered by start, bounds from timestamps', () => {
     // API returns newest first; grouping must not depend on input order
     makeEvent({ id: 4, timestamp: '2026-07-18T10:00:00.300Z', spanId: 'b7ad6b7169203331' }),
     makeEvent({ id: 3, timestamp: '2026-07-18T10:00:00.250Z', spanId: 'c8be7c8279314442', level: 'Error', message: 'boom' }),
-    makeEvent({ id: 2, timestamp: '2026-07-18T10:00:00.100Z', spanId: 'b7ad6b7169203331', properties: '{"service.name":"checkout"}' }),
-    makeEvent({ id: 1, timestamp: '2026-07-18T10:00:00.000Z', spanId: 'c8be7c8279314442', properties: '{"Service":"worker"}' }),
+    makeEvent({ id: 2, timestamp: '2026-07-18T10:00:00.100Z', spanId: 'b7ad6b7169203331', service: 'checkout' }),
+    makeEvent({ id: 1, timestamp: '2026-07-18T10:00:00.000Z', spanId: 'c8be7c8279314442', service: 'worker' }),
   ])!
 
   expect(layout.startMs).toBe(Date.parse('2026-07-18T10:00:00.000Z'))
@@ -72,9 +69,9 @@ it('labels a span with its first event template, falling back to message', () =>
   expect(layout.spans.map((span) => span.label)).toEqual(['GET {Path}', 'plain'])
 })
 
-it('returns null for no events and survives malformed properties JSON', () => {
+it('returns null for no events and names no service when none was sent', () => {
   expect(buildTraceLayout([])).toBeNull()
-  const layout = buildTraceLayout([makeEvent({ properties: '{oops', spanId: 'b7ad6b7169203331' })])!
+  const layout = buildTraceLayout([makeEvent({ spanId: 'b7ad6b7169203331' })])!
   expect(layout.spans[0].service).toBeNull()
 })
 
@@ -114,9 +111,9 @@ it('nests spans by parent and orders roots by start', () => {
 })
 
 it('attaches log events to their span and collects the rest as orphans', () => {
-  const event = (id: number, spanId: string | null): Event => ({
+  const event = (id: number, spanId: string | null): TraceEvent => ({
     id, timestamp: '2026-07-18T10:00:00.010Z', level: 'Information', message: 'm',
-    messageTemplate: null, properties: null, exception: null, ingestedAt: '', traceId: TRACE, spanId,
+    messageTemplate: null, service: null, spanId,
   })
   const layout = buildSpanWaterfall(
     [makeSpan({ spanId: 'root' })],

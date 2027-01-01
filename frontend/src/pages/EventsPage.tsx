@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useMutation } from '@tanstack/react-query'
 import type { Event, Level } from '../types'
-import { buildExportUrl } from '../api/events'
+import { buildExportUrl, getEvent } from '../api/events'
 import { useEventSearch } from '../hooks/useEventSearch'
 import { useHistogram } from '../hooks/useStats'
 import { useLiveTail } from '../hooks/useLiveTail'
@@ -18,6 +19,7 @@ import { Button } from '../components/ui/Button'
 import { FilterBar } from '../components/FilterBar'
 import { Histogram } from '../components/Histogram'
 import { Panel } from '../components/ui/Panel'
+import { ErrorState } from '../components/ui/States'
 import { LevelChips } from '../components/LevelChips'
 import { SignalToggles } from '../components/SignalToggles'
 import { LiveRangeControls } from '../components/LiveRangeControls'
@@ -76,6 +78,16 @@ export function EventsPage() {
   // two different things depending on which page you were on.
   const { range, setRange, setPreset, presetKey, live: isLive, toggleLive } = useSharedRange()
   const [selectedEvent, setSelectedEvent] = useState<Event | undefined>(undefined)
+  // the timeline's dots carry no properties or exception, so a clicked one is fetched whole
+  const { mutate: fetchEvent, reset: dropFetch, error: fetchError } = useMutation({ mutationFn: getEvent })
+  // whatever is opened or closed next wins over a dot still loading
+  const selectEvent = useCallback(
+    (event: Event | undefined) => {
+      dropFetch()
+      setSelectedEvent(event)
+    },
+    [dropFetch],
+  )
   const [isAtTop, setIsAtTop] = useState(true)
   const [showHelp, setShowHelp] = useState(false)
 
@@ -113,6 +125,8 @@ export function EventsPage() {
   // matched against the search text, not `filter`: level chips and signals are AND-ed into
   // the combined string, and either of them used to make "View trace" draw nothing at all
   const traceId = useMemo(() => matchTraceFilter(searchText), [searchText])
+  // leaving a trace leaves the dot that was clicked on it
+  useEffect(() => dropFetch, [traceId, dropFetch])
 
   // no filter, no chips/signals (folded into `filter`), no range: an empty result can
   // only mean the server has no events at all -> first-run onboarding (see the spec).
@@ -199,10 +213,10 @@ export function EventsPage() {
       const currentIndex = selectedEvent ? events.findIndex((item) => item.id === selectedEvent.id) : -1
       const nextIndex =
         currentIndex === -1 ? 0 : Math.min(events.length - 1, Math.max(0, currentIndex + delta))
-      setSelectedEvent(events[nextIndex])
+      selectEvent(events[nextIndex])
       listRef.current?.ensureVisible(nextIndex)
     },
-    [events, selectedEvent],
+    [events, selectedEvent, selectEvent],
   )
 
   useEffect(() => {
@@ -217,14 +231,14 @@ export function EventsPage() {
         moveSelection(event.key === 'j' ? 1 : -1)
       } else if (event.key === 'Escape') {
         if (showHelp) setShowHelp(false)
-        else setSelectedEvent(undefined)
+        else selectEvent(undefined)
       } else if (event.key === '?') {
         setShowHelp((current) => !current)
       }
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [moveSelection, showHelp])
+  }, [moveSelection, selectEvent, showHelp])
 
   const shortcuts: [key: string, action: string][] = [
     ['/', t.events.shortcutFocusSearch],
@@ -319,7 +333,13 @@ export function EventsPage() {
         </button>
       )}
 
-      {traceId && <TracePanel traceId={traceId} onSelectEvent={setSelectedEvent} />}
+      {traceId && (
+        <TracePanel
+          traceId={traceId}
+          onSelectEvent={(id) => fetchEvent(id, { onSuccess: setSelectedEvent })}
+        />
+      )}
+      {fetchError && <ErrorState message={fetchError.message} className="m-3" />}
 
       {/* the stream's own bed: flat and opaque, so a row's colour is its level's and not the
           canvas wash showing through wherever it happens to be scrolled to */}
@@ -342,7 +362,7 @@ export function EventsPage() {
               relativeTime={relativeTime}
               liveEventIds={liveEventIds}
               selectedEventId={selectedEvent?.id}
-              onSelect={setSelectedEvent}
+              onSelect={selectEvent}
               hasMore={search.hasNextPage}
               isLoadingMore={search.isFetchingNextPage}
               onLoadMore={() => search.fetchNextPage()}
@@ -359,7 +379,7 @@ export function EventsPage() {
         <EventDetail
           event={selectedEvent}
           highlightTerms={highlightTerms}
-          onClose={() => setSelectedEvent(undefined)}
+          onClose={() => selectEvent(undefined)}
           onViewTrace={(traceId) => applyFilter(`@TraceId = ${quote(traceId)}`)}
           onFilter={applyFilter}
           onLookAround={(from, to) => setRange({ from, to })}

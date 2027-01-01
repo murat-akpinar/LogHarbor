@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { getEvents } from '../api/events'
-import { quote } from '../lib/filter'
+import { getTraceEvents } from '../api/traces'
 
-/** The whole trace in one fetch; the API caps count at 1000, newest first. */
-export function useTraceEvents(traceId: string) {
+/** The logs of a trace in one fetch, at most the newest 1000, newest first. */
+export function useTraceEvents(traceId: string | null | undefined) {
   return useQuery({
     queryKey: ['trace', traceId],
-    queryFn: () => getEvents({ filter: `@TraceId = ${quote(traceId)}`, count: 1000 }),
+    queryFn: () => getTraceEvents(traceId!),
+    enabled: Boolean(traceId),
   })
 }

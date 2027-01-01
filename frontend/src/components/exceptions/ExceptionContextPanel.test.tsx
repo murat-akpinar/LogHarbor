@@ -17,6 +17,15 @@ vi.mock('../../api/events', () => ({
     archivedDays: [],
   })),
 }))
+vi.mock('../../api/traces', () => ({
+  getTraceEvents: vi.fn(async () => ({
+    events: [{
+      id: 1, timestamp: '2026-07-13T10:00:00.0000000Z', level: 'Error', message: `adm\u202Enimda ${'m'.repeat(200_000)}`,
+      messageTemplate: null, service: null, spanId: null,
+    }],
+    hasMore: false,
+  })),
+}))
 
 afterEach(cleanup)
 

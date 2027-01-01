@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using LogHarbor.Core.Events;
 using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Tests.Api;
@@ -71,6 +72,65 @@ public sealed class TraceEndpointsTests : IDisposable
         Assert.All(spans.Where(Omitted), span => Assert.Null(Attributes(span)));
         Assert.Equal(small, Attributes(spans[70]));
         Assert.Null(Attributes(spans[71]));
+    }
+
+    private static Event Log(string trace, string message, string? properties = null, string? spanId = null) =>
+        new(0, "2026-07-23T10:00:00.0000000Z", "Error", message, null, properties, null,
+            "2026-07-23T10:00:01.0000000Z", trace, spanId);
+
+    [Fact]
+    public async Task GetTraceEvents_CarriesWhatTheTimelineDraws_AndNothingLarge()
+    {
+        var large = new string('x', 200_000);
+        await _factory.Services.GetRequiredService<IEventStore>().WriteBatchAsync(
+        [
+            Log("abab", large, $$"""{"Service":"worker","blob":"{{large}}"}""", "s1") with
+            {
+                MessageTemplate = large, Exception = large,
+            },
+            Log("abab", "both", """{"Service":"worker","service.name":"checkout"}"""),
+            Log("abab", "not text", """{"Service":5}"""),
+            Log("abab", "broken", "{oops"),
+            Log("abab", "none"),
+            Log("cdcd", "another trace"),
+        ]);
+
+        var body = await _client.GetStringAsync("/api/traces/abab/events");
+
+        // 1000 characters each of message and template, and the rest is small
+        Assert.InRange(body.Length, 2_000, 4_000);
+        var page = JsonDocument.Parse(body).RootElement;
+        Assert.False(page.GetProperty("hasMore").GetBoolean());
+        var events = page.GetProperty("events").EnumerateArray().ToList();
+        Assert.Equal(["none", "broken", "not text", "both", new string('x', 1000)],
+            events.Select(e => e.GetProperty("message").GetString()));
+        Assert.Equal([null, null, null, "checkout", "worker"],
+            events.Select(e => e.GetProperty("service").GetString()));
+        var first = events[4];
+        Assert.Equal(new string('x', 1000), first.GetProperty("messageTemplate").GetString());
+        Assert.Equal("s1", first.GetProperty("spanId").GetString());
+        Assert.Equal("Error", first.GetProperty("level").GetString());
+        Assert.Equal("2026-07-23T10:00:00.0000000Z", first.GetProperty("timestamp").GetString());
+
+        // what a click on the timeline asks for
+        var full = await _client.GetFromJsonAsync<JsonElement>($"/api/events/{first.GetProperty("id").GetInt64()}");
+        Assert.Equal(large, full.GetProperty("exception").GetString());
+    }
+
+    [Fact]
+    public async Task GetTraceEvents_ReturnsTheNewestThousand_AndSaysThereAreMore()
+    {
+        await _factory.Services.GetRequiredService<IEventStore>().WriteBatchAsync(
+            [.. Enumerable.Range(0, 1001).Select(i => Log("efef", $"m{i}"))]);
+
+        var page = await _client.GetFromJsonAsync<JsonElement>("/api/traces/efef/events");
+
+        var messages = page.GetProperty("events").EnumerateArray()
+            .Select(e => e.GetProperty("message").GetString()).ToList();
+        Assert.True(page.GetProperty("hasMore").GetBoolean());
+        Assert.Equal(1000, messages.Count);
+        Assert.Equal("m1000", messages[0]);
+        Assert.Equal("m1", messages[^1]);
     }
 
     private const string Window = "from=2026-07-18T10:00:00Z&to=2026-07-18T10:10:00Z";

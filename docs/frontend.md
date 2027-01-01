@@ -169,11 +169,13 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
   as roots; spans that name each other as parent are opened at one of them), bars from each span's actual start + duration, error-status spans tinted
   red, and the trace's log events overlaid as dots on the matching span (spanless ones
   on a trailing "(no span)" row). Clicking a span opens its detail (service, kind,
-  status + message, attributes JSON); clicking a dot opens that event's detail.
+  status + message, attributes JSON); clicking a dot fetches that event whole
+  (GET /api/events/{id}) and opens its detail, unless another one was opened or closed meanwhile.
   When the trace has NO spans (log-only senders), it falls back to a waterfall inferred
   from log timestamps: one row per span_id, bounds from the span's earliest/latest
-  event (a lower bound on real duration), a dot per event. Both paths are pure frontend;
-  a note appears when the log fetch (count=1000, newest first) is truncated.
+  event (a lower bound on real duration), a dot per event. The logs come from
+  GET /api/traces/{id}/events, without properties or exceptions; a note appears when
+  there are more than the newest 1000 it returns.
 
   Restyled 2026-07-31 — reported as "zaman çizgisi vardı ama anlaşılmıyordu, katman
   katman yap". Four things were missing, and they were the four a trace is opened for:
@@ -665,7 +667,7 @@ every 10 s — the shared Live toggle; pausing holds that window still.
 A narrative headline sums the groups ("152 exceptions in this range.").
 Row click expands an inline context panel: the group's latest occurrence
 (message + exception text, via /api/events with the same like-filter) and,
-when that event carries a trace id, the same-trace events in time order
+when that event carries a trace id, the same-trace events in time order (/api/traces/{id}/events)
 with the latest occurrence highlighted and a "View full trace" link to
 Events filtered by @TraceId (which renders the trace waterfall).
 

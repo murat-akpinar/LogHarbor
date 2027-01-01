@@ -22,7 +22,8 @@ One file per feature group. Handlers stay thin; logic belongs in Core (rules.md)
   /api/events/raw                   IngestionEndpoints.cs  CLEF + Seq envelope ingestion
   /v1/logs                          OtlpEndpoints.cs       OTLP logs (protobuf + JSON)
   /v1/traces                        OtlpTraceEndpoints.cs  OTLP traces
-  /api/traces/{traceId}             TraceEndpoints.cs      one trace with its spans
+  /api/traces/{traceId}             TraceEndpoints.cs      one trace with its spans, and its logs
+                                                           (/events) without their large fields
   /api/events/export                ExportEndpoints.cs     CSV/JSON download of a search
   /api/stats/*                      StatsEndpoints.cs      every dashboard number (summary, histogram,
                                                            heatmap, top-errors, top-exceptions,

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { Event } from '../../types'
 import { getEvents } from '../../api/events'
+import { useTraceEvents } from '../../hooks/useTraceEvents'
 import { LevelBadge } from '../LevelBadge'
 import { formatTimestamp } from '../../lib/dates'
 import { exceptionStartsWith, quote } from '../../lib/filter'
@@ -24,11 +25,7 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
   })
   const latest: Event | undefined = latestQuery.data?.events[0]
 
-  const traceQuery = useQuery({
-    queryKey: ['trace', latest?.traceId],
-    queryFn: () => getEvents({ filter: `@TraceId = ${quote(latest!.traceId!)}`, count: 1000 }),
-    enabled: Boolean(latest?.traceId),
-  })
+  const traceQuery = useTraceEvents(latest?.traceId)
   // the API returns newest first; the story reads top-down in time order
   const traceEvents = [...(traceQuery.data?.events ?? [])].reverse()
 
