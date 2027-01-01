@@ -58,16 +58,19 @@ export function RequestsPage() {
   const [searchParams] = useSearchParams()
   const [status, setStatus] = useState<StatusSelection | null>(() => parseStatusParam(searchParams.get('status')))
   // the sink decides the spelling: Path/Method here, RequestPath/RequestMethod under Serilog's
-  // ASP.NET middleware, http.route under OTel. Blank falls back to grouping by message template
-  const [routeProperty, setRouteProperty] = useState(ROUTE_PROPERTY)
-  const [methodProperty, setMethodProperty] = useState(METHOD_PROPERTY)
+  // ASP.NET middleware, http.route under OTel. Blank means the default name
+  const [routeInput, setRouteInput] = useState(ROUTE_PROPERTY)
+  const [methodInput, setMethodInput] = useState(METHOD_PROPERTY)
+  // one name for the request and the row links: the link has to say what the rows were grouped by
+  const routeProperty = routeInput || ROUTE_PROPERTY
+  const methodProperty = methodInput || METHOD_PROPERTY
   const filter = statusFilter(status)
 
   const operations = useOperations({
     ...range,
     filter,
-    routeProperty: routeProperty || ROUTE_PROPERTY,
-    methodProperty: methodProperty || METHOD_PROPERTY,
+    routeProperty,
+    methodProperty,
     limit: ROW_LIMIT,
     trendBuckets: TREND_BUCKETS,
   })
@@ -128,8 +131,8 @@ export function RequestsPage() {
             {t.requests.routeProperty}
             <Input
               aria-label={t.requests.routeProperty}
-              value={routeProperty}
-              onChange={(event) => setRouteProperty(event.target.value)}
+              value={routeInput}
+              onChange={(event) => setRouteInput(event.target.value)}
               className="w-28 font-mono text-xs"
             />
           </label>
@@ -137,8 +140,8 @@ export function RequestsPage() {
             {t.requests.methodProperty}
             <Input
               aria-label={t.requests.methodProperty}
-              value={methodProperty}
-              onChange={(event) => setMethodProperty(event.target.value)}
+              value={methodInput}
+              onChange={(event) => setMethodInput(event.target.value)}
               className="w-28 font-mono text-xs"
             />
           </label>

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
@@ -54,6 +54,10 @@ afterEach(() => {
   vi.mocked(getHistogram).mockImplementation(histogram)
 })
 
+function ShownFilter() {
+  return <output data-testid="filter">{new URLSearchParams(useLocation().search).get('filter')}</output>
+}
+
 function renderPage(url = '/requests') {
   localStorage.setItem('logharbor-lang', 'en')
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -63,6 +67,7 @@ function renderPage(url = '/requests') {
         <TimeRangeProvider>
         <MemoryRouter initialEntries={[url]}>
           <RequestsPage />
+          <ShownFilter />
         </MemoryRouter>
       </TimeRangeProvider>
       </LanguageProvider>
@@ -255,4 +260,19 @@ it('draws each row its trend without asking for one', async () => {
   const strips = document.querySelectorAll('tbody [data-trend]')
   expect(strips).toHaveLength(3)
   expect(strips[0].children).toHaveLength(3)
+})
+
+// a blank box asks the server for the default name, so the rows were grouped by that name and
+// the link has to say it too
+it.each([
+  ['Route property', '', "Path = '/api/orders' and Method = 'POST'"],
+  ['Method property', '', "Path = '/api/orders' and Method = 'POST'"],
+  ['Route property', 'RequestPath', "RequestPath = '/api/orders' and Method = 'POST'"],
+])('opens a row with the name it was grouped by when %s is "%s"', async (box, name, filter) => {
+  renderPage()
+  await screen.findByText('/api/orders')
+  fireEvent.change(screen.getByRole('textbox', { name: box }), { target: { value: name } })
+
+  fireEvent.click(await screen.findByText('/api/orders'))
+  expect(screen.getByTestId('filter').textContent).toBe(filter)
 })
