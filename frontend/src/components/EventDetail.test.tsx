@@ -80,6 +80,24 @@ it('offers a filter action per scalar property', () => {
   expect(onFilter).toHaveBeenCalledWith("Tag = 'beta'")
 })
 
+// whoever holds an ingestion key names the properties; `A = 1 or B` in a filter is a second
+// condition, and a name the query language cannot spell only ever gives an error
+it('offers no filter action for a property the query language cannot name', () => {
+  const unnameable = ['A = 1 or B', 'Order-Id', 'null', 'OR', '@Level', '1st', '']
+  const onFilter = vi.fn()
+  renderDetail({
+    ...base,
+    properties: JSON.stringify({ ...Object.fromEntries(unnameable.map((name) => [name, 'x'])), 'http.route': '/cart' }),
+  }, { onFilter })
+
+  const offered = screen.getAllByRole('button', { name: /^Filter by/ })
+  expect(offered.map((button) => button.getAttribute('aria-label'))).toEqual(['Filter by http.route'])
+  offered[0].click()
+  expect(onFilter).toHaveBeenCalledWith("http.route = '/cart'")
+  // the property itself is still there to read
+  expect(screen.getByTitle('A = 1 or B')).toBeDefined()
+})
+
 const DOTNET_TRACE = `System.NullReferenceException: boom
    at Api.Orders.OrderService.Ship() in /src/Api/OrderService.cs:line 88
    at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next()

@@ -326,7 +326,10 @@ here" would stop people looking where it cannot clean.
 A redacted value draws in the warning colour wherever an event is read
 (detail/PropertyRows.tsx and JsonTree.tsx), and that row offers no filter action:
 every redacted row holds the same placeholder, so filtering by it would select the
-redactions rather than anything about the event.
+redactions rather than anything about the event. A property whose name the filter
+language cannot spell (`Order-Id`, `A = 1 or B`) has no filter action either
+(isFieldName in lib/filterChips.ts): written into a filter, the name would be read as a
+condition or refused.
 
 --- SETTINGS: DIRECTORY CA CERTIFICATE ---
 

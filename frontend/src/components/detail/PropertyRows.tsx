@@ -1,6 +1,7 @@
 import type { Json } from '../JsonTree'
 import { JsonTree, REDACTED } from '../JsonTree'
 import { propertyEquals } from '../../lib/filter'
+import { isFieldName } from '../../lib/filterChips'
 import { visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
 import { CopyButton } from './CopyButton'
@@ -47,8 +48,9 @@ export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
             </span>
             <span className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               {/* nothing to filter by: every redacted row holds the same placeholder, so the
-                  filter would select the redactions rather than anything about this event */}
-              {onFilter && value !== null && text !== REDACTED && (
+                  filter would select the redactions rather than anything about this event. Nor by a
+                  name the query language cannot spell: `A = 1 or B` would become a condition */}
+              {onFilter && value !== null && text !== REDACTED && isFieldName(key) && (
                 <button
                   type="button"
                   onClick={() => onFilter(propertyEquals(key, text))}
