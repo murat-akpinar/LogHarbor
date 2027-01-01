@@ -453,3 +453,126 @@ it.each([true, false])('notes that later spans are missing only when they are (%
   const note = screen.queryByText('Showing the first 5000 spans of this trace; later ones are not counted.')
   expect(note !== null).toBe(hasMore)
 })
+
+/** A declined checkout: the provider is down, the retry is refused, and the refusal travels up. */
+function declined() {
+  const base = { traceId: TRACE, kind: 'server', statusCode: 'error', attributes: null, startTimestamp: '2026-07-18T10:00:00.000Z' }
+  return [
+    { ...base, spanId: 'root', parentSpanId: null, name: 'POST /checkout', service: 'gateway', durationMs: 268, statusMessage: 'payment declined' },
+    { ...base, spanId: 'charge', parentSpanId: 'root', name: 'payments.charge', service: 'payments', durationMs: 200, statusMessage: 'payment declined' },
+    { ...base, spanId: 'first', parentSpanId: 'charge', name: 'POST /v1/charges', service: 'payments', kind: 'client', durationMs: 50, statusMessage: '503 Service Unavailable' },
+    { ...base, spanId: 'again', parentSpanId: 'charge', name: 'POST /v1/charges', service: 'payments', kind: 'client', durationMs: 40,
+      startTimestamp: '2026-07-18T10:00:00.100Z', statusMessage: '402 card_declined' },
+  ]
+}
+
+const causeLine = async () => (await screen.findByText('Cause:')).closest('p')!
+
+it('names the step a failed request failed in, and opens it', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: declined(), hasMore: false })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+  renderPanel()
+
+  const line = await causeLine()
+  // the last attempt decided the outcome, not the one that was retried
+  expect(line.textContent).toBe('Cause: payments POST /v1/charges: 402 card_declined')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Open step' }))
+  expect(screen.getByText('error — 402 card_declined')).toBeDefined()
+})
+
+it('names no cause when the request recovered from a failed step', async () => {
+  const spans = declined().map((step) => (step.spanId === 'first' ? step : { ...step, statusCode: 'unset', statusMessage: null }))
+  vi.mocked(getTrace).mockResolvedValue({ spans, hasMore: false })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+  renderPanel()
+
+  expect(await screen.findByRole('button', { name: /payments\.charge/ })).toBeDefined()
+  expect(screen.queryByText('Cause:')).toBeNull()
+})
+
+it('takes the cause from the error log of the step when its span carries no message', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [{ ...span(), statusMessage: null }], hasMore: false })
+  vi.mocked(getTraceEvents).mockResolvedValue({
+    events: [
+      // newest first, as the server sends them; the last error is the one that ended the step
+      makeEvent({ id: 3, spanId: 'root', level: 'Error', message: 'connection refused' }),
+      makeEvent({ id: 2, spanId: 'root', level: 'Error', message: 'first attempt timed out' }),
+      makeEvent({ id: 1, spanId: 'root', message: 'started' }),
+    ],
+    hasMore: false,
+  })
+  renderPanel()
+
+  await waitFor(async () => expect((await causeLine()).textContent).toBe('Cause: checkout GET /cart: connection refused'))
+})
+
+it('says so when the failed step sent no message at all', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [{ ...span(), statusMessage: null }], hasMore: false })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+  renderPanel()
+
+  expect((await causeLine()).textContent).toBe('Cause: checkout GET /cart: the application sent no error message')
+})
+
+it('keeps a hostile cause on one capped line without its invisible characters', async () => {
+  vi.mocked(getTrace).mockResolvedValue({
+    spans: [{ ...span(), name: 'GET\u202E /cart', statusMessage: `bo\u202Eom\n${'x'.repeat(5000)}` }], hasMore: false,
+  })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+  renderPanel()
+
+  const text = (await causeLine()).textContent!
+  expect(text).toContain('checkout GET /cart: boom')
+  expect(text).not.toMatch(/[\u202E\n]/)
+  expect(text.length).toBeLessThan(400)
+})
+
+it('finds the cause in a trace whose parents run in a circle', async () => {
+  const [root, charge] = declined()
+  vi.mocked(getTrace).mockResolvedValue({
+    spans: [{ ...root, parentSpanId: 'charge' }, { ...charge, statusMessage: 'looped' }], hasMore: false,
+  })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+  renderPanel()
+
+  expect((await causeLine()).textContent).toMatch(/^Cause: /)
+})
+
+it('does not claim the message is missing while the logs could not be read', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [{ ...span(), statusMessage: null }], hasMore: false })
+  vi.mocked(getTraceEvents).mockRejectedValue(new Error('database is locked'))
+  renderPanel()
+
+  await screen.findByRole('alert')
+  expect((await causeLine()).textContent).toBe('Cause: checkout GET /cart')
+})
+
+it('keeps the words of a cause apart where its message broke the line', async () => {
+  vi.mocked(getTrace).mockResolvedValue({
+    spans: [{ ...span(), statusMessage: 'connection refused\r\nretry later' }], hasMore: false,
+  })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+  renderPanel()
+
+  expect((await causeLine()).textContent).toBe('Cause: checkout GET /cart: connection refused retry later')
+})
+
+it('brings the opened step into view, again when it is asked for again', async () => {
+  // jsdom has no layout and leaves this method out
+  const scrolled = vi.fn()
+  Element.prototype.scrollIntoView = scrolled
+  try {
+    vi.mocked(getTrace).mockResolvedValue({ spans: declined(), hasMore: false })
+    vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+    renderPanel()
+
+    const open = await screen.findByRole('button', { name: 'Open step' })
+    fireEvent.click(open)
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    fireEvent.click(open)
+    expect(scrolled).toHaveBeenCalledTimes(2)
+  } finally {
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  }
+})

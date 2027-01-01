@@ -171,3 +171,22 @@ export function buildSpanWaterfall(spans: SpanRecord[], events: TraceEvent[]): S
   const endMs = Math.max(...rows.map((row) => row.endMs))
   return { rows, startMs, endMs, orphanEvents }
 }
+
+/**
+ * The step a failed request failed in: from a failed top span down through the failed child that
+ * ended last, since an earlier failure was retried or survived. Null when no top span failed — a
+ * failure the request recovered from is not what went wrong with it.
+ */
+export function failedStep(rows: SpanWaterfallRow[]): SpanWaterfallRow | null {
+  const lastFailedChild = new Map<string, SpanWaterfallRow>()
+  for (const row of rows) {
+    // a top row can still name a parent, when the parents run in a circle
+    if (row.depth === 0 || row.span.parentSpanId === null || row.span.statusCode !== 'error') continue
+    const last = lastFailedChild.get(row.span.parentSpanId)
+    if (!last || row.endMs >= last.endMs) lastFailedChild.set(row.span.parentSpanId, row)
+  }
+
+  let step = rows.find((row) => row.depth === 0 && row.span.statusCode === 'error') ?? null
+  for (let next = step; next; next = lastFailedChild.get(next.span.spanId) ?? null) step = next
+  return step
+}

@@ -78,7 +78,12 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
           </>
         }
       >
-        <SpanTrace key={traceId} waterfall={waterfall} dotsFor={dotsFor} />
+        <SpanTrace
+          key={traceId}
+          waterfall={waterfall}
+          dotsFor={dotsFor}
+          logsComplete={traceEvents.data?.hasMore === false}
+        />
       </TraceFrame>
     )
   }

@@ -225,6 +225,10 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
       drawn dashed. A line that skips a column gets a lane of its own there, because
       run behind a stop it reads as a call to it. No map when the trace never left one
       service.
+    * WHY IT FAILED. When a top span failed, a line above the map names the step it failed in
+      and that step's message (failedStep in lib/trace.ts): down through the failed child that
+      ended last. The message is the span's status message, else its last Error/Fatal log. A
+      failure the request recovered from is not named. "Open step" shows its detail.
     * REPLAY. One playhead for the map and the bars (hooks/usePlayback.ts), always six
       seconds long. A dot goes out and back over each running call. Nothing plays until
       asked, and opening another trace starts over.

@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SpanRecord, TraceEvent } from '../types'
-import type { SpanWaterfall } from '../lib/trace'
+import { failedStep } from '../lib/trace'
+import type { SpanWaterfall, SpanWaterfallRow } from '../lib/trace'
 import { buildServiceMap, displayName, slowestStep } from '../lib/serviceMap'
 import { STOP_COLORS } from '../lib/series'
 import { usePlayback } from '../hooks/usePlayback'
@@ -59,41 +60,85 @@ function SlowestStep({ span, ownMs, totalMs }: { span: SpanRecord; ownMs: number
   )
 }
 
+/** Long enough for a real error message, short enough to stay a line or two. */
+const MAX_REASON = 300
+
+/** What the step said about its failure: its span's own message, else its last error log. */
+function reasonOf({ span, events }: SpanWaterfallRow): string {
+  // the server sends a trace's logs newest first
+  const log = events.find((event) => event.level === 'Error' || event.level === 'Fatal')
+  const reason = span.statusMessage || log?.message || ''
+  // cut first: a message may be 256 KB. displayName drops line breaks, which would join two words
+  return displayName(reason.slice(0, MAX_REASON * 2).replace(/\s+/g, ' '), MAX_REASON)
+}
+
+function Cause({ step, logsComplete, onOpen }: { step: SpanWaterfallRow; logsComplete: boolean; onOpen: () => void }) {
+  const { t } = useI18n()
+  // without all the logs, a missing message may only be one that has not been read
+  const reason = reasonOf(step) || (logsComplete ? t.trace.noReason : '')
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+      <p className="min-w-0 break-words text-fg-muted">
+        <span>{t.trace.cause}</span>{' '}
+        <bdi className="font-mono text-fg">
+          {[step.span.service, step.span.name].flatMap((name) => (name ? displayName(name) : [])).join(' ')}
+        </bdi>
+        {reason && (
+          <>
+            {': '}
+            <bdi className="text-level-error">{reason}</bdi>
+          </>
+        )}
+      </p>
+      <Button onClick={onOpen} className="px-2 py-0.5 text-xs">
+        {t.trace.openStep}
+      </Button>
+    </div>
+  )
+}
+
 function SpanDetail({ span }: { span: SpanRecord }) {
   const { t } = useI18n()
+  const ref = useRef<HTMLDivElement>(null)
+  // it opens below the bars, off screen on a long trace, where a click would seem to do nothing
+  useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [span])
   return (
-    <Panel className="mt-2 p-3">
-      <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-fg-muted">{t.trace.spanService}</dt>
-        <dd className="font-mono text-fg">{span.service ?? '—'}</dd>
-        <dt className="text-fg-muted">{t.trace.spanKind}</dt>
-        <dd className="font-mono text-fg">{span.kind}</dd>
-        <dt className="text-fg-muted">{t.trace.spanStatus}</dt>
-        <dd className={span.statusCode === 'error' ? 'font-mono text-level-error' : 'font-mono text-fg'}>
-          {`${span.statusCode}${span.statusMessage ? ` — ${span.statusMessage}` : ''}`}
-        </dd>
-        {span.attributesOmitted && (
-          <>
-            <dt className="text-fg-muted">{t.trace.spanAttributes}</dt>
-            <dd className="text-fg-muted">{t.trace.attributesOmitted}</dd>
-          </>
-        )}
-        {span.attributes && (
-          <>
-            <dt className="text-fg-muted">{t.trace.spanAttributes}</dt>
-            <dd className="overflow-x-auto">
-              <pre className="font-mono text-fg-muted">{span.attributes}</pre>
-            </dd>
-          </>
-        )}
-      </dl>
-    </Panel>
+    <div ref={ref}>
+      <Panel className="mt-2 p-3">
+        <dl className="grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 text-xs">
+          <dt className="text-fg-muted">{t.trace.spanService}</dt>
+          <dd className="font-mono text-fg">{span.service ?? '—'}</dd>
+          <dt className="text-fg-muted">{t.trace.spanKind}</dt>
+          <dd className="font-mono text-fg">{span.kind}</dd>
+          <dt className="text-fg-muted">{t.trace.spanStatus}</dt>
+          <dd className={span.statusCode === 'error' ? 'font-mono text-level-error' : 'font-mono text-fg'}>
+            {`${span.statusCode}${span.statusMessage ? ` — ${span.statusMessage}` : ''}`}
+          </dd>
+          {span.attributesOmitted && (
+            <>
+              <dt className="text-fg-muted">{t.trace.spanAttributes}</dt>
+              <dd className="text-fg-muted">{t.trace.attributesOmitted}</dd>
+            </>
+          )}
+          {span.attributes && (
+            <>
+              <dt className="text-fg-muted">{t.trace.spanAttributes}</dt>
+              <dd className="overflow-x-auto">
+                <pre className="font-mono text-fg-muted">{span.attributes}</pre>
+              </dd>
+            </>
+          )}
+        </dl>
+      </Panel>
+    </div>
   )
 }
 
 interface SpanTraceProps {
   waterfall: SpanWaterfall
   dotsFor: (events: TraceEvent[]) => TimelineDot[]
+  /** Every log of the trace is here: none still loading, failed to load or cut off. */
+  logsComplete: boolean
 }
 
 /**
@@ -101,7 +146,7 @@ interface SpanTraceProps {
  * all on one clock. Keyed by trace id where it is used, because the playhead and the opened
  * span belong to one trace and mean nothing on the next.
  */
-export function SpanTrace({ waterfall, dotsFor }: SpanTraceProps) {
+export function SpanTrace({ waterfall, dotsFor, logsComplete }: SpanTraceProps) {
   const { t } = useI18n()
   const ms = useFormatMs()
   const [selectedSpan, setSelectedSpan] = useState<SpanRecord | null>(null)
@@ -111,6 +156,7 @@ export function SpanTrace({ waterfall, dotsFor }: SpanTraceProps) {
 
   const map = useMemo(() => buildServiceMap(waterfall.rows), [waterfall])
   const slowest = useMemo(() => slowestStep(waterfall.rows), [waterfall])
+  const failed = useMemo(() => failedStep(waterfall.rows), [waterfall])
   const colorOf = useMemo(() => {
     const services = map.stops.filter((stop) => !stop.external)
     const colors = new Map(services.map((stop, index) => [stop.name, STOP_COLORS[index]]))
@@ -147,6 +193,11 @@ export function SpanTrace({ waterfall, dotsFor }: SpanTraceProps) {
 
   return (
     <>
+      {/* a copy, so asking for the step that is already open scrolls to it again */}
+      {failed && (
+        <Cause step={failed} logsComplete={logsComplete} onOpen={() => setSelectedSpan({ ...failed.span })} />
+      )}
+
       {map.links.length > 0 && <ServiceMap map={map} colorOf={colorOf} atMs={playhead} />}
 
       {map.tooLarge && <p className="mb-2 text-xs text-fg-muted">{t.trace.tooLarge}</p>}
