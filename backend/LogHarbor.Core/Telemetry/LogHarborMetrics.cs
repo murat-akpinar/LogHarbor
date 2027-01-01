@@ -3,7 +3,7 @@ using System.Diagnostics.Metrics;
 namespace LogHarbor.Core.Telemetry;
 
 /// <summary>
-/// LogHarbor's own instruments (docs/superpowers/specs/2026-07-18-self-telemetry-design.md).
+/// LogHarbor's own instruments.
 /// BCL-only: without a listener (the default — no OTEL_EXPORTER_OTLP_ENDPOINT) these are
 /// near-free no-ops, so recording is unconditional at the call sites.
 /// </summary>

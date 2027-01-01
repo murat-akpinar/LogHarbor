@@ -210,7 +210,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// self-telemetry (docs/superpowers/specs/2026-07-18-self-telemetry-design.md): metrics only,
+// self-telemetry: metrics only,
 // and only when an OTLP endpoint is configured — off by default, zero overhead otherwise.
 // The exporter still honors the other standard OTEL_EXPORTER_OTLP_* env vars.
 var otlpMetricsEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];

@@ -154,8 +154,6 @@ archiving.md             compression, hydration, retention, size ceiling
 service-status.md        up/down via tools/service-probe
 ldap.md                  directory sign-in
 redaction.md             property values ingestion refuses to keep
-superpowers/plans/       dated design/implementation plans, one per feature — why a thing
-superpowers/specs/       was built the way it was, when the code alone does not say
 
 --- CHANGE HERE, THEN THERE ---
 

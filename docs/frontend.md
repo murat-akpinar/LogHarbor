@@ -599,8 +599,7 @@ the table is what application services are doing, the board is whether host
 services are alive (docs/service-status.md).
 
 Traffic (components/traffic/, /api/stats/traffic): every traced request of the shared time
-range on one map, for watching rather than searching. Design and its reasons:
-superpowers/specs/2026-12-31-traffic-view-design.md.
+range on one map, for watching rather than searching.
   * The application picker and the boxes on the map set the same choice (?app=); clicking the
     chosen box lets it go. A database can be chosen by its box, so the picker lists the
     current choice even when it is not an application.
