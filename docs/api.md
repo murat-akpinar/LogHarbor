@@ -50,7 +50,7 @@ POST /api/auth/login     body { username, password, method? }
                          creates no local account; the role comes from group membership
                          and is re-read on every login.
                          200: { authenticated, username, role, mustChangePassword } | 401
-                         429 after repeated failures
+                         429 after too many attempts from one IPv4 address or IPv6 /64
 POST /api/auth/logout    204
 POST /api/auth/password  body { currentPassword, newPassword }  changes the caller's own password
                          and ends the account's other sessions; this one gets a new cookie

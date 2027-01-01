@@ -138,6 +138,10 @@ addresses:
 | `KnownProxies` set | `401`×10 then `429` | `401` — unaffected |
 | `KnownProxies` unset | `401`×10 then `429` | **`429`** — locked out by A |
 
+A client is one IPv4 address or one IPv6 /64 network: a single machine normally owns a whole /64
+and could otherwise use a new address for every attempt. People who share a /64, or one IPv4 address
+behind NAT, share the limit too.
+
 Only addresses listed here may rewrite the client address, so an unset value is safe rather than
 trusting; it is the availability that suffers, not the authentication. With nothing in front of
 LogHarbor, leave it unset.
@@ -522,7 +526,7 @@ Environment variables (or `appsettings.json` under `LogHarbor:`):
 | `LogHarbor__MaxBatchBytes` | 5 MB | Max ingestion payload per request |
 | `LogHarbor__MaxEventBytes` | 256 KB | Max size of a single event |
 | `LogHarbor__IngestRateLimitPerMinute` | 1200 | Per-API-key ingestion rate limit |
-| `LogHarbor__LoginRateLimitPerMinute` | 10 | Per-IP login attempt limit |
+| `LogHarbor__LoginRateLimitPerMinute` | 10 | Login attempt limit per minute, per IPv4 address or IPv6 /64 |
 | `LogHarbor__RetentionDays` | 365 | Delete archived data older than N days |
 | `LogHarbor__Archive__CompressAfterDays` | 90 | Compress events older than N days (0 = off) |
 | `LogHarbor__Archive__HydrationKeepDays` | 1 | Keep an extracted archive day in the cache for N days |

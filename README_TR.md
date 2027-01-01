@@ -138,6 +138,10 @@ de biri denemeye devam ettiği sürece.
 | `KnownProxies` ayarlı | 10×`401`, sonra `429` | `401` — etkilenmiyor |
 | `KnownProxies` ayarsız | 10×`401`, sonra `429` | **`429`** — A yüzünden kilitli |
 
+Bir istemci, tek bir IPv4 adresi ya da bir IPv6 /64 ağıdır: tek makine genellikle bütün bir /64'e
+sahiptir ve yoksa her denemede yeni bir adres kullanabilirdi. Aynı /64'ü ya da NAT arkasında aynı
+IPv4 adresini paylaşanlar sınırı da paylaşır.
+
 Yalnızca burada yazan adresler istemci adresini değiştirebilir; yani ayarsız bırakmak güvensiz
 değil, sadece erişilebilirliği vuruyor — kimlik doğrulamayı değil. LogHarbor'ın önünde bir şey
 yoksa ayarsız bırak.
@@ -527,7 +531,7 @@ Ortam değişkenleri (ya da `appsettings.json` içinde `LogHarbor:` altında):
 | `LogHarbor__MaxBatchBytes` | 5 MB | İstek başına en büyük gönderi boyutu |
 | `LogHarbor__MaxEventBytes` | 256 KB | Tek bir olayın en büyük boyutu |
 | `LogHarbor__IngestRateLimitPerMinute` | 1200 | API key başına dakikalık gönderim sınırı |
-| `LogHarbor__LoginRateLimitPerMinute` | 10 | IP başına dakikalık giriş denemesi sınırı |
+| `LogHarbor__LoginRateLimitPerMinute` | 10 | IPv4 adresi ya da IPv6 /64 ağı başına dakikalık giriş denemesi sınırı |
 | `LogHarbor__RetentionDays` | 365 | N günden eski arşivlenmiş veriyi sil |
 | `LogHarbor__Archive__CompressAfterDays` | 90 | N günden eski olayları sıkıştır (0 = kapalı) |
 | `LogHarbor__Archive__HydrationKeepDays` | 1 | Çıkarılan arşiv gününü önbellekte N gün tut |

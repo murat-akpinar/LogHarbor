@@ -180,10 +180,10 @@ builder.Services.AddRateLimiter(options =>
                 PermitLimit = ingestionOptions.IngestRateLimitPerMinute,
                 Window = TimeSpan.FromMinutes(1),
             }));
-    // brute-force protection: partitioned by client IP, counts every attempt
+    // brute-force protection: partitioned by client, counts every attempt
     options.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, context =>
         RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            AuthEndpoints.ClientLimitKey(context.Connection.RemoteIpAddress),
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = ingestionOptions.LoginRateLimitPerMinute,
@@ -311,7 +311,7 @@ app.Use(async (context, next) =>
 });
 
 // production runs behind a reverse proxy (see the cookie policy above), where every request
-// carries the proxy's address — so the login limiter's per-IP partition would put every user in
+// carries the proxy's address — so the login limiter's per-client partition would put every user in
 // one 10/min bucket and a few typo'd passwords would lock the whole organisation out. Only
 // trusted proxies may rewrite the client address, hence KnownProxies; with none configured this
 // is inert, which is right for a directly published port.

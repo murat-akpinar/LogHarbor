@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -20,6 +22,8 @@ public static class AuthEndpoints
     public const string LdapMethod = "ldap";
 
     private const int MaxLoggedUsernameLength = 64;
+
+    private const int Ipv6NetworkBytes = 64 / 8;
 
     private const string AuthLogCategory = "LogHarbor.Auth";
 
@@ -53,6 +57,34 @@ public static class AuthEndpoints
                 ldapEnabled = await authService.IsLdapEnabledAsync(cancellationToken),
             });
         });
+    }
+
+    /// <summary>Whose attempts add up under a per-client limit. Only for counting: a log line names
+    /// the full address (<see cref="IngestRejectionRecorder.ClientOf"/>).</summary>
+    /// <remarks>
+    /// One IPv6 host normally owns a whole /64, so counting single addresses would give it a fresh
+    /// allowance for every attempt. The zone stays in the key because fe80::/64 exists on every link.
+    /// </remarks>
+    public static string ClientLimitKey(IPAddress? address)
+    {
+        if (address is null)
+        {
+            // one shared bucket: a client that cannot be told apart must not escape the limit
+            return "unknown";
+        }
+        if (address.IsIPv4MappedToIPv6)
+        {
+            // how a dual-stack socket reports IPv4; all of them share one /64, so a single client
+            // could lock everybody out
+            address = address.MapToIPv4();
+        }
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return address.ToString();
+        }
+        var network = address.GetAddressBytes();
+        Array.Clear(network, Ipv6NetworkBytes, network.Length - Ipv6NetworkBytes);
+        return new IPAddress(network, address.ScopeId).ToString();
     }
 
     private static async Task<IResult> LoginAsync(

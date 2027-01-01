@@ -75,7 +75,8 @@ Auth:
   First start seeds an admin account, so an install is never left open. Its password is
   LOGHARBOR_ADMIN_PASSWORD; without it an empty database refuses to start (docs/api.md AUTH)
   Ingestion is unaffected: it authenticates by API key, not by session
-  Login and password-change endpoints rate limited against brute force
+  Login and password-change endpoints rate limited against brute force, per client: an IPv4
+  address, or an IPv6 /64, because one host normally owns all of it
   Directory sign-in (LDAP/AD, docs/ldap.md): binds as the user themselves, reads their own
   memberOf, and maps a group to a role. No service account, no stored password, and no local
   row — the role is re-read on every login, because a mirrored copy goes stale the moment
@@ -127,7 +128,7 @@ appsettings.json keys:
   LogHarbor:MaxBatchBytes               -> max ingestion payload size (default: 5 MB)
   LogHarbor:MaxEventBytes               -> max size of a single event (default: 256 KB)
   LogHarbor:IngestRateLimitPerMinute    -> per-API-key ingestion rate limit (default: 1200)
-  LogHarbor:LoginRateLimitPerMinute     -> per-IP login attempt limit (default: 10)
+  LogHarbor:LoginRateLimitPerMinute     -> login attempt limit per IPv4 address or IPv6 /64 (default: 10)
   LogHarbor:Archive:CompressAfterDays   -> compress events older than N days (default: 90, 0 = off)
   LogHarbor:Archive:HydrationKeepDays   -> evict extracted data after N days unused (default: 1)
   LogHarbor:Archive:MaxDatabaseBytes    -> hard ceiling on the database file (default: 0 = off);
