@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { getFindings, getHeatmap, getHistogram, getIngestRejections, getIngestionLag, getLatency, getOperations, getPropertyValues, getQueries, getServices, getServiceStatus, getSlowOperations, getSummary, getTopErrors, getTopExceptions, getTraffic, getUserActivity } from '../api/stats'
 import type { StatsRangeParams, TrafficParams } from '../api/stats'
+import { getEvents } from '../api/events'
 import { TimeRangeContext } from './useLiveRange'
 import { useStandingError } from './useStandingError'
 
@@ -112,6 +113,12 @@ export function useUserActivity(
 
 export function useQueries(params: StatsRangeParams & { property?: string; durationProperty?: string; limit?: number }) {
   return useStatsQuery('queries', params, () => getQueries(params))
+}
+
+/** The newest events behind one row. Give the component a key of the filter: the events of the last
+ * window stay until the next ones arrive, and must not stay for another row. */
+export function useLatestEvents(params: { filter: string; from: string; to: string; count: number }) {
+  return useStatsQuery('latest-events', params, () => getEvents(params))
 }
 
 export function useSlowOperations(params: StatsRangeParams & { limit?: number }) {

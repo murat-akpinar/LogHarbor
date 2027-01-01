@@ -1,9 +1,7 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { QueryOverview } from '../../types'
-import { getEvents } from '../../api/events'
-import { useQueries } from '../../hooks/useStats'
+import { useLatestEvents, useQueries } from '../../hooks/useStats'
 import { LevelBadge } from '../LevelBadge'
 import { useLiveRange } from '../../hooks/useLiveRange'
 import { Sparkline } from '../Sparkline'
@@ -68,11 +66,6 @@ export function QueriesTab() {
   const selected = rows.find((row) => row.value === selectedValue) ?? rows[0] ?? null
 
   const selectedFilter = selected ? propertyEqualsText(property, selected.value) : ''
-  const occurrences = useQuery({
-    queryKey: ['query-occurrences', property, selected?.value, range],
-    queryFn: () => getEvents({ filter: selectedFilter, from: range.from, to: range.to, count: 5 }),
-    enabled: selected !== null,
-  })
 
   function sortableHeader(key: SortKey, label: string) {
     return (
@@ -229,47 +222,74 @@ export function QueriesTab() {
                   </>
                 )}
               </dl>
-              <div>
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium tracking-wider text-fg-muted uppercase">
-                    {t.queries.recentOccurrences}
-                  </p>
-                  <Link
-                    to={`/events?${new URLSearchParams({ from: range.from, to: range.to, filter: selectedFilter }).toString()}`}
-                    className="text-xs text-fg-muted transition-colors hover:text-accent"
-                  >
-                    {t.queries.openInEvents} →
-                  </Link>
-                </div>
-                <div className="mt-2">
-                  <Sparkline filter={selectedFilter} color={SERIES.volume} from={range.from} to={range.to} />
-                </div>
-                <ul className="mt-2">
-                  {(occurrences.data?.events ?? []).map((event) => {
-                    const props = event.properties ? (JSON.parse(event.properties) as Record<string, unknown>) : {}
-                    const elapsed = props[durationProperty]
-                    return (
-                      <li
-                        key={event.id}
-                        className="flex items-baseline gap-2 border-b border-border px-1 py-1 text-sm last:border-b-0"
-                      >
-                        <span className="whitespace-nowrap text-xs text-fg-muted">
-                          {formatTimestamp(event.timestamp, lang)}
-                        </span>
-                        <LevelBadge level={event.level} />
-                        <span className="ml-auto tabular text-fg-muted">
-                          {formatDuration(typeof elapsed === 'number' ? elapsed : null, lang)}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
+              <RecentCalls
+                key={selectedFilter}
+                filter={selectedFilter}
+                from={range.from}
+                to={range.to}
+                durationProperty={durationProperty}
+              />
               </div>
             </Panel>
           </SectionBlock>
         )}
       </div>
+    </div>
+  )
+}
+
+interface RecentCallsProps {
+  filter: string
+  from: string
+  to: string
+  durationProperty: string
+}
+
+/** The trend and the last calls of the selected query. */
+function RecentCalls({ filter, from, to, durationProperty }: RecentCallsProps) {
+  const { t, lang } = useI18n()
+  const calls = useLatestEvents({ filter, from, to, count: 5 })
+
+  return (
+    <div>
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-medium tracking-wider text-fg-muted uppercase">
+          {t.queries.recentOccurrences}
+        </p>
+        <Link
+          to={`/events?${new URLSearchParams({ from, to, filter }).toString()}`}
+          className="text-xs text-fg-muted transition-colors hover:text-accent"
+        >
+          {t.queries.openInEvents} →
+        </Link>
+      </div>
+      <div className="mt-2">
+        <Sparkline filter={filter} color={SERIES.volume} from={from} to={to} />
+      </div>
+      {calls.error ? (
+        <ErrorState className="mt-2" message={calls.error.message} onRetry={() => calls.refetch()} />
+      ) : (
+        <ul className="mt-2">
+          {(calls.data?.events ?? []).map((event) => {
+            const props = event.properties ? (JSON.parse(event.properties) as Record<string, unknown>) : {}
+            const elapsed = props[durationProperty]
+            return (
+              <li
+                key={event.id}
+                className="flex items-baseline gap-2 border-b border-border px-1 py-1 text-sm last:border-b-0"
+              >
+                <span className="whitespace-nowrap text-xs text-fg-muted">
+                  {formatTimestamp(event.timestamp, lang)}
+                </span>
+                <LevelBadge level={event.level} />
+                <span className="ml-auto tabular text-fg-muted">
+                  {formatDuration(typeof elapsed === 'number' ? elapsed : null, lang)}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }

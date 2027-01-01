@@ -81,7 +81,8 @@ frontend/src/
                 answers or the reader picks another filter or window; a rolling window is a new query
                 every 10 seconds, and the error would leave with the old one (useStandingError). On the
                 stats pages it takes the place of the numbers once the retries are over or the window
-                moves on, so old numbers do not pass for current ones (useStatsQuery in useStats)
+                moves on, so old numbers do not pass for current ones (useStatsQuery in useStats). The
+                last calls of a query and the latest occurrence of an exception do the same (useLatestEvents)
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
   pages/        EventsPage, DashboardPage, ErrorsPage, PerformancePage, AlertsPage,
                 SettingsPage, ...

@@ -1,7 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import type { Event } from '../../types'
-import { getEvents } from '../../api/events'
+import { useLatestEvents } from '../../hooks/useStats'
 import { useTraceEvents } from '../../hooks/useTraceEvents'
 import { LevelBadge } from '../LevelBadge'
 import { ErrorState } from '../ui/States'
@@ -21,10 +20,7 @@ interface ExceptionContextPanelProps {
 export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelProps) {
   const { t, lang } = useI18n()
 
-  const latestQuery = useQuery({
-    queryKey: ['exception-context', type, from, to],
-    queryFn: () => getEvents({ filter: exceptionOfType(type), from, to, count: 1 }),
-  })
+  const latestQuery = useLatestEvents({ filter: exceptionOfType(type), from, to, count: 1 })
   const latest: Event | undefined = latestQuery.data?.events[0]
 
   const traceQuery = useTraceEvents(latest?.traceId)

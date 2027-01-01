@@ -121,6 +121,69 @@ it.each([
   expect(await secondsWithout(() => isShown(SERVER_DOWN) && !isShown('alice'))).toBe(0)
 })
 
+const CALL = { id: 9, timestamp: '2027-01-02T09:59:00.000Z', level: 'Information', properties: '{"elapsed":12}' }
+
+/** The list of queries always comes; `calls` answers for the calls of the one that is open. */
+const answerWithQuery = (calls: Answer): Answer => async (url, signal) => {
+  if (url.startsWith('/api/events')) return calls(url, signal)
+  if (!url.includes('/queries')) return Response.json({ buckets: [] })
+  const query = { connection: null, calls: 2, errorCount: 0, totalMs: 80, avgMs: 40, p95Ms: 50, lastSeen: CALL.timestamp }
+  return Response.json({ queries: [{ ...query, value: 'SELECT 1' }, { ...query, value: 'SELECT 2' }] })
+}
+const answerWithCall: Answer = async () => Response.json({ events: [CALL], hasMore: false, archivedDays: [] })
+
+it('says that the calls of a query could not be read, and does not put old ones back', async () => {
+  answer = answerWithQuery(answerWithCall)
+  renderPage(PerformancePage, '/performance?tab=queries')
+  await pass(5)
+  expect(isShown('12 ms')).toBe(true)
+
+  answer = answerWithQuery(refuse)
+  await pass(14) // the window moves after five, and its retries take seven
+  expect(await secondsWithout(() => isShown(SERVER_DOWN) && !isShown('12 ms'))).toBe(0)
+
+  answer = answerWithQuery(answerWithCall)
+  await pass(11)
+  expect(isShown('12 ms')).toBe(true)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+})
+
+it('keeps the error of an opened exception on screen', async () => {
+  const exception = { type: 'Boom', count: 3, firstSeen: CALL.timestamp, lastSeen: CALL.timestamp }
+  answer = async (url, signal) => {
+    if (url.startsWith('/api/events')) return refuse(url, signal)
+    if (url.includes('top-exceptions')) return Response.json({ exceptions: [exception] })
+    return Response.json({ buckets: [], errors: [] })
+  }
+  renderPage(ErrorsPage, '/errors')
+  await pass(2)
+  fireEvent.click(screen.getByText('Boom'))
+  await pass(8)
+  expect(await secondsWithout(() => isShown(SERVER_DOWN) && !isShown('Loading…'))).toBe(0)
+})
+
+it('shows neither the calls nor the error of one query under another', async () => {
+  answer = answerWithQuery(answerWithCall)
+  renderPage(PerformancePage, '/performance?tab=queries')
+  await pass(5)
+  expect(isShown('12 ms')).toBe(true)
+
+  answer = answerWithQuery(neverAnswer)
+  fireEvent.click(screen.getByTitle('SELECT 2'))
+  await pass(1)
+  expect(isShown('12 ms')).toBe(false)
+
+  answer = answerWithQuery(refuse)
+  fireEvent.click(screen.getByTitle('SELECT 1'))
+  await pass(14)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+
+  answer = answerWithQuery(neverAnswer)
+  fireEvent.click(screen.getByTitle('SELECT 2'))
+  await pass(1)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+})
+
 it('keeps the numbers through a failure that a retry makes good', async () => {
   answer = answerWithUser('alice')
   renderPage(UsersPage)
