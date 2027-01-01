@@ -8,9 +8,10 @@
 [![SQLite](https://img.shields.io/badge/SQLite-JSON1%20%2B%20FTS5-1a1a1a?style=flat-square&labelColor=1a1a1a&color=003b57)](https://www.sqlite.org)
 [![Docker](https://img.shields.io/badge/docker-ready-1a1a1a?style=flat-square&labelColor=1a1a1a&color=2496ed&logo=docker&logoColor=fff)](https://www.docker.com)
 
-Self-hosted structured log server, inspired by [Seq](https://datalust.co/seq).
-Ingests structured log events (CLEF/JSON), stores them in a single SQLite file, and
-serves a web UI for search, live tail, dashboards and alerts.
+Self-hosted log and trace server, inspired by [Seq](https://datalust.co/seq). It takes logs from Seq
+clients, and logs and traces from [OpenTelemetry](https://opentelemetry.io) (OTLP over HTTP; metrics
+are not supported). The web UI has search, live tail, errors, slow requests and SQL queries, a live
+traffic map and alerts. It runs as one container and keeps its data in SQLite.
 
 <p align="center">
   <a href="images/Dashboard.png">
@@ -45,7 +46,7 @@ container, sign in, create a key, see your first log line on screen.
   Seq's body formats, verified against the real Serilog, winston-seq and seqlog clients
 - **No silent drops**: every ingestion request LogHarbor refuses is counted, logged and
   shown, so a misconfigured client cannot lose events unnoticed
-- Single process, single container, one SQLite file
+- **One container**, one SQLite file, and the compressed archive next to it
 
 ---
 

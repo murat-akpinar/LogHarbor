@@ -8,9 +8,10 @@
 [![SQLite](https://img.shields.io/badge/SQLite-JSON1%20%2B%20FTS5-1a1a1a?style=flat-square&labelColor=1a1a1a&color=003b57)](https://www.sqlite.org)
 [![Docker](https://img.shields.io/badge/docker-ready-1a1a1a?style=flat-square&labelColor=1a1a1a&color=2496ed&logo=docker&logoColor=fff)](https://www.docker.com)
 
-[Seq](https://datalust.co/seq)'ten esinlenmiş, kendi sunucunda barındırılan yapısal log
-sunucusu. Yapısal log olaylarını (CLEF/JSON) toplar, tek bir SQLite dosyasında saklar; arama,
-canlı akış, panolar ve uyarılar için bir web arayüzü sunar.
+[Seq](https://datalust.co/seq)'ten esinlenmiş, kendi sunucunda barındırılan log ve iz sunucusu. Seq
+istemcilerinden log, [OpenTelemetry](https://opentelemetry.io) ile log ve iz alır (HTTP üzerinden OTLP;
+metrikler desteklenmez). Web arayüzünde arama, canlı akış, hatalar, yavaş istekler ve SQL sorguları,
+canlı trafik haritası ve uyarılar var. Tek container olarak çalışır, verisini SQLite'ta tutar.
 
 <p align="center">
   <a href="images/Dashboard.png">
@@ -45,7 +46,7 @@ başlat, giriş yap, anahtar oluştur, ilk log satırını ekranda gör.
   her iki gövde formatı da, gerçek Serilog, winston-seq ve seqlog istemcileriyle doğrulandı
 - **Sessiz kayıp yok**: LogHarbor'un reddettiği her toplama isteği sayılır, loglanır ve
   gösterilir; yanlış yapılandırılmış bir istemci olayları fark edilmeden kaybedemez
-- Tek süreç, tek container, tek SQLite dosyası
+- **Tek container**, tek SQLite dosyası ve yanında sıkıştırılmış arşiv
 
 ---
 
