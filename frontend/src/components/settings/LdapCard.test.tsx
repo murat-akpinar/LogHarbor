@@ -45,7 +45,7 @@ interface Call {
 }
 
 const SIGNED_IN_RESULT: LdapTestResult = {
-  bound: true, succeeded: true, role: 'admin', groups: [], detail: null, certificateVerified: true,
+  bound: true, succeeded: true, role: 'admin', groups: [], groupsOmitted: 0, detail: null, certificateVerified: true,
 }
 
 /** What the server answers, by "METHOD path"; a test replaces the entries it is about. */
@@ -257,7 +257,7 @@ it('deletes only after a confirmation that names the consequence', async () => {
 
   confirmed.mockReturnValue(false)
   fireEvent.click(button('Delete CA certificate'))
-  expect(confirmed.mock.calls[0][0]).toContain('sign-in stops working')
+  expect(confirmed.mock.calls[0][0]).toContain('sign-in over LDAPS or StartTLS stops working')
   expect(callsTo('DELETE', CERTIFICATE)).toHaveLength(0)
 
   confirmed.mockReturnValue(true)
@@ -378,6 +378,19 @@ it('leaves a connection without encryption to the warning it already has', async
   await screen.findByText(SIGNED_IN)
   expect(screen.getByText(/Passwords cross the network in the clear/)).toBeDefined()
   expect(screen.queryByText(/certificate was not checked/)).toBeNull()
+})
+
+it('says how many groups were left out, and nothing when none were', async () => {
+  const groups = ['cn=a,dc=corp', 'cn=b,dc=corp']
+  answers[`POST ${TEST}`] = () => json({ ...SIGNED_IN_RESULT, groups, groupsOmitted: 203 })
+  await renderCard()
+  await runTest()
+  expect(await screen.findByText(/^203 more not shown/)).toBeDefined()
+
+  answers[`POST ${TEST}`] = () => json({ ...SIGNED_IN_RESULT, groups })
+  fireEvent.click(button('Test'))
+  await waitFor(() => expect(screen.queryByText(/more not shown/)).toBeNull())
+  expect(await screen.findByText('cn=b,dc=corp')).toBeDefined()
 })
 
 it('takes a Test error away when a file is chosen', async () => {

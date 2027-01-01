@@ -15,11 +15,15 @@ internal static class TestCertificates
     public static X509Certificate2 Authority(string commonName, DateTimeOffset from, DateTimeOffset to) =>
         SelfSigned(commonName, isAuthority: true, from, to);
 
-    public static X509Certificate2 Intermediate(X509Certificate2 root, string commonName)
+    public static X509Certificate2 Intermediate(X509Certificate2 root, string commonName) =>
+        Intermediate(root, commonName, Yesterday, Yesterday.AddMonths(6));
+
+    public static X509Certificate2 Intermediate(
+        X509Certificate2 root, string commonName, DateTimeOffset from, DateTimeOffset to)
     {
         using var key = RSA.Create(2048);
         using var issued = Request(commonName, key, isAuthority: true)
-            .Create(root, Yesterday, Yesterday.AddMonths(6), serialNumber: [2]);
+            .Create(root, from, to, serialNumber: [2]);
         return issued.CopyWithPrivateKey(key);
     }
 

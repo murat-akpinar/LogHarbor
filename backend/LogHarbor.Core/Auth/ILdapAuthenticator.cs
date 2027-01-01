@@ -1,3 +1,5 @@
+using LogHarbor.Core.Events;
+
 namespace LogHarbor.Core.Auth;
 
 /// <summary>
@@ -9,23 +11,44 @@ namespace LogHarbor.Core.Auth;
 /// would like. Failure goes to the server log, and Groups only to the admin-only test button —
 /// a real directory puts a person in a dozen groups naming their department and projects, and
 /// a failed login must not write that profile into a log file.
+///
+/// Both hold text the directory chose, so this is where it is cleaned and cut, whoever reads it
+/// afterwards. The role is decided before, on the groups as they were sent: a cleaned name could
+/// match a configured group that the real one does not.
 /// </remarks>
 public sealed record LdapAuthResult
 {
+    /// <summary>About Active Directory's own limit for one sign-in (1,015 security groups), so an
+    /// ordinary account has none left out.</summary>
+    private const int MaxGroups = 1000;
+
+    /// <summary>Room for a name of 64 characters, AD's limit, under six OUs as long.</summary>
+    private const int MaxGroupLength = 512;
+
+    /// <summary>LogHarbor's own longest sentence, a base DN and the library's text fit.</summary>
+    internal const int MaxTextLength = 1000;
+
     private LdapAuthResult(bool bound, string? role, IReadOnlyList<string> groups, string? failure)
     {
         Bound = bound;
         Role = role;
-        Groups = groups;
-        Failure = failure;
+        // once each: with nested groups on, the directory reports a direct one twice
+        var distinct = groups.Distinct().ToList();
+        Groups = [.. distinct.Take(MaxGroups).Select(group => DisplayName.Clean(group, MaxGroupLength))];
+        GroupsOmitted = distinct.Count - Groups.Count;
+        Failure = failure is null ? null : DisplayName.Clean(failure, MaxTextLength);
     }
 
     public bool Bound { get; }
 
     public string? Role { get; }
 
-    /// <summary>Every group the directory reported. Personal data — see the remarks above.</summary>
+    /// <summary>The groups the directory reported, for showing only: cleaned, cut and not always all
+    /// of them. Personal data — see the remarks above.</summary>
     public IReadOnlyList<string> Groups { get; }
+
+    /// <summary>How many more groups there were than <see cref="Groups"/> holds.</summary>
+    public int GroupsOmitted { get; }
 
     /// <summary>Why this attempt produced no session. Safe to log; never sent to the caller.</summary>
     public string? Failure { get; }

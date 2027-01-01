@@ -59,6 +59,15 @@ internal sealed class FakeDirectory : IDisposable
     /// <summary>The result of every bind, anonymous ones included.</summary>
     public byte BindResult { get; init; }
 
+    /// <summary>The result of every search.</summary>
+    public byte SearchResult { get; init; }
+
+    /// <summary>The free text a directory may add to any result.</summary>
+    public string Diagnostic { get; init; } = "";
+
+    /// <summary>Shown along with <see cref="Certificate"/>.</summary>
+    public X509Certificate2Collection Issuers { get; init; } = [];
+
     public Silence Silence { get; private set; }
 
     public FakeDirectory FallSilent(Silence silence)
@@ -129,7 +138,7 @@ internal sealed class FakeDirectory : IDisposable
         }
         if (Certificate is not null && !StartTls)
         {
-            stream = await SecureAsync(stream, Certificate);
+            stream = await SecureAsync(stream, Certificate, Issuers);
         }
         var buffer = new byte[64 * 1024];
         var filled = 0;
@@ -161,7 +170,7 @@ internal sealed class FakeDirectory : IDisposable
                 filled -= length;
                 if (StartTls && Certificate is not null && Operations.Last() == ExtendedRequest)
                 {
-                    stream = await SecureAsync(stream, Certificate);
+                    stream = await SecureAsync(stream, Certificate, Issuers);
                 }
             }
         }
@@ -183,10 +192,14 @@ internal sealed class FakeDirectory : IDisposable
         await StaySilentAsync(stream, running);
     }
 
-    private static async Task<Stream> SecureAsync(Stream stream, X509Certificate2 certificate)
+    private static async Task<Stream> SecureAsync(
+        Stream stream, X509Certificate2 certificate, X509Certificate2Collection issuers)
     {
         var tls = new SslStream(stream);
-        await tls.AuthenticateAsServerAsync(certificate);
+        await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+        {
+            ServerCertificateContext = SslStreamCertificateContext.Create(certificate, issuers, offline: true),
+        });
         return tls;
     }
 
@@ -225,7 +238,7 @@ internal sealed class FakeDirectory : IDisposable
             (wholeTree ? entry.Dn.EndsWith(baseDn, StringComparison.OrdinalIgnoreCase)
                 : entry.Dn.Equals(baseDn, StringComparison.OrdinalIgnoreCase))
             && Matches(new AsnReader(filter, AsnEncodingRules.BER), entry));
-        return [.. found.Select(entry => Entry(id, entry)), Result(id, 5)];
+        return [.. found.Select(entry => Entry(id, entry)), Result(id, 5, SearchResult)];
     }
 
     private static bool Matches(AsnReader filter, DirectoryEntry entry)
@@ -272,11 +285,11 @@ internal sealed class FakeDirectory : IDisposable
         return writer.Encode();
     }
 
-    private static byte[] Result(int id, int operation, byte code = 0) => Message(id, operation, writer =>
+    private byte[] Result(int id, int operation, byte code) => Message(id, operation, writer =>
     {
         writer.WriteEncodedValue([0x0a, 0x01, code]);
         writer.WriteOctetString([]);
-        writer.WriteOctetString([]);
+        writer.WriteOctetString(Encoding.UTF8.GetBytes(Diagnostic));
     });
 
     private static byte[] Entry(int id, DirectoryEntry entry) => Message(id, 4, writer =>

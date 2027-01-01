@@ -139,7 +139,9 @@ public static class LdapCertificateProbe
             reasons.Add($"it is for {NamesOf(shown)}, not for {DisplayName.Clean(settings.Host)}");
         }
         return reasons.Count > 0
-            ? $"The directory's certificate was refused: {string.Join("; ", reasons)}."
+            // the directory decides how many certificates it shows, and so how many reasons there are
+            ? DisplayName.Clean($"The directory's certificate was refused: {string.Join("; ", reasons)}.",
+                LdapAuthResult.MaxTextLength)
             : Unknown(settings, "LogHarbor's own check of the directory's certificate found nothing wrong with it");
     }
 

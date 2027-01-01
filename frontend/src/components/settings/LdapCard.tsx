@@ -322,12 +322,16 @@ export function LdapCard() {
               )}
               {probe.data.groups.length > 0 && (
                 <ul className="mt-2 space-y-0.5 font-mono text-fg-muted">
-                  {probe.data.groups.map((group) => (
-                    <li key={group} className="truncate">
+                  {probe.data.groups.map((group, index) => (
+                    // two names can be the same once the server has cleaned them
+                    <li key={index} className="truncate">
                       {group}
                     </li>
                   ))}
                 </ul>
+              )}
+              {probe.data.groupsOmitted > 0 && (
+                <p className="mt-2 text-fg-muted">{t.settings.ldapTestGroupsOmitted(probe.data.groupsOmitted)}</p>
               )}
               {probe.data.detail && <p className="mt-2 text-fg-subtle">{probe.data.detail}</p>}
             </div>

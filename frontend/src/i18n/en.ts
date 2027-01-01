@@ -592,7 +592,7 @@ export const en = {
     ldapSave: 'Save directory settings',
     ldapCertificateTitle: 'CA certificate of the directory',
     ldapCertificateHint:
-      'For a directory whose certificate comes from an internal CA: LDAPS and StartTLS then work without accepting untrusted certificates. Stored with its own Upload button, not with “Save directory settings”, and replaces what is stored. PEM or DER, up to 64 KB.',
+      'LDAPS and StartTLS need the certificate of the CA that issued the directory’s own, also when that is a public one: without it no directory certificate is trusted. Stored with its own Upload button, not with “Save directory settings”, and replaces what is stored. PEM or DER, up to 64 KB.',
     ldapCertificateNone: 'No CA certificate is stored.',
     ldapCertificateExpires: (date: string) => `Expires on ${date}`,
     ldapCertificateExpired: (date: string) => `Expired on ${date}`,
@@ -608,7 +608,7 @@ export const en = {
       `${file} is larger than ${kilobytes} KB. Choose only the directory's CA certificate.`,
     ldapCertificateDelete: 'Delete CA certificate',
     ldapCertificateDeleteConfirm:
-      'Delete every stored CA certificate of the directory? If its certificate comes from an internal CA, directory sign-in stops working until one is uploaded again.',
+      'Delete every stored CA certificate of the directory? Directory sign-in over LDAPS or StartTLS stops working until one is uploaded again.',
     ldapTestTitle: 'Test a sign-in',
     ldapTestHint: 'Uses the settings above, whether or not they are saved, and creates no session.',
     ldapTestUsername: 'Username',
@@ -618,6 +618,7 @@ export const en = {
     ldapTestOk: (role: string) => `Signed in. This account would be a ${role}.`,
     ldapTestNoRole: 'The password was accepted, but this account is in neither group, so it could not sign in.',
     ldapTestFailed: 'The directory refused the sign-in.',
+    ldapTestGroupsOmitted: (count: number) => `${count} more not shown. The role was decided with all of them.`,
     ldapTestUnverified:
       'The directory’s certificate was not checked, so this does not show that the CA or the server is the right one. Turn off “Accept an untrusted certificate”, save, restart the server once, then test again.',
     title: 'Settings',

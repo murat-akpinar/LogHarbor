@@ -223,6 +223,7 @@ public static class SettingsEndpoints
                 // a sign-in failed: both are for an admin diagnosing the card, never for the
                 // login response or the log
                 groups = result.Groups,
+                groupsOmitted = result.GroupsOmitted,
                 detail,
                 certificateVerified = result.CertificateVerified,
             });

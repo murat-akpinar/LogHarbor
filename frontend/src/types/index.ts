@@ -387,6 +387,8 @@ export interface LdapTestResult {
   succeeded: boolean
   role: UserRole | null
   groups: string[]
+  /** How many more there were; the role was decided with all of them. */
+  groupsOmitted: number
   detail: string | null
   /** False on a success: nothing checked who answered, so any CA would have passed. */
   certificateVerified: boolean

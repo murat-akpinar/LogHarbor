@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
@@ -459,6 +460,7 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
         baseDn = "dc=corp,dc=example",
         userDnPattern = "uid={0},dc=corp,dc=example",
         adminGroup = "logharbor-admin",
+        viewerGroup = "logharbor-viewer",
     };
 
     private async Task<JsonElement> TestAsync(object settings, X509Certificate2? authority = null)
@@ -675,6 +677,85 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
         Assert.Contains("the directory's certificate was most likely not accepted",
             Assert.Single(logs.Messages, message => message.Contains("LDAP sign-in refused")));
         Assert.Equal(1, directory.Connections);
+    }
+
+    // --- text from the directory ---
+
+    private static bool IsHostile(char c) => char.GetUnicodeCategory(c) is UnicodeCategory.Control
+        or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
+
+    [Fact]
+    public async Task HostileAndCountlessGroups_AreCleanedAndCut_ButTheRoleComesFromWhatWasSent()
+    {
+        string[] groups =
+        [
+            "cn=evil\u202E\u0007\u2028x," + new string('a', 600),
+            "cn=logharbor-\u202Eadmin,dc=corp,dc=example", // the admin group only once it is cleaned
+            "cn=group 0,dc=corp,dc=example", // twice, as with nested groups on
+            .. Enumerable.Range(0, 1200).Select(number => $"cn=group {number},dc=corp,dc=example"),
+            "cn=logharbor-viewer,dc=corp,dc=example", // past the cap
+        ];
+        using var directory = new FakeDirectory(new DirectoryEntry(
+            "uid=ali,dc=corp,dc=example", [.. groups.Select(group => ("memberOf", group))]));
+
+        var result = await TestAsync(Settings(directory.Port, "none"));
+
+        Assert.Equal("viewer", result.GetProperty("role").GetString());
+        var shown = result.GetProperty("groups").EnumerateArray().Select(group => group.GetString()!).ToList();
+        Assert.Equal("cn=evilx," + new string('a', 503), shown[0]);
+        Assert.Equal("cn=logharbor-admin,dc=corp,dc=example", shown[1]);
+        Assert.Equal(1000, shown.Count);
+        Assert.Equal(203, result.GetProperty("groupsOmitted").GetInt32());
+    }
+
+    [Fact]
+    public async Task HostileErrorText_ReachesNeitherTheScreenNorTheLog()
+    {
+        const byte insufficientAccess = 50, unwillingToPerform = 53;
+        var logs = new CapturingLoggerProvider();
+        _factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        var wrong = new List<string>();
+        foreach (var (security, bind, search) in new (string, byte, byte)[]
+            { ("none", unwillingToPerform, 0), ("none", 0, insufficientAccess), ("starttls", 0, 0) })
+        {
+            using var directory = new FakeDirectory
+            {
+                BindResult = bind,
+                SearchResult = search,
+                Diagnostic = "no\u202E\u0007\nfail: FORGED LINE" + new string('x', 5000),
+            };
+            var detail = (await TestAsync(Settings(directory.Port, security))).GetProperty("detail").GetString()!;
+            await _admin.PutAsJsonAsync("/api/settings/ldap", Settings(directory.Port, security));
+            await NewClient().PostAsJsonAsync("/api/auth/login",
+                new { username = "ali", password = "password", method = "ldap" });
+            var logged = logs.Messages.Last(message => message.Contains("LDAP sign-in refused"));
+            wrong.AddRange(new[] { detail, logged }.Where(text => text.Any(IsHostile) || text.Length > 1100)
+                .Select(text => $"{security}/{bind}/{search}, {text.Length} characters: {text[..Math.Min(150, text.Length)]}"));
+        }
+        Assert.Empty(wrong);
+    }
+
+    // the directory chooses how many certificates it shows, and each expired one adds a reason
+    [Fact]
+    public async Task ALongChain_DoesNotMakeTheExplanationLong()
+    {
+        var (from, to) = (Now.AddYears(-2), Now.AddYears(-1));
+        var chain = new X509Certificate2Collection(TestCertificates.Authority(new string('r', 200), from, to));
+        for (var depth = 0; depth < 12; depth++)
+        {
+            chain.Add(TestCertificates.Intermediate(chain[^1], $"{depth}{new string('i', 200)}", from, to));
+        }
+        using var directory = new FakeDirectory
+        {
+            Certificate = TestCertificates.ForServer(
+                chain[^1], names => names.AddIpAddress(IPAddress.Loopback), from, to),
+            Issuers = chain,
+        };
+
+        var detail = await RefusalAsync(Settings(directory.Port, "ldaps"));
+
+        Assert.Contains("expired on", detail);
+        Assert.InRange(detail.Length, 1, 1200);
     }
 
     // --- whether a success proves anything ---

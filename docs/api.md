@@ -501,7 +501,11 @@ POST /api/settings/ldap/test
   sent or stored, is missing or not one a PUT would accept; nothing is sent then.
   `certificate` is a CA certificate file not uploaded yet, base64, checked like the PUT above
   (same 400) and not saved; without it the stored certificate is used, with `settings` or not.
-  200: { bound, succeeded, role, groups, detail, certificateVerified }
+  200: { bound, succeeded, role, groups, groupsOmitted, detail, certificateVerified }
+  `groups` is for reading, not for matching: control and direction characters are removed, a name is
+  cut at 512 characters and the list at 1000, and `groupsOmitted` says how many more there were.
+  `role` was decided before that, on the complete list as the directory sent it. `detail` is cleaned
+  the same way and its length is capped.
   `certificateVerified` belongs to `bound`: false beside bound=true means nothing checked the
   directory's certificate, so any CA would have passed. That is so for security "none", and for a
   server started with "accept an untrusted certificate" on, whatever `settings` says.
