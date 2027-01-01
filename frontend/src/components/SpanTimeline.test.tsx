@@ -43,10 +43,22 @@ it('pins the axis, the names and the durations on an opaque surface', () => {
     </LanguageProvider>,
   )
   const pinned = [...screen.getByTestId('span-timeline').querySelectorAll('.sticky')]
-  expect(pinned).toHaveLength(3)
+  // the axis and its two corners, a name, a duration
+  expect(pinned).toHaveLength(5)
 
   // bars scroll under these, and surface-read is the only token without transparency
   for (const element of pinned) {
     expect(element.className).toMatch(/(^| )bg-surface-read( |$)/)
   }
+})
+
+it('keeps the first and last axis label inside the track, where the pinned corners cannot cut them', () => {
+  render(
+    <LanguageProvider>
+      <SpanTimeline startMs={0} endMs={1000} rows={[]} />
+    </LanguageProvider>,
+  )
+  expect(screen.getByText('0.00ms').style.transform).toBe('translateX(-0%)')
+  expect(screen.getByText('400ms').style.transform).toBe('translateX(-40%)')
+  expect(screen.getByText('1000ms').style.transform).toBe('translateX(-100%)')
 })

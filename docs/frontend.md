@@ -194,6 +194,8 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
       long trace does not grow with the zoom and a bar starts exactly at its time.
       The well sits on surface-read, because bars scroll under its pinned axis, names and
       durations, and a translucent surface let them show through the text.
+      The axis corners are pinned sideways as well, so its labels slide under them. A
+      label is shifted by its own position, not centred, to keep the first and last whole.
     * WHERE IT WENT WRONG. Error spans take barGlow and error/fatal dots are lit, so
       the failure is findable before a label is read — the same "only trouble glows"
       rule the histograms follow.

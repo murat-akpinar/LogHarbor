@@ -190,20 +190,26 @@ export function SpanTimeline({
         >
           {/* axis: pinned so it stays readable while the rows scroll under it */}
           <div className="sticky top-0 z-20 grid h-6 bg-surface-read" style={grid}>
-            <span />
+            {/* the corners are pinned sideways too, or the labels slide out over the columns */}
+            <span className="sticky left-0 z-10 bg-surface-read" />
             <div className="relative">
-              {ticks.map((ms) => (
-                <span
-                  key={ms}
-                  className="tabular absolute top-0.5 -translate-x-1/2 text-[10px] whitespace-nowrap text-fg-subtle"
-                  style={{ left: `${(ms / totalMs) * 100}%` }}
-                >
-                  {formatMs(ms)}
-                </span>
-              ))}
+              {ticks.map((ms) => {
+                const at = (ms / totalMs) * 100
+                return (
+                  // shifted by its own position, not centred: each label still stands over its
+                  // line, and the first and last stay out from under the corners
+                  <span
+                    key={ms}
+                    className="tabular absolute top-0.5 text-[10px] whitespace-nowrap text-fg-subtle"
+                    style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}
+                  >
+                    {formatMs(ms)}
+                  </span>
+                )
+              })}
               <span className="absolute inset-x-0 bottom-0 h-px bg-border" aria-hidden="true" />
             </div>
-            <span />
+            <span className="sticky right-0 z-10 bg-surface-read" />
           </div>
 
           {/* gridlines under the bars: they are what makes a zoomed axis readable. One set for
