@@ -292,7 +292,7 @@ The stream itself, and where you end up from every deep link.
 - **Filter box** (press `/`): type a word like `timeout`, or the [filter language](#query-language)
   like `StatusCode >= 500`, and Enter adds it as a chip beside the others. It suggests fields,
   operators and values as you type and remembers your last 10 filters. **+ Add filter** builds the
-  same chips by clicking.
+  same chips by clicking. Ready-made examples: [filter guide](docs/filter-guide.md).
 - **Level chips** narrow to one or more levels. Everything right of the `|` is your saved
   **Signals** — toggling them ANDs them into the filter.
 - **The list** is virtualised and pages by keyset, so scrolling stays smooth at any depth.
@@ -576,7 +576,8 @@ Has(OrderId) and @Level = 'Warning'
 'connection refused'                     -- free text, full-text searched
 ```
 
-Full grammar: [docs/query-language.md](docs/query-language.md).
+**[Filter guide](docs/filter-guide.md)**: what to type for what you want to find, and why a filter
+finds nothing. Full grammar: [docs/query-language.md](docs/query-language.md).
 
 ---
 
@@ -711,6 +712,7 @@ need the backup. Take one first if the upgrade spans a release you have not run.
 | [docs/architecture.md](docs/architecture.md) | System overview and components |
 | [docs/data-model.md](docs/data-model.md) | Event schema and storage design |
 | [docs/api.md](docs/api.md) | HTTP API endpoints |
+| [docs/filter-guide.md](docs/filter-guide.md) | What to type in the filter box, with examples |
 | [docs/query-language.md](docs/query-language.md) | Filter/search syntax |
 | [docs/frontend.md](docs/frontend.md) | UI structure and pages |
 | [docs/ingestion-app.md](docs/ingestion-app.md) | Sending logs from your app |

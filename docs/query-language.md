@@ -2,6 +2,7 @@
 
 Seq-like filter expressions typed into the search bar, saved as signals,
 and used for live-tail subscriptions. Parsed by LogHarbor.Core QueryParser into SQL.
+For examples by what you want to find, see filter-guide.md; this page is the exact rules.
 
 --- LITERALS ---
 

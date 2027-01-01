@@ -143,6 +143,7 @@ running-in-5-minutes.md  I just want a first log line
 architecture.md          how the pieces fit, config keys, data flow
 data-model.md            tables, event schema, what a migration must respect
 api.md                   request/response shape of every endpoint
+filter-guide.md          what do I type to find this (for users, by example)
 query-language.md        the filter syntax users type
 frontend.md              UI structure, pages, conventions
 ingestion-app.md         sending from an app (Seq sinks work unchanged)
@@ -159,7 +160,7 @@ superpowers/specs/       was built the way it was, when the code alone does not 
 
 New/changed endpoint      Endpoints/*.cs -> docs/api.md -> frontend/src/api/*.ts -> types/index.ts
 New table or column       Migrations/NNN_*.sql -> Core/Storage -> docs/data-model.md
-New filter syntax         Core/Query -> docs/query-language.md -> frontend/src/lib/filter.ts
+New filter syntax         Core/Query -> docs/query-language.md + filter-guide.md -> frontend/src/lib/filter.ts
 New page                  pages/ -> App.tsx route -> NavBar -> i18n en.ts + tr.ts -> docs/frontend.md
 New config key            appsettings.json -> docs/architecture.md CONFIGURATION
 New user-visible string   i18n/en.ts and i18n/tr.ts, both, always

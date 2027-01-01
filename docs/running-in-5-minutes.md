@@ -63,7 +63,7 @@ OTLP exporter at the same address —
 ## 5. First search and dashboard (2 min)
 
 - In the search bar type `Source = 'curl'` and press Enter — filters use a
-  Seq-like language ([query-language.md](query-language.md)).
+  Seq-like language ([examples](filter-guide.md)).
 - Send the curl a few more times, switch **Live tail** on, send again — events
   stream in without refresh.
 - Open **Dashboard**: the histogram, level cards and heatmap are already
