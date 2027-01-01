@@ -129,6 +129,9 @@ appsettings.json keys:
   LogHarbor:MaxEventBytes               -> max size of a single event (default: 256 KB)
   LogHarbor:IngestRateLimitPerMinute    -> per-API-key ingestion rate limit (default: 1200)
   LogHarbor:LoginRateLimitPerMinute     -> login attempt limit per IPv4 address or IPv6 /64 (default: 10)
+  LogHarbor:KnownProxies                -> IP addresses of the reverse proxies whose X-Forwarded-For
+                                       is believed (default: none); an entry that is no address
+                                       stops startup, a blank one counts as unset
   LogHarbor:Archive:CompressAfterDays   -> compress events older than N days (default: 90, 0 = off)
   LogHarbor:Archive:HydrationKeepDays   -> evict extracted data after N days unused (default: 1)
   LogHarbor:Archive:MaxDatabaseBytes    -> hard ceiling on the database file (default: 0 = off);

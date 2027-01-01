@@ -146,6 +146,14 @@ Only addresses listed here may rewrite the client address, so an unset value is 
 trusting; it is the availability that suffers, not the authentication. With nothing in front of
 LogHarbor, leave it unset.
 
+Each entry (`__0`, `__1`, …) is one IP address. A blank entry counts as unset; a host name, a range
+such as `172.18.0.0/16` or a typo stops startup with an error that names the entry. So does
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, which would trust every sender.
+
+If the proxy runs on the host itself, publish the port to it alone (`127.0.0.1:5000:5000`). LogHarbor
+then sees the proxy as the Docker gateway, and outside clients that reach the port directly can
+arrive from that same address and would be trusted too.
+
 Pass the original `Host` header on as well. Live tail answers only LogHarbor's own page, and
 compares the page's address with `Host` to tell. Caddy passes it by default; nginx needs
 `proxy_set_header Host $http_host;`.
@@ -534,6 +542,7 @@ Environment variables (or `appsettings.json` under `LogHarbor:`):
 | `LogHarbor__ArchivePath` | `archive/` next to the database | Where compressed daily segments are written |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Seed the admin account on an empty user table. With `false`, an empty server is **open to anyone** until an account is created or LDAP is turned on |
 | `LogHarbor__AllowInsecureCookie` | `false` | Issue the session cookie without `Secure` so login works over plain HTTP (testing/LAN only; leave `false` behind an HTTPS proxy) |
+| `LogHarbor__KnownProxies__0`, `__1`, … | *(unset)* | IP address of each reverse proxy whose `X-Forwarded-For` is believed. Blank counts as unset; anything else that is not an IP address stops startup (see [Behind a reverse proxy](#behind-a-reverse-proxy-name-the-proxy)) |
 | `LDAPTLS_REQCERT`, `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`, `LDAPKEEPALIVE_IDLE`, `_INTERVAL`, `_PROBES` | set at startup | libldap's own settings for directory sign-in; a value you set is kept (see [docs/ldap.md](docs/ldap.md)) |
 | `LOGHARBOR_ADMIN_PASSWORD` | *(unset)* | Password of the first admin account. At least 8 characters, required on an empty database: without it the server does not start. Not read once an account exists |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(unset)* | When set, LogHarbor exports its own metrics (ingest rate, query latency, archive job duration, HTTP server metrics) to this OTLP endpoint; unset means self-telemetry is fully off |

@@ -209,6 +209,30 @@ if (!string.IsNullOrEmpty(otlpMetricsEndpoint))
             .AddOtlpExporter(options => options.Endpoint = new Uri(otlpMetricsEndpoint)));
 }
 
+// Checked before anything touches the database: a start that is going to be refused must not migrate
+// it first. With both of its lists empty the forwarded headers middleware believes every sender, so a
+// blank entry (compose's ${PROXY:-}) counts as not set and any other that is no address stops the
+// start, instead of being skipped.
+var knownProxies = (builder.Configuration.GetSection("LogHarbor:KnownProxies").Get<string[]>() ?? [])
+    .Where(proxy => !string.IsNullOrWhiteSpace(proxy))
+    .Select(proxy =>
+        // the parser also takes short forms: 172.18.2 would quietly name 172.18.0.2
+        IPAddress.TryParse(proxy, out var address) && (proxy.Contains(':') || proxy.Count(c => c == '.') == 3)
+            ? address
+            : throw new InvalidOperationException(
+                $"LogHarbor__KnownProxies has an entry that is not an IP address: \"{proxy}\". Each entry " +
+                "takes the address of one reverse proxy, such as 172.18.0.2 or fd00::2; host names and " +
+                "ranges (172.18.0.0/16) are not accepted. Correct or remove it, then start LogHarbor again."))
+    .ToArray();
+// the framework's own switch registers that middleware trusting everybody
+if (string.Equals(builder.Configuration["FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException(
+        "ASPNETCORE_FORWARDEDHEADERS_ENABLED makes every client's X-Forwarded-For trusted, so anyone could " +
+        "get past the login limit. Remove it and name the reverse proxy in LogHarbor__KnownProxies__0, " +
+        "then start LogHarbor again.");
+}
+
 var app = builder.Build();
 
 var migrationLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LogHarbor.Migrations");
@@ -315,7 +339,6 @@ app.Use(async (context, next) =>
 // one 10/min bucket and a few typo'd passwords would lock the whole organisation out. Only
 // trusted proxies may rewrite the client address, hence KnownProxies; with none configured this
 // is inert, which is right for a directly published port.
-var knownProxies = builder.Configuration.GetSection("LogHarbor:KnownProxies").Get<string[]>() ?? [];
 if (knownProxies.Length > 0)
 {
     var forwardedOptions = new ForwardedHeadersOptions
@@ -326,10 +349,7 @@ if (knownProxies.Length > 0)
     forwardedOptions.KnownIPNetworks.Clear();
     foreach (var proxy in knownProxies)
     {
-        if (IPAddress.TryParse(proxy, out var address))
-        {
-            forwardedOptions.KnownProxies.Add(address);
-        }
+        forwardedOptions.KnownProxies.Add(proxy);
     }
     app.UseForwardedHeaders(forwardedOptions);
 }

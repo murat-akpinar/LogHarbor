@@ -52,16 +52,8 @@ public sealed class LoginRateLimitTests
             Assert.Equal((otherClient, HttpStatusCode.Unauthorized), await SignInFromAsync(otherClient));
         }
 
-        async Task<(string, HttpStatusCode)> SignInFromAsync(string address)
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
-            {
-                Content = JsonContent.Create(new { username = "admin", password = "wrong" }),
-            };
-            request.Headers.Add("X-Forwarded-For", address);
-            using var response = await client.SendAsync(request);
-            return (address, response.StatusCode);
-        }
+        async Task<(string, HttpStatusCode)> SignInFromAsync(string address) =>
+            (address, await SignInAsync(client, address));
 
         // one host owns a whole /64 and can take a new address in it for every attempt
         await AssertSharedAsync(n => $"2001:db8:1:2::{n}", "2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:3::1");
@@ -73,5 +65,71 @@ public sealed class LoginRateLimitTests
 
         // the limit counts the network, the log still names the address
         Assert.Contains(logs.Messages, message => message.Contains("from 2001:db8:1:2::5:"));
+    }
+
+    /// <summary>Compose passes <c>${PROXY:-}</c> as an empty entry: no proxy is named, so nobody may
+    /// choose the address they are counted under.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task BlankProxyEntry_TrustsNobodysForwardedAddress(string entry)
+    {
+        using var factory = new LogHarborApiFactory("correct horse battery staple");
+        using var client = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("LogHarbor:KnownProxies:0", entry);
+            builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ConnectedFromProxy>());
+        }).CreateClient();
+
+        for (var attempt = 1; attempt <= LogHarborApiFactory.LoginRateLimitPerMinute; attempt++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, await SignInAsync(client, $"203.0.113.{attempt}"));
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, await SignInAsync(client, "203.0.113.99"));
+    }
+
+    [Theory]
+    [InlineData("172.18.0.0/16")]
+    [InlineData("caddy")]
+    [InlineData("172.18.0.256")]
+    [InlineData("172.18.2")]
+    [InlineData("172.18.0.2,172.18.0.3")]
+    public void ProxyEntryThatIsNoAddress_RefusesToStart_AndNamesIt(string entry)
+    {
+        using var factory = new LogHarborApiFactory();
+
+        // next to a valid entry too, or the bad one would go unnoticed
+        var refusal = Record.Exception(() => factory.WithWebHostBuilder(builder => builder
+            .UseSetting("LogHarbor:KnownProxies:0", Proxy)
+            .UseSetting("LogHarbor:KnownProxies:1", entry)).CreateClient());
+
+        Assert.NotNull(refusal);
+        Assert.Contains("LogHarbor__KnownProxies", refusal.Message);
+        Assert.Contains($"\"{entry}\"", refusal.Message);
+    }
+
+    /// <summary>ASP.NET Core's own switch registers the same middleware with nobody named.</summary>
+    [Fact]
+    public void FrameworkSwitchThatTrustsEverySender_RefusesToStart_AndNamesTheSetting()
+    {
+        using var factory = new LogHarborApiFactory();
+
+        var refusal = Record.Exception(() => factory.WithWebHostBuilder(builder => builder
+            .UseSetting("FORWARDEDHEADERS_ENABLED", "true")).CreateClient());
+
+        Assert.NotNull(refusal);
+        Assert.Contains("ASPNETCORE_FORWARDEDHEADERS_ENABLED", refusal.Message);
+        Assert.Contains("LogHarbor__KnownProxies", refusal.Message);
+    }
+
+    private static async Task<HttpStatusCode> SignInAsync(HttpClient client, string forwardedFor)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = JsonContent.Create(new { username = "admin", password = "wrong" }),
+        };
+        request.Headers.Add("X-Forwarded-For", forwardedFor);
+        using var response = await client.SendAsync(request);
+        return response.StatusCode;
     }
 }

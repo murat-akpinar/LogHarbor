@@ -146,6 +146,14 @@ Yalnızca burada yazan adresler istemci adresini değiştirebilir; yani ayarsız
 değil, sadece erişilebilirliği vuruyor — kimlik doğrulamayı değil. LogHarbor'ın önünde bir şey
 yoksa ayarsız bırak.
 
+Her kayıt (`__0`, `__1`, …) tek bir IP adresidir. Boş kayıt ayarsız sayılır; makine adı,
+`172.18.0.0/16` gibi bir aralık ya da yazım hatası, kaydı söyleyen bir hatayla açılışı durdurur.
+Herkese güvenecek olan `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` da öyle.
+
+Proxy doğrudan makinenin kendisinde çalışıyorsa portu yalnızca ona aç (`127.0.0.1:5000:5000`).
+LogHarbor o zaman proxy'yi Docker ağ geçidinin adresiyle görür; porta dışarıdan doğrudan ulaşan
+istemciler de aynı adresle gelebilir ve onlara da güvenilir.
+
 Özgün `Host` başlığını da ilet. Canlı akış yalnızca LogHarbor'ın kendi sayfasına yanıt verir ve
 bunu sayfanın adresini `Host` ile karşılaştırarak anlar. Caddy bunu kendiliğinden iletir; nginx'te
 `proxy_set_header Host $http_host;` gerekir.
@@ -539,6 +547,7 @@ Ortam değişkenleri (ya da `appsettings.json` içinde `LogHarbor:` altında):
 | `LogHarbor__ArchivePath` | veritabanının yanında `archive/` | Sıkıştırılmış günlük parçaların yazıldığı yer |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Kullanıcı tablosu boşsa admin hesabını oluştur. `false` iken boş bir sunucu, hesap açılana ya da LDAP etkinleşene kadar **herkese açıktır** |
 | `LogHarbor__AllowInsecureCookie` | `false` | Oturum çerezini `Secure` olmadan ver, böylece düz HTTP üzerinde giriş çalışır (yalnızca test/yerel ağ; HTTPS proxy arkasında `false` bırak) |
+| `LogHarbor__KnownProxies__0`, `__1`, … | *(boş)* | `X-Forwarded-For` başlığına güvenilecek her reverse proxy'nin IP adresi. Boş değer ayarsız sayılır; IP adresi olmayan başka her değer açılışı durdurur (bkz. [Reverse proxy arkasında](#reverse-proxy-arkasında-proxynin-adresini-yaz)) |
 | `LDAPTLS_REQCERT`, `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`, `LDAPKEEPALIVE_IDLE`, `_INTERVAL`, `_PROBES` | açılışta ayarlanır | Dizin ile giriş için libldap'ın kendi ayarları; senin verdiğin değer korunur (bkz. [docs/ldap.md](docs/ldap.md)) |
 | `LOGHARBOR_ADMIN_PASSWORD` | *(boş)* | İlk yönetici hesabının parolası. En az 8 karakter, boş veritabanında zorunlu: verilmezse sunucu başlamaz. Hesap oluştuktan sonra okunmaz |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(boş)* | Ayarlanırsa LogHarbor kendi metriklerini (ingest hızı, sorgu gecikmesi, arşiv işi süresi, HTTP sunucu metrikleri) bu OTLP adresine gönderir; boşsa öz-telemetri tamamen kapalıdır |
