@@ -535,6 +535,7 @@ Ortam değişkenleri (ya da `appsettings.json` içinde `LogHarbor:` altında):
 | `LogHarbor__ArchivePath` | veritabanının yanında `archive/` | Sıkıştırılmış günlük parçaların yazıldığı yer |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Kullanıcı tablosu boşsa admin hesabını oluştur. `false` iken boş bir sunucu, hesap açılana ya da LDAP etkinleşene kadar **herkese açıktır** |
 | `LogHarbor__AllowInsecureCookie` | `false` | Oturum çerezini `Secure` olmadan ver, böylece düz HTTP üzerinde giriş çalışır (yalnızca test/yerel ağ; HTTPS proxy arkasında `false` bırak) |
+| `LDAPTLS_REQCERT`, `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`, `LDAPKEEPALIVE_IDLE`, `_INTERVAL`, `_PROBES` | açılışta ayarlanır | Dizin ile giriş için libldap'ın kendi ayarları; senin verdiğin değer korunur (bkz. [docs/ldap.md](docs/ldap.md)) |
 | `LOGHARBOR_ADMIN_PASSWORD` | *(boş)* | İlk yönetici hesabının parolası. En az 8 karakter, boş veritabanında zorunlu: verilmezse sunucu başlamaz. Hesap oluştuktan sonra okunmaz |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(boş)* | Ayarlanırsa LogHarbor kendi metriklerini (ingest hızı, sorgu gecikmesi, arşiv işi süresi, HTTP sunucu metrikleri) bu OTLP adresine gönderir; boşsa öz-telemetri tamamen kapalıdır |
 

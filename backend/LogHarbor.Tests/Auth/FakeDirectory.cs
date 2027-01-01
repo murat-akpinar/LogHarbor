@@ -11,6 +11,18 @@ namespace LogHarbor.Tests.Auth;
 /// <summary>One directory entry; attribute names are compared without case, as LDAP does.</summary>
 internal sealed record DirectoryEntry(string Dn, params (string Name, string Value)[] Attributes);
 
+/// <summary>Where a directory stops answering while it keeps the connection open.</summary>
+internal enum Silence
+{
+    None,
+    FromAccept,
+    /// <summary>After the first bytes of its TLS answer.</summary>
+    InsideTlsAnswer,
+    AtStartTls,
+    AfterStartTlsAnswer,
+    AtBind,
+}
+
 /// <summary>
 /// Just enough of an LDAP server (RFC 4511) to sign in by UPN, which OpenLDAP does not offer: it
 /// accepts every bind and answers searches from a fixed list, in the order given.
@@ -18,6 +30,9 @@ internal sealed record DirectoryEntry(string Dn, params (string Name, string Val
 internal sealed class FakeDirectory : IDisposable
 {
     private const int ExtendedRequest = 23;
+
+    /// <summary>A TLS 1.2 handshake record of 100 bytes, of which only the first is sent.</summary>
+    private static readonly byte[] StartOfServerHello = [0x16, 0x03, 0x03, 0x00, 0x64, 0x02];
 
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly DirectoryEntry[] _entries;
@@ -39,17 +54,43 @@ internal sealed class FakeDirectory : IDisposable
     /// <summary>The result of every bind, anonymous ones included.</summary>
     public byte BindResult { get; init; }
 
+    public Silence Silence { get; private set; }
+
+    public FakeDirectory FallSilent(Silence silence)
+    {
+        Silence = silence;
+        return this;
+    }
+
+    /// <summary>What a restarted directory does: drops its connections, then answers again.</summary>
+    public void Restart()
+    {
+        Silence = Silence.None;
+        Interlocked.Exchange(ref _running, new()).Cancel();
+    }
+
+    private CancellationTokenSource _running = new();
+
     /// <summary>How many connections were opened so far.</summary>
     public int Connections => _connections;
 
     /// <summary>The LDAP operations received so far, by their tag (RFC 4511): 0 is a bind, 23 StartTLS.</summary>
     public ConcurrentQueue<int> Operations { get; } = new();
 
+    /// <summary>How many connections the client closed while the directory was silent.</summary>
+    public int ClosedByClient => _closedByClient;
+
     private int _connections;
+
+    private int _closedByClient;
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
-    public void Dispose() => _listener.Stop();
+    public void Dispose()
+    {
+        _listener.Stop();
+        _running.Cancel();
+    }
 
     private async Task AcceptAsync()
     {
@@ -71,7 +112,16 @@ internal sealed class FakeDirectory : IDisposable
     private async Task ServeAsync(TcpClient client)
     {
         using var connection = client;
+        var running = _running.Token;
         Stream stream = connection.GetStream();
+        if (Silence == Silence.FromAccept)
+        {
+            await StaySilentAsync(stream, running);
+        }
+        if (Silence == Silence.InsideTlsAnswer && !StartTls)
+        {
+            await StopInsideTlsAnswerAsync(stream, running);
+        }
         if (Certificate is not null && !StartTls)
         {
             stream = await SecureAsync(stream, Certificate);
@@ -85,9 +135,22 @@ internal sealed class FakeDirectory : IDisposable
             while (AsnDecoder.TryReadEncodedValue(
                 buffer.AsSpan(0, filled), AsnEncodingRules.BER, out _, out _, out _, out var length))
             {
-                foreach (var reply in Answer(buffer.AsMemory(0, length)))
+                var replies = Answer(buffer.AsMemory(0, length));
+                if ((Silence, Operations.Last()) is (Silence.AtBind, 0) or (Silence.AtStartTls, ExtendedRequest))
+                {
+                    await StaySilentAsync(stream, running);
+                }
+                foreach (var reply in replies)
                 {
                     await stream.WriteAsync(reply);
+                }
+                if (Silence == Silence.AfterStartTlsAnswer && Operations.Last() == ExtendedRequest)
+                {
+                    await StaySilentAsync(stream, running);
+                }
+                if (Silence == Silence.InsideTlsAnswer && Operations.Last() == ExtendedRequest)
+                {
+                    await StopInsideTlsAnswerAsync(stream, running);
                 }
                 buffer.AsSpan(length, filled - length).CopyTo(buffer);
                 filled -= length;
@@ -97,6 +160,22 @@ internal sealed class FakeDirectory : IDisposable
                 }
             }
         }
+    }
+
+    private async Task StaySilentAsync(Stream stream, CancellationToken running)
+    {
+        var ignored = new byte[1024];
+        while (await stream.ReadAsync(ignored, running) > 0)
+        {
+        }
+        Interlocked.Increment(ref _closedByClient);
+    }
+
+    private async Task StopInsideTlsAnswerAsync(Stream stream, CancellationToken running)
+    {
+        await stream.ReadExactlyAsync(new byte[1], running); // the client speaks first
+        await stream.WriteAsync(StartOfServerHello, running);
+        await StaySilentAsync(stream, running);
     }
 
     private static async Task<Stream> SecureAsync(Stream stream, X509Certificate2 certificate)

@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.DirectoryServices.Protocols;
 using System.Net;
 using System.Runtime.InteropServices;
@@ -16,6 +18,18 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// <summary>A directory that stops answering must not take the login page down with it.</summary>
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
+    /// <summary>For one address to accept the connection, and for its TLS handshake. Shorter than
+    /// <see cref="Timeout"/> so that a name with one dead address still reaches the next one.</summary>
+    private static readonly TimeSpan NetworkTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>How many attempts at one directory may hold a thread and a socket at once. Sign-ins are
+    /// public, and a directory that stalls inside an answer keeps its thread past the deadline.</summary>
+    private const int MaxAttempts = 16;
+
+    /// <summary>By host and port, so that a stuck directory cannot keep out the one that replaces it.
+    /// Only an admin can name a new one, so this does not grow with sign-ins.</summary>
+    private readonly ConcurrentDictionary<(string Host, int Port), SemaphoreSlim> _places = new();
+
     /// <summary>Longer than any real account name; the value is unvalidated network input that
     /// ends up in a DN, a search filter and a log line.</summary>
     private const int MaxUsernameLength = 256;
@@ -26,6 +40,9 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     private const int InvalidCredentials = 49;
 
     private const int ServerDown = 81;
+
+    /// <summary>LDAP_TIMEOUT, as Windows and .NET number it and as libldap does.</summary>
+    private const int TimeLimit = 85, LibldapTimeLimit = -5;
 
     /// <summary>LDAP_CONNECT_ERROR: what libldap reports when StartTLS was agreed and TLS then failed.</summary>
     private const int ConnectError = 91;
@@ -45,26 +62,48 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     private const string PrincipalName = "msDS-PrincipalName";
 
     /// <summary>
+    /// Gives libldap the time limits it does not have by itself.
+    /// </summary>
+    /// <remarks>
+    /// On Linux LdapConnection.Timeout covers searches only: a bind and StartTLS wait for as long as
+    /// libldap does, which is forever, and the package has no property for libldap's own limits.
+    /// NETWORK_TIMEOUT covers the connect and the TLS handshake, TIMEOUT the answer to a bind or to
+    /// StartTLS. Neither covers a directory that stops inside an answer, because libldap reads the rest
+    /// of it from a blocking socket; the keepalive ends that wait once the other side is gone.
+    /// In the static constructor because libldap reads them once, before its first connection.
+    /// </remarks>
+    static LdapAuthenticator()
+    {
+        SetLibraryDefault("LDAPNETWORK_TIMEOUT", $"{NetworkTimeout.TotalSeconds:0}");
+        SetLibraryDefault("LDAPTIMEOUT", $"{Timeout.TotalSeconds:0}");
+        SetLibraryDefault("LDAPKEEPALIVE_IDLE", "10");
+        SetLibraryDefault("LDAPKEEPALIVE_INTERVAL", "5");
+        SetLibraryDefault("LDAPKEEPALIVE_PROBES", "3");
+    }
+
+    /// <summary>
     /// Makes <see cref="LdapSettings.AllowInvalidCertificate"/> work on Linux, where verification
     /// belongs to libldap rather than to .NET. Must run before the process opens its first LDAP
     /// connection: libldap reads this once, when it initialises.
     /// </summary>
-    public static void AllowUntrustedCertificates() => SetCertificateRequirement("never");
+    public static void AllowUntrustedCertificates() => SetLibraryVariable(RequireCertificateVariable, "never");
 
     /// <summary>
     /// Makes libldap check certificates whatever an ldap.conf or .ldaprc on the machine says: the
     /// environment wins over those files. A value the operator set is kept. Same timing as
     /// <see cref="AllowUntrustedCertificates"/>.
     /// </summary>
-    public static void RequireTrustedCertificates()
+    public static void RequireTrustedCertificates() => SetLibraryDefault(RequireCertificateVariable, "demand");
+
+    private static void SetLibraryDefault(string name, string value)
     {
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RequireCertificateVariable)))
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)))
         {
-            SetCertificateRequirement("demand");
+            SetLibraryVariable(name, value);
         }
     }
 
-    private static void SetCertificateRequirement(string value)
+    private static void SetLibraryVariable(string name, string value)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -74,10 +113,10 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         // calls setenv, so getenv inside libldap would still see nothing
         try
         {
-            if (SetEnv(RequireCertificateVariable, value, 1) == 0)
+            if (SetEnv(name, value, 1) == 0)
             {
                 // only now, so that a failure is never reported as a checked certificate
-                Environment.SetEnvironmentVariable(RequireCertificateVariable, value);
+                Environment.SetEnvironmentVariable(name, value);
             }
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
@@ -100,13 +139,60 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         settings.Security != LdapSecurity.None
         && !(OperatingSystem.IsWindows() ? settings.AllowInvalidCertificate : UntrustedCertificatesAllowed);
 
-    public Task<LdapAuthResult> AuthenticateAsync(
+    public async Task<LdapAuthResult> AuthenticateAsync(
         LdapSettings settings, string username, string password,
         CancellationToken cancellationToken = default)
-        // the library is synchronous; keep the blocking calls off the request thread
-        => Task.Run(() => Authenticate(settings, username, password), cancellationToken);
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var places = _places.GetOrAdd((settings.Host, settings.Port), _ => new SemaphoreSlim(MaxAttempts));
+        if (!places.Wait(0, CancellationToken.None))
+        {
+            return LdapAuthResult.Failed($"too many directory sign-ins are waiting for an answer already ({MaxAttempts}), "
+                + "so the directory was not asked");
+        }
 
-    private static LdapAuthResult Authenticate(LdapSettings settings, string username, string password)
+        using var deadline = new CancellationTokenSource(Timeout);
+        var token = deadline.Token;
+        // the library is synchronous and may block for long: a thread of its own, so that the pool
+        // every other request runs on loses none
+        Task<LdapAuthResult> attempt;
+        try
+        {
+            attempt = Task.Factory.StartNew(() =>
+            {
+                try
+                {
+                    return Authenticate(settings, username, password, token);
+                }
+                finally
+                {
+                    // not at the deadline: until here the thread and the socket are still in use
+                    places.Release();
+                }
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+        catch (TaskSchedulerException exception)
+        {
+            // the system gave no thread, so nothing above will ever run to give the place back
+            places.Release();
+            return LdapAuthResult.Failed($"no thread could be started to ask the directory: {exception.InnerException?.Message}");
+        }
+        try
+        {
+            return await attempt.WaitAsync(token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return NoAnswer();
+        }
+    }
+
+    private static LdapAuthResult NoAnswer() => LdapAuthResult.Failed(
+        "the directory did not answer in time, so this looks like the network or the directory itself: its name does "
+        + "not resolve, a firewall drops the connection, it is overloaded, or this port belongs to something else");
+
+    private static LdapAuthResult Authenticate(
+        LdapSettings settings, string username, string password, CancellationToken deadline)
     {
         if (!settings.Enabled)
         {
@@ -126,10 +212,19 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         }
 
         var connected = false;
+        var clock = Stopwatch.StartNew();
         try
         {
-            using var connection = Connect(settings);
+            // owned here, so that a connect that fails or times out closes its socket too
+            using var connection = new LdapConnection(new LdapDirectoryIdentifier(settings.Host, settings.Port))
+            {
+                AuthType = AuthType.Basic,
+                Timeout = Timeout,
+            };
+            Connect(connection, settings);
             connected = true;
+            // nobody waits for the result any more, so the password is not sent
+            deadline.ThrowIfCancellationRequested();
             return SignIn(connection, settings, username, new NetworkCredential(bindName, password))
                 with { CertificateVerified = ChecksCertificate(settings) };
         }
@@ -138,6 +233,12 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             if (exception.ErrorCode == InvalidCredentials)
             {
                 return LdapAuthResult.Failed("the directory rejected the credentials");
+            }
+            // libldap reports a connect or a handshake that ran out of time as "server down"
+            if (exception.ErrorCode is TimeLimit or LibldapTimeLimit
+                || (!connected && exception.ErrorCode == ServerDown && clock.Elapsed >= NetworkTimeout))
+            {
+                return NoAnswer();
             }
             if (!connected && exception.ErrorCode is ServerDown or ConnectError
                 && settings.Security != LdapSecurity.None && !OperatingSystem.IsWindows())
@@ -241,17 +342,19 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// Connects, checking the directory against the uploaded CA certificate when there is one.
     /// </summary>
     /// <remarks>
-    /// libldap takes trusted certificates only as files. The image's libldap is built on GnuTLS
-    /// and reads the folder when the TLS context is made; it is kept until the handshake is over so
-    /// that nothing here depends on that moment. One built on OpenSSL is untested. On Windows the certificate belongs in the system store; the
-    /// option does not exist there, and the connection is verified against that store as before.
+    /// libldap takes trusted certificates only as files. The image's libldap is built on GnuTLS and
+    /// reads the folder when the TLS context is made; it is kept until the handshake is over so that
+    /// nothing here depends on that moment. One built on OpenSSL is untested. On Windows the
+    /// certificate belongs in the system store; the option does not exist there, and the connection is
+    /// verified against that store as before.
     /// </remarks>
-    private static LdapConnection Connect(LdapSettings settings)
+    private static void Connect(LdapConnection connection, LdapSettings settings)
     {
         if (settings.CaCertificatePem is null || settings.Security == LdapSecurity.None
             || OperatingSystem.IsWindows())
         {
-            return Open(settings, trustedCertificates: null);
+            Open(connection, settings, trustedCertificates: null);
+            return;
         }
 
         // libldap skips a file it cannot read, and the sign-in would then blame the network
@@ -261,7 +364,7 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         try
         {
             File.WriteAllText(Path.Combine(folder.FullName, "ca.pem"), settings.CaCertificatePem);
-            return Open(settings, folder.FullName);
+            Open(connection, settings, folder.FullName);
         }
         finally
         {
@@ -269,13 +372,8 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         }
     }
 
-    private static LdapConnection Open(LdapSettings settings, string? trustedCertificates)
+    private static void Open(LdapConnection connection, LdapSettings settings, string? trustedCertificates)
     {
-        var connection = new LdapConnection(new LdapDirectoryIdentifier(settings.Host, settings.Port))
-        {
-            AuthType = AuthType.Basic,
-            Timeout = Timeout,
-        };
         connection.SessionOptions.ProtocolVersion = 3;
         // chasing a referral is another server's problem and another round trip mid-login
         connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
@@ -303,7 +401,6 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         {
             connection.SessionOptions.StartTransportLayerSecurity(null);
         }
-        return connection;
     }
 
     /// <summary>

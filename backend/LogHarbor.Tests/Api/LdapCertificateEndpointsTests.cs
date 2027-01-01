@@ -599,7 +599,7 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
         Assert.Equal(1, directory.Connections);
     }
 
-    // called directly: libldap itself waits on such a server for minutes, so Test never gets this far
+    // called directly: Test does not ask for an explanation when the directory never answered
     [Fact]
     public async Task ASilentServer_CannotHoldTheExplanationUp()
     {

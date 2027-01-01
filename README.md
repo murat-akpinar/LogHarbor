@@ -530,6 +530,7 @@ Environment variables (or `appsettings.json` under `LogHarbor:`):
 | `LogHarbor__ArchivePath` | `archive/` next to the database | Where compressed daily segments are written |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Seed the admin account on an empty user table. With `false`, an empty server is **open to anyone** until an account is created or LDAP is turned on |
 | `LogHarbor__AllowInsecureCookie` | `false` | Issue the session cookie without `Secure` so login works over plain HTTP (testing/LAN only; leave `false` behind an HTTPS proxy) |
+| `LDAPTLS_REQCERT`, `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`, `LDAPKEEPALIVE_IDLE`, `_INTERVAL`, `_PROBES` | set at startup | libldap's own settings for directory sign-in; a value you set is kept (see [docs/ldap.md](docs/ldap.md)) |
 | `LOGHARBOR_ADMIN_PASSWORD` | *(unset)* | Password of the first admin account. At least 8 characters, required on an empty database: without it the server does not start. Not read once an account exists |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(unset)* | When set, LogHarbor exports its own metrics (ingest rate, query latency, archive job duration, HTTP server metrics) to this OTLP endpoint; unset means self-telemetry is fully off |
 

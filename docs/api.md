@@ -506,6 +506,7 @@ POST /api/settings/ldap/test
   server started with "accept an untrusted certificate" on, whatever `settings` says.
   When TLS fails over the certificate, `detail` says why (issuer, expiry, name, none shown); for
   that the server connects to the directory once more, without credentials and for at most 5 s.
+  A directory that does not answer ends the request after about 10 s with that as its `detail`.
   `detail` names the reason a sign-in would fail — safe here and nowhere else, because
   this endpoint is admin-only. The login path answers 401 with none of it.
 
