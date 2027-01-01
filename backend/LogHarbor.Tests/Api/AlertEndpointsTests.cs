@@ -125,4 +125,70 @@ public sealed class AlertEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Contains("thresholdCount", await response.Content.ReadAsStringAsync());
     }
+
+    private const string HookPrefix = "https://example.com/"; // 20 characters
+
+    private static async Task AssertWebhookTooLong(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Must be at most 2048 characters.",
+            problem.GetProperty("errors").GetProperty("webhookUrl")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Create_WebhookUrlOver2048Characters_IsRefusedAndNotStored()
+    {
+        var response = await CreateAlertAsync(
+            await CreateSignalAsync(), new { webhookUrl = HookPrefix + new string('a', 2029) });
+
+        await AssertWebhookTooLong(response);
+        Assert.Empty((await _client.GetFromJsonAsync<JsonElement>("/api/alerts")).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Create_WebhookUrlOf2048Characters_IsKeptWhole()
+    {
+        var url = HookPrefix + new string('a', 2028);
+
+        var response = await CreateAlertAsync(await CreateSignalAsync(), new { webhookUrl = url });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(url,
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("webhookUrl").GetString());
+    }
+
+    [Fact]
+    public async Task Update_WebhookUrlOver2048Characters_IsRefusedAndTheOldOneKept()
+    {
+        var signalId = await CreateSignalAsync();
+        var created = await (await CreateAlertAsync(signalId, new { })).Content.ReadFromJsonAsync<JsonElement>();
+
+        var response = await _client.PutAsJsonAsync($"/api/alerts/{created.GetProperty("id").GetInt64()}", new
+        {
+            title = "renamed",
+            signalId,
+            thresholdCount = 1,
+            windowMinutes = 5,
+            webhookUrl = HookPrefix + new string('a', 2029),
+        });
+
+        await AssertWebhookTooLong(response);
+        var listed = await _client.GetFromJsonAsync<JsonElement>("/api/alerts");
+        Assert.Equal("https://example.com/hook", listed.EnumerateArray().Single().GetProperty("webhookUrl").GetString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("file:///etc/passwd")]
+    public async Task Create_WebhookUrlThatIsNotHttp_IsRefused(string? webhookUrl)
+    {
+        var response = await CreateAlertAsync(await CreateSignalAsync(), new { webhookUrl });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Must be an absolute http(s) URL.",
+            problem.GetProperty("errors").GetProperty("webhookUrl")[0].GetString());
+    }
 }

@@ -208,7 +208,9 @@ PUT    /api/alerts/{id}   same body  200: AlertRule | 404 | 400 (as above)
                           switching which of the two is sent moves the rule between them
 DELETE /api/alerts/{id}   204 | 404
 
-webhookUrl is validated as an absolute http(s) URL and otherwise unrestricted: an admin may
+webhookUrl is validated as an absolute http(s) URL of at most 2048 characters (longer is a 400 on
+`webhookUrl`; a longer one stored before this limit keeps working, but any edit to its rule,
+disabling it included, must supply a shorter URL) and otherwise unrestricted: an admin may
 point a rule at any address the server can reach, including hosts on its own network. That is
 deliberate — an internal Mattermost or a script on the LAN is the ordinary case, and an
 allow-list would break it for a threat the deployment already contains, since creating a rule

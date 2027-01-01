@@ -16,6 +16,10 @@ public static class AlertEndpoints
     /// remembers disabling.</summary>
     private const int MaxAcknowledgeMinutes = MaxWindowMinutes;
 
+    /// <summary>Far above any real hook, signed query strings included. Without a limit one rule could
+    /// carry megabytes, and every reading of the rule list would send them back.</summary>
+    private const int MaxWebhookUrlLength = 2048;
+
     private static readonly string[] PayloadFormats = ["generic", "slack", "discord"];
 
     private static readonly string[] Conditions = ["at-least", "silence"];
@@ -176,8 +180,12 @@ public static class AlertEndpoints
         {
             errors["windowMinutes"] = [$"Must be between 1 and {MaxWindowMinutes} minutes."];
         }
+        if (request.WebhookUrl?.Length > MaxWebhookUrlLength)
+        {
+            errors["webhookUrl"] = [$"Must be at most {MaxWebhookUrlLength} characters."];
+        }
         // http(s) only: a webhook target must never be a file path or another local scheme
-        if (!Uri.TryCreate(request.WebhookUrl, UriKind.Absolute, out var url)
+        else if (!Uri.TryCreate(request.WebhookUrl, UriKind.Absolute, out var url)
             || (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps))
         {
             errors["webhookUrl"] = ["Must be an absolute http(s) URL."];
