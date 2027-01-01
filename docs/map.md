@@ -163,4 +163,4 @@ New filter syntax         Core/Query -> docs/query-language.md + filter-guide.md
 New page                  pages/ -> App.tsx route -> NavBar -> i18n en.ts + tr.ts -> docs/frontend.md
 New config key            appsettings.json -> docs/architecture.md CONFIGURATION + docs/deployment.md, deployment_TR.md
 New user-visible string   i18n/en.ts and i18n/tr.ts, both, always
-Any of the above          todo.md item marked ✔ only after dotnet test + npm run test pass
+Any of the above          done only when dotnet test + npm run test pass

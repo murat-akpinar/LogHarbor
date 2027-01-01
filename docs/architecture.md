@@ -65,7 +65,7 @@ Self-telemetry:
   ingest rate and ingest request duration by source (clef/seq-raw/otlp), rejected
   ingestion requests by reason, event query duration, archive job duration.
   logharbor.ingest.duration doubles as the
-  tripwire for the parked write-path channel refactor (todo.md Phase 13).
+  tripwire for the parked write-path channel refactor.
   Exported via OTLP together with ASP.NET Core request metrics ONLY when
   OTEL_EXPORTER_OTLP_ENDPOINT is set — off by default, near-zero cost unlistened
 

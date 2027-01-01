@@ -223,7 +223,7 @@ public static class OtlpLogParser
     private static bool IsString(AnyValue? value) =>
         value?.ValueCase == AnyValue.ValueOneofCase.StringValue;
 
-    /// <summary>1-24 severity blocks map onto the six canonical levels (todo.md Phase 12-B);
+    /// <summary>1-24 severity blocks map onto the six canonical levels;
     /// 0/unspecified falls back to severity_text through the shared alias map.</summary>
     private static string MapSeverity(SeverityNumber number, string severityText) => (int)number switch
     {

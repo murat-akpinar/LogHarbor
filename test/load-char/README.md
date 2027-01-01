@@ -1,7 +1,7 @@
 # Load Characterization
 
 Answers one question with data: **does the ingestion write path need the
-background-channel refactor, or can it wait?** (todo.md Phase 13 — the
+background-channel refactor, or can it wait?** (The
 channel idea comes from architecture.md's "next step when volume grows".)
 
 Verdict from the 2026-07-18 run: **it can wait.** Numbers below.

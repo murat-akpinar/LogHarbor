@@ -23,7 +23,7 @@ public static class LogHarborMetrics
 
     /// <summary>One successful ingestion request (parse + write + broadcast), in milliseconds;
     /// tag "source" is "clef", "seq-raw" or "otlp". The tripwire for the parked write-path channel refactor:
-    /// its p99 degrading in a real deployment is the signal to revisit (todo.md Phase 13).</summary>
+    /// its p99 degrading in a real deployment is the signal to revisit.</summary>
     public static readonly Histogram<double> IngestDuration =
         Meter.CreateHistogram<double>("logharbor.ingest.duration", unit: "ms",
             description: "Successful ingestion request duration");
