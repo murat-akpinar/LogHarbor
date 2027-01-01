@@ -152,7 +152,7 @@ export function RequestsTab() {
         </label>
       </div>
 
-      <SectionBlock icon="analysis" title={t.dashboard.routes} meta={operations.error ? '—' : rows.length.toLocaleString(lang)}>
+      <SectionBlock icon="analysis" title={t.dashboard.routes} meta={operations.data && !operations.error ? rows.length.toLocaleString(lang) : '—'}>
         <Panel className="overflow-x-auto">
         {/* the failure belongs where the rows would have been: a red band above a table that
             still draws its header reads as a page-level problem beside an empty table */}

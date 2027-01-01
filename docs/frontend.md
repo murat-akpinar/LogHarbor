@@ -417,6 +417,12 @@ for seconds while it retries a failed request — so "still loading" and "nothin
 here" looked identical. The pulse lives on the one <tbody>, not on each cell,
 because test/perf-check counts how many elements animate at once.
 
+A number nobody has given yet is not 0. Until the first answer, and after a failure, a
+section's count and a tile read "—", a chart's chips carry no number, a tile compares
+nothing with the previous window, and a chart holds a skeleton as tall as its plot. The
+status stacks (dashboard and Requests tab) wait for every class they draw: a stack missing
+one reads as a complete one.
+
 --- LEVEL COLORS ---
 
 Colors come from theme tokens, not per-component Tailwind classes: --color-level-fatal,

@@ -80,7 +80,8 @@ const isShown = (text: string | RegExp) => screen.queryAllByText(text).length > 
 const isLoadingShown = () => document.querySelector('[data-skeleton]') !== null
 
 /** "No events in the selected range" and a count of 0 are answers, and there was none. */
-const isCalledEmpty = () => isShown(/^No .* range/) || isShown('0')
+const isCalledEmpty = () =>
+  isShown(/^No .* range/) || isShown('0') || isShown(/StatusCode property/) || isShown(/Elapsed property/)
 
 const PAGES: [string, ComponentType, string][] = [
   ['Dashboard', DashboardPage, '/'],
@@ -98,6 +99,14 @@ it.each(PAGES)('%s keeps the error on screen while the server refuses', async (_
   renderPage(Page, entry)
   await pass(8) // three retries take seven
   expect(await secondsWithout(() => isShown(SERVER_DOWN) && !isLoadingShown() && !isCalledEmpty())).toBe(0)
+})
+
+it.each(PAGES)('%s calls nothing empty while the first answer is on its way', async (_, Page, entry) => {
+  answer = neverAnswer
+  renderPage(Page, entry)
+  await pass(1)
+  expect(isLoadingShown()).toBe(true)
+  expect(isCalledEmpty()).toBe(false)
 })
 
 it.each(PAGES)('%s keeps the error on screen while the server never answers', async (_, Page, entry) => {

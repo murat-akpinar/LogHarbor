@@ -14,7 +14,7 @@ import { Card } from '../ui/Card'
 import { Panel } from '../ui/Panel'
 import { PillLink } from '../ui/PillLink'
 import { SeriesChip } from '../ui/SeriesChip'
-import { ErrorState } from '../ui/States'
+import { ErrorState, Skeleton } from '../ui/States'
 import { TrendLine } from '../Sparkline'
 import { TimeAxis } from '../TimeAxis'
 
@@ -28,7 +28,7 @@ import { TimeAxis } from '../TimeAxis'
  */
 export const TIMELINE_BUCKETS = 120
 
-/** What a lane shows when its request failed, as the tiles above it do. */
+/** What stands in for a number nobody has given, as in the tiles above. */
 const NO_ANSWER = '—'
 
 const VOLUME_HEIGHT_PX = 152
@@ -139,9 +139,18 @@ function Columns({ count, hovered, isBrushed, onHover, onPress, onClick, columnL
   )
 }
 
+/** The space a lane's plot will take, so the lanes below do not jump when it lands. */
+function PlotSkeleton({ height }: { height: number }) {
+  return (
+    <div style={{ height }}>
+      <Skeleton className="h-full w-full" />
+    </div>
+  )
+}
+
 interface ActivityTimelineProps {
-  /** Volume by level, one bucket per column. */
-  buckets: HistogramBucket[]
+  /** Volume by level, one bucket per column. Undefined until the request is answered. */
+  buckets: HistogramBucket[] | undefined
   /** The request failed and there is nothing to draw: its lane then says neither zero nor empty. */
   volumeFailed?: boolean
   latencyFailed?: boolean
@@ -167,7 +176,7 @@ interface ActivityTimelineProps {
  * (warnings, p95, 4xx), red is failure (errors, 5xx).
  */
 export function ActivityTimeline({
-  buckets,
+  buckets: volume,
   volumeFailed = false,
   latencyFailed = false,
   latency,
@@ -178,6 +187,7 @@ export function ActivityTimeline({
   fetching,
 }: ActivityTimelineProps) {
   const { t, lang } = useI18n()
+  const buckets = volume ?? []
   // the lane travels with the column so the readout can open over the plot the pointer is on,
   // while every lane draws the crosshair for the same column
   const [hovered, setHovered] = useState<{ index: number; lane: LaneName } | null>(null)
@@ -198,8 +208,12 @@ export function ActivityTimeline({
   const statusAnswers = Object.values(statusQueries)
   const statusError = statusAnswers.find((query) => query.error && !query.data)?.error
 
+  // all three or none: a stack missing a class that is still on its way reads as a complete one
+  const isStatusWaiting = statusAnswers.some((query) => !query.data)
+
   const statusSeries = STATUS_SERIES.map((entry) => ({
     ...entry,
+    isAnswered: statusQueries[entry.key].data !== undefined,
     data: (statusQueries[entry.key].data?.buckets ?? []).map((bucket) => sumLevels(bucket.counts)),
     dimmed: statusClass !== null && statusClass !== entry.key,
   }))
@@ -303,7 +317,7 @@ export function ActivityTimeline({
         status={statusSeries.map((series) => ({
           label: series.label,
           color: series.color,
-          count: series.data[index] ?? 0,
+          count: series.isAnswered ? (series.data[index] ?? 0) : NO_ANSWER,
         }))}
       />
     )
@@ -319,7 +333,7 @@ export function ActivityTimeline({
               key={key}
               color={color}
               label={label}
-              value={volumeFailed ? undefined : compact(total)}
+              value={volume ? compact(total) : undefined}
               pressed={levelPick === key}
               dimmed={levelPick !== null && levelPick !== key}
               onClick={() => setLevelPick(levelPick === key ? null : key)}
@@ -327,7 +341,9 @@ export function ActivityTimeline({
             />
           ))}
         >
-          {volumeTotal === 0 ? (
+          {!volume && !volumeFailed ? (
+            <PlotSkeleton height={VOLUME_HEIGHT_PX} />
+          ) : volumeTotal === 0 ? (
             <p className="py-4 text-sm text-fg-muted">
               {volumeFailed ? NO_ANSWER : pickedLabel ? t.dashboard.noneOfLevel(pickedLabel) : t.dashboard.noVolume}
             </p>
@@ -411,6 +427,8 @@ export function ActivityTimeline({
                 onPress={press}
               />
             </div>
+          ) : !latency && !latencyFailed ? (
+            <PlotSkeleton height={DURATION_HEIGHT_PX} />
           ) : (
             // "nothing here was timed" is a different answer from "everything was quick"
             <p className="py-4 text-sm text-fg-muted">{latencyFailed ? NO_ANSWER : t.dashboard.nothingTimed}</p>
@@ -420,12 +438,12 @@ export function ActivityTimeline({
         <Lane
           label={t.requests.title}
           action={<PillLink to={statusClass ? `/performance?status=${statusClass}` : '/performance'}>{t.dashboard.viewAll}</PillLink>}
-          chips={statusSeries.map(({ key, label, color, data, dimmed }) => (
+          chips={statusSeries.map(({ key, label, color, data, dimmed, isAnswered }) => (
             <SeriesChip
               key={key}
               color={color}
               label={label}
-              value={statusError ? undefined : compact(data.reduce((a, b) => a + b, 0))}
+              value={statusError || !isAnswered ? undefined : compact(data.reduce((a, b) => a + b, 0))}
               pressed={statusClass === key}
               dimmed={dimmed}
               onClick={() => setStatusClass(statusClass === key ? null : key)}
@@ -438,6 +456,8 @@ export function ActivityTimeline({
               message={statusError.message}
               onRetry={() => statusAnswers.forEach((query) => void query.refetch())}
             />
+          ) : isStatusWaiting ? (
+            <PlotSkeleton height={STATUS_HEIGHT_PX} />
           ) : statusTotal > 0 ? (
             <div className="relative">
               <div
@@ -499,7 +519,7 @@ interface TimelineTooltipProps {
   counts: HistogramBucket['counts'] | undefined
   avgMs: number | null
   p95Ms: number | null
-  status: { label: string; color: string; count: number }[]
+  status: { label: string; color: string; count: number | string }[]
 }
 
 /**
@@ -524,12 +544,12 @@ function TimelineTooltip({ index, columns, start, counts, avgMs, p95Ms, status }
 
         <div className="flex items-center justify-between gap-2 py-0.5">
           <span className="text-fg-muted">{t.dashboard.total}</span>
-          <span className="tabular font-semibold text-fg">{counts ? sumLevels(counts) : 0}</span>
+          <span className="tabular font-semibold text-fg">{counts ? sumLevels(counts) : NO_ANSWER}</span>
         </div>
         {ALERT_LEVELS.map((level) => (
           <div key={level} className="flex items-center gap-2 py-0.5">
             <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ backgroundColor: LEVEL_HEX[level] }} />
-            <span className="tabular font-semibold text-fg">{counts?.[level] ?? 0}</span>
+            <span className="tabular font-semibold text-fg">{counts?.[level] ?? NO_ANSWER}</span>
             <span className="text-fg-muted">{level}</span>
           </div>
         ))}

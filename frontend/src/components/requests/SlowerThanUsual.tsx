@@ -32,7 +32,7 @@ export function SlowerThanUsual() {
     <SectionBlock
       icon="analysis"
       title={t.analysis.slowerThanUsual}
-      meta={slow.error ? '—' : (slow.data?.operations.length ?? 0).toLocaleString(lang)}
+      meta={slow.data && !slow.error ? slow.data.operations.length.toLocaleString(lang) : '—'}
     >
       <Panel className="overflow-x-auto">
         {slow.error ? (

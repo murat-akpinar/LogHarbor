@@ -137,6 +137,19 @@ it('narrows the table and the chart to one status code', async () => {
   expect(screen.getByRole('button', { name: /5xx/ }).getAttribute('aria-pressed')).toBe('false')
 })
 
+it.each([
+  ['on its way', () => new Promise<never>(() => {}), null],
+  ['refused', () => Promise.reject(new Error('code is out of reach')), 'code is out of reach'],
+])('does not say there are no status codes when the chart of one code is %s', async (_, ask, shown) => {
+  vi.mocked(getHistogram).mockImplementation((params) =>
+    params.filter === 'StatusCode = 502' ? ask() : histogram(params))
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: /502/ }))
+
+  if (shown) expect(await screen.findByText(shown)).toBeDefined()
+  expect(screen.queryByText(/StatusCode property/)).toBeNull()
+})
+
 // the requests that fail are logged by an exception handler that has a path and no verb. They
 // reach their route now, and the row has to say so without inventing a method.
 it('shows a route row that carries no verb', async () => {

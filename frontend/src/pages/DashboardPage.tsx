@@ -213,13 +213,13 @@ export function DashboardPage() {
           icon="events"
           trend={eventTrend}
           trendColor={SERIES.volume}
-          delta={percentChange(total, previousSummary.data?.total ?? 0)}
+          delta={summary.data ? percentChange(total, previousSummary.data?.total ?? 0) : null}
           index={0}
           help={
             <HelpLines
               lines={[
                 help.events.what,
-                help.events.reading(total.toLocaleString(lang), errors.toLocaleString(lang)),
+                summary.data && help.events.reading(total.toLocaleString(lang), errors.toLocaleString(lang)),
                 help.delta,
               ]}
             />
@@ -232,14 +232,14 @@ export function DashboardPage() {
           plate="error"
           trend={errorTrend}
           trendColor={SERIES.errors}
-          delta={percentChange(errors, previousErrors)}
+          delta={summary.data ? percentChange(errors, previousErrors) : null}
           upIsBad
           index={1}
           help={
             <HelpLines
               lines={[
                 help.errorRate.what,
-                help.errorRate.reading(errors.toLocaleString(lang), total.toLocaleString(lang)),
+                summary.data && help.errorRate.reading(errors.toLocaleString(lang), total.toLocaleString(lang)),
                 help.errorRate.note,
                 help.delta,
               ]}
@@ -302,7 +302,7 @@ export function DashboardPage() {
           </div>
         )}
         <ActivityTimeline
-          buckets={histogram.data?.buckets ?? []}
+          buckets={histogram.data?.buckets}
           volumeFailed={histogram.error !== null && !histogram.data}
           latencyFailed={latency.error !== null && !latency.data}
           latency={latency.data}

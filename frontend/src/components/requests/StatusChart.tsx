@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useHistogram, usePropertyValues } from '../../hooks/useStats'
 import { Card } from '../ui/Card'
 import { SeriesChip } from '../ui/SeriesChip'
-import { ErrorState } from '../ui/States'
+import { ErrorState, Skeleton } from '../ui/States'
 import { LEVELS } from '../../lib/levels'
 import { STATUS_COLOR, STATUS_FILTERS, STATUS_PROPERTY, STATUS_SERIES, statusClassOf, statusFilter } from '../../lib/status'
 import type { StatusSelection } from '../../lib/status'
@@ -61,7 +61,9 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
   const codes = usePropertyValues({ from, to, property: STATUS_PROPERTY, limit: CODE_LIMIT })
   // a request that failed is not a window with no status codes in it, and the hint below says
   // exactly that — so the failure has to be told apart from the emptiness it looks like
-  const failure = queries.ok.error ?? queries.client.error ?? queries.server.error
+  const drawn = [queries.ok, queries.client, queries.server, ...(code === null ? [] : [codeHistogram])]
+  const failure = drawn.find((query) => query.error)?.error
+  const isWaiting = drawn.some((query) => !query.data)
 
   const classSeries = STATUS_SERIES.map((entry) => ({
     ...entry,
@@ -103,9 +105,9 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
             key={key}
             color={color}
             label={label}
-            // no count while the request for it is failing: a chip reading 0 is a claim about
-            // the data, and there is no data
-            value={failure ? undefined : compact(data.reduce((a, b) => a + b, 0))}
+            // no count while the request for it is failing or unanswered: a chip reading 0 is a
+            // claim about the data, and there is no data
+            value={failure || !queries[key].data ? undefined : compact(data.reduce((a, b) => a + b, 0))}
             pressed={pressed}
             dimmed={dimmed}
             onClick={() => onSelect(pressed ? null : { kind: 'class', value: key })}
@@ -153,12 +155,14 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
           className="mt-3"
           message={failure.message}
           onRetry={() => {
-            void queries.ok.refetch()
-            void queries.client.refetch()
-            void queries.server.refetch()
+            drawn.forEach((query) => void query.refetch())
             void codes.refetch()
           }}
         />
+      ) : isWaiting ? (
+        <div className="mt-3" style={{ height: PLOT_HEIGHT_PX }}>
+          <Skeleton className="h-full w-full" />
+        </div>
       ) : grandTotal > 0 ? (
         <>
           <div className="mt-3">

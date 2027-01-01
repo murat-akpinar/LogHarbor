@@ -219,6 +219,30 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('No errors in the selected range.')).toBeNull()
   })
 
+  it('compares nothing with the window before while the current one is on its way', async () => {
+    const cutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString()
+    vi.mocked(stats.getSummary).mockImplementation(({ to }) =>
+      to < cutoff ? Promise.resolve(SUMMARY) : new Promise(() => {}))
+    const { container } = renderPage()
+
+    expect(await screen.findByText('Order {OrderId} failed')).toBeDefined()
+    expect(container.textContent).not.toContain('vs previous period')
+
+    screen.getAllByRole('button', { name: 'What is this?' })[1].focus()
+    expect((await screen.findByRole('tooltip')).textContent).not.toContain('0 of 0 events')
+  })
+
+  it('reads no count off a column for the requests that are still on their way', async () => {
+    vi.mocked(stats.getHistogram).mockImplementation(({ filter }) =>
+      filter ? new Promise(() => {}) : Promise.resolve(VOLUME as Awaited<ReturnType<typeof stats.getHistogram>>))
+    renderPage()
+
+    fireEvent.mouseEnter((await screen.findAllByRole('button', { name: /events$/ }))[0])
+    const readout = (await screen.findByText('Total')).closest('.w-52')!
+    expect(readout.textContent).toContain('5xx—')
+    expect(readout.textContent).toContain('Total150')
+  })
+
   // the alarm deck shows nothing when all is well, so its silence has to be explained
   it('says so when the alert rules could not be read', async () => {
     vi.mocked(alertsApi.getAlerts).mockRejectedValue(new Error('alerts are out of reach'))
@@ -246,6 +270,7 @@ describe('DashboardPage', () => {
 
   // isolating a level that has nothing in it is the same hole, reached from a populated range
   it('says which level is empty when one is isolated to nothing', async () => {
+    stub.histogram = { buckets: [{ start: BUCKET_START, counts: { Verbose: 0, Debug: 0, Information: 133, Warning: 57, Error: 10, Fatal: 0 } }] }
     renderPage()
     const fatal = await screen.findByRole('button', { name: /Fatal/ })
     fatal.click()

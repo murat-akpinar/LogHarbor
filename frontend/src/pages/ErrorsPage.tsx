@@ -42,7 +42,7 @@ function ExceptionsTable() {
   const total = rows.reduce((sum, row) => sum + row.count, 0)
 
   return (
-    <SectionBlock icon="exceptions" title={t.exceptions.title} meta={exceptions.error ? '—' : rows.length.toLocaleString(lang)}>
+    <SectionBlock icon="exceptions" title={t.exceptions.title} meta={exceptions.data && !exceptions.error ? rows.length.toLocaleString(lang) : '—'}>
       {exceptions.data && (
         <p className="mb-3 px-2 pt-1 text-xl font-semibold text-fg">{t.exceptions.headline(total)}</p>
       )}

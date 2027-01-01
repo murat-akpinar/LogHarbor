@@ -60,7 +60,7 @@ function ServicesOverview() {
       <SectionBlock
         icon="services"
         title={t.services.logTraffic}
-        meta={services.error ? '—' : (services.data?.services.length ?? 0).toLocaleString(lang)}
+        meta={services.data && !services.error ? services.data.services.length.toLocaleString(lang) : '—'}
       >
         <Panel className="overflow-x-auto">
         {services.error ? (
