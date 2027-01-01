@@ -14,7 +14,7 @@ import { Highlighted } from './Highlighted'
 import { CopyButton } from './detail/CopyButton'
 import { PropertyRows } from './detail/PropertyRows'
 import { StackTrace } from './detail/StackTrace'
-import type { Json } from './JsonTree'
+import { REDACTED, type Json } from './JsonTree'
 
 interface EventDetailProps {
   event: Event
@@ -145,7 +145,9 @@ export function EventDetail({
   const chips = IDENTITY_KEYS.flatMap((key) => {
     const value = properties[key]
     if (value === undefined || value === null || typeof value === 'object') return []
-    return [{ key, value, text: String(value) }]
+    // every redacted value is the same placeholder: a filter on it finds the redactions, not this user
+    const redacted = value === REDACTED
+    return [{ key, value, text: String(value), redacted, filterable: hasLiteral(value) && !redacted }]
   })
 
   function lookAround() {
@@ -208,18 +210,18 @@ export function EventDetail({
 
         {chips.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {chips.map(({ key, value, text }) => (
+            {chips.map(({ key, value, text, redacted, filterable }) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => onFilter?.(propertyEquals(key, value))}
-                disabled={!onFilter || !hasLiteral(value)}
+                disabled={!onFilter || !filterable}
                 aria-label={`${key}: ${visibleText(text)}`}
-                title={onFilter && hasLiteral(value) ? t.detail.filterBy(key) : undefined}
+                title={onFilter && filterable ? t.detail.filterBy(key) : undefined}
                 className="rounded-full border border-border bg-surface-inset px-2 py-0.5 font-mono text-xs transition-all duration-200 enabled:hover:border-accent/40 enabled:hover:bg-accent/10 enabled:hover:text-accent"
               >
                 <span className="text-fg-subtle">{key}: </span>
-                <span className="text-fg">{visibleText(text)}</span>
+                <span className={redacted ? 'text-level-warning' : 'text-fg'}>{visibleText(text)}</span>
               </button>
             ))}
           </div>

@@ -27,9 +27,9 @@ The value is **replaced, not deleted**:
 The key survives on purpose. "This request carried no Authorization header" and
 "it did, and this server refused to keep it" are different facts, and a missing
 key tells the first while meaning the second. The event detail draws the
-placeholder in the warning colour and offers no filter action on that row — every
-redacted row holds the same text, so filtering by it would select the redactions
-rather than anything about the event.
+placeholder in the warning colour and offers no filter action on that row or on
+its chip above the list — every redacted value is the same text, so filtering by it
+would select the redactions rather than anything about the event.
 
 --- THE MESSAGE, TOO ---
 

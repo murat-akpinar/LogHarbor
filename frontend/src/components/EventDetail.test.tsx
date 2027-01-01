@@ -181,6 +181,21 @@ it('marks a redacted value instead of showing it as an ordinary string', () => {
   expect(screen.queryByLabelText('Filter by Password')).toBeNull()
 })
 
+it('marks a redacted identity chip and offers no filter for it', () => {
+  const onFilter = vi.fn()
+  renderDetail({ ...base, properties: '{"UserId":"[redacted]","Service":"checkout"}' }, { onFilter })
+
+  const chip = screen.getByRole('button', { name: 'UserId: [redacted]' })
+  chip.click()
+  expect(onFilter).not.toHaveBeenCalled()
+  expect(chip.getAttribute('title')).toBeNull()
+  expect(chip.lastElementChild!.className).toContain('text-level-warning')
+
+  // the chip beside it still filters
+  screen.getByRole('button', { name: 'Service: checkout' }).click()
+  expect(onFilter).toHaveBeenCalledWith("Service = 'checkout'")
+})
+
 it('keeps the raw JSON collapsed until asked for', () => {
   renderDetail(base)
   const details = screen.getByText('Raw JSON').closest('details')
