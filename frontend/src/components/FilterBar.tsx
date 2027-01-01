@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { chipLabel, compileChips, parseChips, type Chip } from '../lib/filterChips'
-import { displayName } from '../lib/serviceMap'
+import { displayValue } from '../lib/serviceMap'
 import { MAX_LINE } from '../lib/visibleText'
 import { useDismiss } from '../hooks/useDismiss'
 import { useI18n } from '../i18n'
@@ -16,7 +16,7 @@ interface FilterBarProps {
 export function FilterBar({ initialText = '', onCommit }: FilterBarProps) {
   const { t } = useI18n()
   // a value picked from the suggestions is an event's own text, of any length; the chip keeps it exact
-  const shownLabel = (chip: Chip) => displayName(chipLabel(chip, t.filters.ops), MAX_LINE)
+  const shownLabel = (chip: Chip) => displayValue(chipLabel(chip, t.filters.ops), MAX_LINE)
   const parsed = parseChips(initialText)
   const [chips, setChips] = useState<Chip[]>(parsed ?? [])
   // typed text is checked by the server first, and chips can change while it is

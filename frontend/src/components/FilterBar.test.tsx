@@ -75,7 +75,7 @@ function bar(initialText = '') {
   return onCommit
 }
 
-const box = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Type a filter' })
+const box = () => screen.getByRole<HTMLTextAreaElement>('combobox', { name: 'Type a filter' })
 const type = (text: string) => fireEvent.change(box(), { target: { value: text } })
 const enter = () => fireEvent.submit(box().closest('form')!)
 
@@ -316,15 +316,125 @@ it('cuts a very long value on its chip, and filters by the whole of it', () => {
   expect(onCommit.mock.lastCall![0] === filter).toBe(true)
 })
 
+// "Open in Events" brings a statement as it was written, over several lines. \r\n and \n are both
+// stored as sent, and the filter compares exactly
+const STATEMENT = 'SELECT Id\r\nFROM Orders\nWHERE Id = 1'
+
+it('shows a value of several lines as a chip on one line', () => {
+  bar(`commandText = '${STATEMENT}'`)
+
+  expect(screen.getByRole('button', { name: 'commandText is SELECT Id FROM Orders WHERE Id = 1' })).toBeDefined()
+})
+
+it('keeps the line breaks of a query when another part of it is edited', async () => {
+  const onCommit = bar(`commandText = '${STATEMENT}'`)
+  fireEvent.click(screen.getByText('Edit as query'))
+
+  const shown = box().value
+  expect(shown).toBe("commandText = 'SELECT Id\nFROM Orders\nWHERE Id = 1'")
+  type(shown.replace('Id = 1', 'Id = 2'))
+  enter()
+
+  await waitFor(() =>
+    expect(onCommit).toHaveBeenLastCalledWith("commandText = 'SELECT Id\r\nFROM Orders\nWHERE Id = 2'"))
+})
+
+it('keeps the line breaks of a value when it is edited in the chip editor', () => {
+  const onCommit = bar(`commandText = '${STATEMENT}'`)
+  fireEvent.click(screen.getByRole('button', { name: /^commandText is/ }))
+
+  const value = screen.getByPlaceholderText<HTMLTextAreaElement>('value…')
+  fireEvent.change(value, { target: { value: value.value.replace('Id = 1', 'Id = 2') } })
+  fireEvent.keyDown(value, { key: 'Enter' })
+
+  expect(onCommit).toHaveBeenLastCalledWith("commandText = 'SELECT Id\r\nFROM Orders\nWHERE Id = 2'")
+})
+
+it('keeps the line breaks of a message text when it is edited in the chip editor', () => {
+  const onCommit = bar("'first\r\nsecond'")
+  fireEvent.click(screen.getByRole('button', { name: '"first second"' }))
+
+  const text = screen.getByDisplayValue<HTMLTextAreaElement>(/first/)
+  fireEvent.change(text, { target: { value: `${text.value}s` } })
+  fireEvent.keyDown(text, { key: 'Enter' })
+
+  expect(onCommit).toHaveBeenLastCalledWith("'first\r\nseconds'")
+})
+
+// a raw string in the sender's code often starts and ends its statement with a line break
+it.each(['\r\nSELECT 1\r\n', 'SELECT 1 '])('keeps the space around the value %j when only the operator changes', (value) => {
+  const onCommit = bar(`commandText = '${value}'`)
+  fireEvent.click(screen.getByRole('button', { name: /^commandText is/ }))
+  fireEvent.click(screen.getByText('is not'))
+  fireEvent.click(screen.getByText('Add'))
+
+  expect(onCommit).toHaveBeenLastCalledWith(`commandText <> '${value}'`)
+})
+
+it('keeps the space around a message text that is applied again', () => {
+  const onCommit = bar("'\nfirst '")
+  fireEvent.click(screen.getByRole('button', { name: /first/ }))
+  fireEvent.click(screen.getByText('Add'))
+
+  expect(onCommit).toHaveBeenLastCalledWith("'\nfirst '")
+})
+
+it('drops the space copied along with a trace id', () => {
+  const onCommit = bar()
+  fireEvent.click(screen.getByText('+ Add filter'))
+  fireEvent.click(screen.getByText('Trace id'))
+  fireEvent.change(screen.getByPlaceholderText('value…'), { target: { value: ' 0af7651916cd43dd8448eb211c80319c\n' } })
+  fireEvent.click(screen.getByText('Add'))
+
+  expect(onCommit).toHaveBeenLastCalledWith("@TraceId = '0af7651916cd43dd8448eb211c80319c'")
+})
+
+it('lists an earlier filter of several lines with its words apart', async () => {
+  bar()
+  type("X = 'a\nb'")
+  enter()
+  await screen.findByRole('button', { name: 'X is a b' })
+  act(() => box().focus())
+
+  await waitFor(() => expect(options()).toEqual(["X = 'a b'"]))
+})
+
+it('applies the filter on Enter, and starts a line on Shift+Enter', async () => {
+  const onCommit = bar()
+  type("User = 'a'")
+
+  // not prevented: the browser puts the line break in
+  expect(fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })).toBe(true)
+  // Enter that only confirms what an input method is composing
+  expect(fireEvent.keyDown(box(), { key: 'Enter', isComposing: true })).toBe(true)
+  expect(validateFilter).not.toHaveBeenCalled()
+
+  expect(fireEvent.keyDown(box(), { key: 'Enter' })).toBe(false)
+  await waitFor(() => expect(onCommit).toHaveBeenLastCalledWith("User = 'a'"))
+})
+
+it('completes at the caret when \\r\\n stands before it', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ["'murat'"] })
+  const onCommit = bar("(A = 'x\r\ny' or B = 2)")
+
+  type("(A = 'x\ny' or B = 2) and User = mur")
+  await waitFor(() => expect(options()).toEqual(['murat']))
+  fireEvent.mouseDown(screen.getByText('murat'))
+  enter()
+
+  await waitFor(() =>
+    expect(onCommit).toHaveBeenLastCalledWith("(A = 'x\r\ny' or B = 2) and User = 'murat'"))
+})
+
 it('leaves Enter to the filter until a suggestion is picked', async () => {
   vi.mocked(suggest).mockResolvedValue({ suggestions: ['TimeoutMs'] })
-  bar()
+  const onCommit = bar()
 
   type('timeout')
   await screen.findByText('TimeoutMs')
-  // not prevented, so the browser goes on to submit the form
-  expect(fireEvent.keyDown(box(), { key: 'Enter' })).toBe(true)
-  expect(box().value).toBe('timeout')
+  fireEvent.keyDown(box(), { key: 'Enter' })
+
+  await waitFor(() => expect(onCommit).toHaveBeenLastCalledWith("'timeout'"))
 })
 
 it('suggests only names the query language can read', async () => {

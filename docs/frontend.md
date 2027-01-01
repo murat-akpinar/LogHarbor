@@ -106,6 +106,10 @@ Filter bar (components/FilterBar.tsx): chips, "+ Add filter", and a box that is 
   The server checks the text first; a mistake is named under the box and the text stays. An
   answer that arrives after the box was replaced is dropped.
   A chip keeps a value as it was written, so `X = true` does not become `X = 'true'`.
+  The boxes that take a filter or a value (ui/FilterInput.tsx) hold several lines: Enter applies,
+  Shift+Enter starts a line. An edit leaves the other line breaks as they were sent, \r\n or \n
+  (lib/lineBreaks.ts), because the filter compares exactly, and spaces at
+  the ends of a value stay too. Chips and lists show a line break as a space.
 Autocomplete: the field, then the operator, then the value, by where the cursor is
   (lib/suggestContext.ts). Inside an open quoted text only that text is completed: anything
   else would close it, and an event's value would run as a condition. For the same reason it
@@ -117,7 +121,7 @@ Autocomplete: the field, then the operator, then the value, by where the cursor 
   go into the filter as such; the quotes are shown only where they tell the text '42' from
   the number 42. After = and <> a picked value replaces the quotes that are already typed, so the
   number goes in without it; like and contains take a text only. Values, earlier filters
-  and chips are shown without control and direction characters (displayName in
+  and chips are shown without control and direction characters (displayValue in
   lib/serviceMap.ts), and a chip is one line of at most 1000 of them; the filter uses the
   exact value.
 Export: JSON/CSV links next to the time range picker build a GET /api/events/export

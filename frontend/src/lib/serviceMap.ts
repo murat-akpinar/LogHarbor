@@ -56,6 +56,11 @@ export function displayName(name: string, maxLength = MAX_NAME): string {
   return name.slice(0, maxLength * 2).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').slice(0, maxLength)
 }
 
+/** displayName for a value or a filter: it can be several lines, and their words stay apart. */
+export function displayValue(text: string, maxLength = MAX_NAME): string {
+  return displayName(text.slice(0, maxLength * 2).replace(/[\r\n\t]+/g, ' '), maxLength)
+}
+
 const serviceName = (span: SpanRecord) => (span.service && displayName(span.service)) || NO_SERVICE
 
 /** What an outgoing call went to, when nothing on the far end reported a span of its own. */

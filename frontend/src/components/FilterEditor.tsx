@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { suggest } from '../api/events'
 import { LEVELS } from '../lib/levels'
-import { displayName } from '../lib/serviceMap'
+import { displayName, displayValue } from '../lib/serviceMap'
 import {
   ID_OPS, LEVEL_OPS, STRING_OPS, isFieldName, literalLabel, literalText, nullableBuiltin, quoteScalar,
   type Chip, type FieldOp,
 } from '../lib/filterChips'
 import { useI18n } from '../i18n'
 import { Button } from './ui/Button'
+import { FilterInput } from './ui/FilterInput'
 import { Input } from './ui/Input'
 
 const POPOVER =
@@ -103,19 +104,16 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
 
   // Message → plain full-text chip
   if (field === 'Message') {
-    const submit = () => value.trim() && onSubmit({ kind: 'text', text: value.trim() })
+    const submit = () => value.trim() && onSubmit({ kind: 'text', text: value })
     return (
       <div className={POPOVER}>
         <Header label={t.filters.messageContains} onBack={() => setField(null)} />
-        <Input
+        <FilterInput
           autoFocus
-          mono
           placeholder={t.filters.textPlaceholder}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') submit()
-          }}
+          onEdit={setValue}
+          onEnter={submit}
           className="mb-2 w-full"
         />
         <Actions onCancel={onCancel} onSubmit={submit} disabled={!value.trim()} />
@@ -149,8 +147,11 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
 
   const ops =
     field === '@Level' ? LEVEL_OPS : field === '@TraceId' || field === '@SpanId' ? ID_OPS : STRING_OPS
+  // a stored value can start or end with a space or a line break, and the filter compares exactly;
+  // an id never does, so there they came along with the copy
+  const exact = ops === ID_OPS ? value.trim() : value
   const submitField = () =>
-    value.trim() && onSubmit({ kind: 'field', field, op, value: value.trim(), ...(literal && { literal }) })
+    value.trim() && onSubmit({ kind: 'field', field, op, value: exact, ...(literal && { literal }) })
   const pick = (candidate: string) => {
     setValue(literalText(candidate))
     setLiteral(candidate)
@@ -219,13 +220,12 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
         </div>
       ) : (
         <>
-          <Input
+          <FilterInput
             autoFocus
-            mono
             placeholder={t.filters.valuePlaceholder}
             value={value}
-            onChange={(e) => {
-              setValue(e.target.value)
+            onEdit={(next) => {
+              setValue(next)
               setLiteral(undefined)
               setValueHighlight(-1)
               setValueListHidden(false)
@@ -241,15 +241,12 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
                 // the list, not the whole editor: closing both would lose the typed value
                 e.preventDefault()
                 setValueListHidden(true)
-              } else if (e.key === 'Enter') {
-                if (valueHighlight >= 0 && valueSuggestions[valueHighlight] !== undefined) {
-                  e.preventDefault()
-                  pick(valueSuggestions[valueHighlight])
-                } else {
-                  submitField()
-                }
+              } else if (e.key === 'Enter' && valueSuggestions[valueHighlight] !== undefined) {
+                e.preventDefault()
+                pick(valueSuggestions[valueHighlight])
               }
             }}
+            onEnter={submitField}
             className="mb-1 w-full"
             role="combobox"
             aria-expanded={valueSuggestions.length > 0}
@@ -277,7 +274,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
                     }`}
                   >
                     {/* shown clean, picked as stored so that it matches */}
-                    {displayName(literalLabel(candidate))}
+                    {displayValue(literalLabel(candidate))}
                   </button>
                 </li>
               ))}

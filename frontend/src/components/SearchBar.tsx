@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { validateFilter } from '../api/events'
 import { typedFilter } from '../lib/filterChips'
-import { displayName } from '../lib/serviceMap'
+import { displayValue } from '../lib/serviceMap'
+import { boxText } from '../lib/lineBreaks'
 import { getSuggestContext } from '../lib/suggestContext'
 import { completion, findSuggestions, stillFitting, suggestionLabel } from '../lib/suggestions'
 import type { Found } from '../lib/suggestions'
 import { useAuthStatus } from '../hooks/useAuth'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { useI18n } from '../i18n'
-import { Input } from './ui/Input'
+import { FilterInput } from './ui/FilterInput'
 
 const SUGGEST_DEBOUNCE_MS = 150
 const HISTORY_MAX = 10
@@ -37,7 +38,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
   const { data: account } = useAuthStatus()
   const [history, setHistory] = useLocalStorage<string[]>(`${HISTORY_KEY}.${account?.username ?? ''}`, [])
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   // the answer to a check belongs to the box that asked: opening a trace or switching to the
   // query puts another one here, and what was typed in this one is no longer wanted
   const isGone = useRef(false)
@@ -100,10 +101,11 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
     const before = text.slice(0, context.replaceFrom) + completion(context, value, after)
     const caret = before.length
     edit(before + after, caret)
-    requestAnimationFrame(() => input.setSelectionRange(caret, caret))
+    const shownCaret = boxText(before).length
+    requestAnimationFrame(() => input.setSelectionRange(shownCaret, shownCaret))
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (suggestions.length === 0) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
@@ -151,15 +153,15 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
 
   return (
     <form onSubmit={handleSubmit} className="relative w-full">
-      <Input
+      <FilterInput
         ref={inputRef}
         id="event-search"
-        type="text"
         value={text}
-        onChange={(event) => {
-          edit(event.target.value, event.target.selectionStart ?? event.target.value.length)
+        onEdit={(next, caret) => {
+          edit(next, caret)
           setIsHistoryOpen(true)
         }}
+        onEnter={() => inputRef.current?.form?.requestSubmit()}
         onKeyDown={handleKeyDown}
         onFocus={() => setIsHistoryOpen(true)}
         // already focused after a filter was applied: a click is how the list is asked for again
@@ -172,7 +174,6 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
         }
         placeholder={t.filters.typePlaceholder}
         aria-label={t.filters.typeFilter}
-        mono
         className="w-full"
         // read-only, not disabled: disabling takes the focus away between one filter and the next
         readOnly={isValidating}
@@ -198,7 +199,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
                 }`}
               >
                 {/* events' own text: shown clean, put in the filter as stored so that it matches */}
-                {displayName(suggestionLabel(context, suggestion))}
+                {displayValue(suggestionLabel(context, suggestion))}
               </button>
             </li>
           ))}
@@ -217,7 +218,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
                 }}
                 className="block w-full truncate px-3 py-1.5 text-left font-mono text-fg-muted hover:bg-surface-hover"
               >
-                {displayName(entry)}
+                {displayValue(entry)}
               </button>
             </li>
           ))}
