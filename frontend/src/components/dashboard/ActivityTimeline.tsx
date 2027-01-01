@@ -14,6 +14,7 @@ import { Card } from '../ui/Card'
 import { Panel } from '../ui/Panel'
 import { PillLink } from '../ui/PillLink'
 import { SeriesChip } from '../ui/SeriesChip'
+import { ErrorState } from '../ui/States'
 import { TrendLine } from '../Sparkline'
 import { TimeAxis } from '../TimeAxis'
 
@@ -26,6 +27,9 @@ import { TimeAxis } from '../TimeAxis'
  * to 1px for the same reason — at this width 2px eats a fifth of every bar.
  */
 export const TIMELINE_BUCKETS = 120
+
+/** What a lane shows when its request failed, as the tiles above it do. */
+const NO_ANSWER = '—'
 
 const VOLUME_HEIGHT_PX = 152
 const DURATION_HEIGHT_PX = 72
@@ -138,6 +142,9 @@ function Columns({ count, hovered, isBrushed, onHover, onPress, onClick, columnL
 interface ActivityTimelineProps {
   /** Volume by level, one bucket per column. */
   buckets: HistogramBucket[]
+  /** The request failed and there is nothing to draw: its lane then says neither zero nor empty. */
+  volumeFailed?: boolean
+  latencyFailed?: boolean
   latency: LatencyOverview | undefined
   from: string
   to: string
@@ -161,6 +168,8 @@ interface ActivityTimelineProps {
  */
 export function ActivityTimeline({
   buckets,
+  volumeFailed = false,
+  latencyFailed = false,
   latency,
   from,
   to,
@@ -185,6 +194,9 @@ export function ActivityTimeline({
     client: useHistogram({ ...shared, filter: STATUS_FILTERS.client }),
     server: useHistogram({ ...shared, filter: STATUS_FILTERS.server }),
   }
+
+  const statusAnswers = Object.values(statusQueries)
+  const statusError = statusAnswers.find((query) => query.error && !query.data)?.error
 
   const statusSeries = STATUS_SERIES.map((entry) => ({
     ...entry,
@@ -307,7 +319,7 @@ export function ActivityTimeline({
               key={key}
               color={color}
               label={label}
-              value={compact(total)}
+              value={volumeFailed ? undefined : compact(total)}
               pressed={levelPick === key}
               dimmed={levelPick !== null && levelPick !== key}
               onClick={() => setLevelPick(levelPick === key ? null : key)}
@@ -317,7 +329,7 @@ export function ActivityTimeline({
         >
           {volumeTotal === 0 ? (
             <p className="py-4 text-sm text-fg-muted">
-              {pickedLabel ? t.dashboard.noneOfLevel(pickedLabel) : t.dashboard.noVolume}
+              {volumeFailed ? NO_ANSWER : pickedLabel ? t.dashboard.noneOfLevel(pickedLabel) : t.dashboard.noVolume}
             </p>
           ) : (
           <div className="relative">
@@ -401,7 +413,7 @@ export function ActivityTimeline({
             </div>
           ) : (
             // "nothing here was timed" is a different answer from "everything was quick"
-            <p className="py-4 text-sm text-fg-muted">{t.dashboard.nothingTimed}</p>
+            <p className="py-4 text-sm text-fg-muted">{latencyFailed ? NO_ANSWER : t.dashboard.nothingTimed}</p>
           )}
         </Lane>
 
@@ -413,7 +425,7 @@ export function ActivityTimeline({
               key={key}
               color={color}
               label={label}
-              value={compact(data.reduce((a, b) => a + b, 0))}
+              value={statusError ? undefined : compact(data.reduce((a, b) => a + b, 0))}
               pressed={statusClass === key}
               dimmed={dimmed}
               onClick={() => setStatusClass(statusClass === key ? null : key)}
@@ -421,7 +433,12 @@ export function ActivityTimeline({
             />
           ))}
         >
-          {statusTotal > 0 ? (
+          {statusError ? (
+            <ErrorState
+              message={statusError.message}
+              onRetry={() => statusAnswers.forEach((query) => void query.refetch())}
+            />
+          ) : statusTotal > 0 ? (
             <div className="relative">
               <div
                 className={`flex min-w-0 items-end ${COLUMN_GAP}`}

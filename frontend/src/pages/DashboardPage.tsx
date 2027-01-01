@@ -303,6 +303,8 @@ export function DashboardPage() {
         )}
         <ActivityTimeline
           buckets={histogram.data?.buckets ?? []}
+          volumeFailed={histogram.error !== null && !histogram.data}
+          latencyFailed={latency.error !== null && !latency.data}
           latency={latency.data}
           from={range.from}
           to={range.to}

@@ -1,108 +1,96 @@
+import { useContext, useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import type { UseQueryResult } from '@tanstack/react-query'
 import { getFindings, getHeatmap, getHistogram, getIngestRejections, getIngestionLag, getLatency, getOperations, getPropertyValues, getQueries, getServices, getServiceStatus, getSlowOperations, getSummary, getTopErrors, getTopExceptions, getTraffic, getUserActivity } from '../api/stats'
 import type { StatsRangeParams, TrafficParams } from '../api/stats'
+import { TimeRangeContext } from './useLiveRange'
+import { useStandingError } from './useStandingError'
 
-// refetch keeps the previous render instead of flashing a skeleton (dataviz interaction rules)
-const KEEP_PREVIOUS = { placeholderData: keepPreviousData }
+type StatsQuery<T> = Pick<
+  UseQueryResult<T>,
+  'data' | 'error' | 'isPending' | 'isLoading' | 'isFetching' | 'isPlaceholderData' | 'refetch'
+>
+
+/**
+ * Every number on the stats pages. A moved window keeps the numbers of the last one until its own
+ * arrive, instead of flashing a skeleton (dataviz interaction rules), but not past a failure: with
+ * the server down they would pass for current ones.
+ */
+function useStatsQuery<T>(
+  name: string,
+  params: object,
+  request: () => Promise<T>,
+  options?: { enabled?: boolean; refetchInterval?: number },
+): StatsQuery<T> {
+  // without a provider there is no window that rolls
+  const chosen = useContext(TimeRangeContext)?.chosen
+  const asked = JSON.stringify({ ...params, from: undefined, to: undefined })
+  // a new object for each question and each pick, so what was asked before is told apart
+  const search = useMemo(() => ({ asked, chosen }), [asked, chosen])
+  const { failure, watch } = useStandingError(search)
+  const window = JSON.stringify(params)
+
+  const query = useQuery({
+    queryKey: ['stats', name, params],
+    queryFn: () => watch(window, request),
+    placeholderData: keepPreviousData,
+    ...options,
+  })
+
+  const isWaiting = query.isPending || query.isPlaceholderData
+  // in the window that failed first a retry may still make it good, and the numbers stay until then
+  if (!isWaiting || !failure || failure.window === window) return query
+  return { ...query, data: undefined, error: failure.error, isPending: false, isLoading: false, isPlaceholderData: false }
+}
 
 /** `enabled` is for the series a chart only draws sometimes: a disabled query costs no request. */
 export function useHistogram(params: StatsRangeParams & { buckets: number }, options?: { enabled?: boolean }) {
-  return useQuery({
-    queryKey: ['stats', 'histogram', params],
-    queryFn: () => getHistogram(params),
-    enabled: options?.enabled,
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('histogram', params, () => getHistogram(params), options)
 }
 
 export function usePropertyValues(params: StatsRangeParams & { property: string; limit?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'property-values', params],
-    queryFn: () => getPropertyValues(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('property-values', params, () => getPropertyValues(params))
 }
 
 export function useHeatmap(params: StatsRangeParams) {
-  return useQuery({
-    queryKey: ['stats', 'heatmap', params],
-    queryFn: () => getHeatmap(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('heatmap', params, () => getHeatmap(params))
 }
 
 export function useSummary(params: StatsRangeParams) {
-  return useQuery({
-    queryKey: ['stats', 'summary', params],
-    queryFn: () => getSummary(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('summary', params, () => getSummary(params))
 }
 
 export function useIngestionLag(params: StatsRangeParams & { lateAfterSeconds?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'ingestion-lag', params],
-    queryFn: () => getIngestionLag(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('ingestion-lag', params, () => getIngestionLag(params))
 }
 
 export function useLatency(params: StatsRangeParams & { buckets: number }) {
-  return useQuery({
-    queryKey: ['stats', 'latency', params],
-    queryFn: () => getLatency(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('latency', params, () => getLatency(params))
 }
 
 /** Rejections are an operator concern, not a live metric: a slower poll is plenty. */
 export function useIngestRejections(days = 7) {
-  return useQuery({
-    queryKey: ['stats', 'ingest-rejections', days],
-    queryFn: () => getIngestRejections({ days }),
-    refetchInterval: 60_000,
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('ingest-rejections', { days }, () => getIngestRejections({ days }), { refetchInterval: 60_000 })
 }
 
 export function useTopErrors(params: StatsRangeParams & { limit?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'top-errors', params],
-    queryFn: () => getTopErrors(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('top-errors', params, () => getTopErrors(params))
 }
 
 export function useTopExceptions(params: StatsRangeParams & { limit?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'top-exceptions', params],
-    queryFn: () => getTopExceptions(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('top-exceptions', params, () => getTopExceptions(params))
 }
 
 export function useServices(params: StatsRangeParams & { limit?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'services', params],
-    queryFn: () => getServices(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('services', params, () => getServices(params))
 }
 
 export function useTraffic(params: TrafficParams) {
-  return useQuery({
-    queryKey: ['stats', 'traffic', params],
-    queryFn: () => getTraffic(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('traffic', params, () => getTraffic(params))
 }
 
 export function useServiceStatus(params: StatsRangeParams & { staleMinutes?: number; limit?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'service-status', params],
-    queryFn: () => getServiceStatus(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('service-status', params, () => getServiceStatus(params))
 }
 
 export function useOperations(
@@ -113,43 +101,23 @@ export function useOperations(
     trendBuckets?: number
   },
 ) {
-  return useQuery({
-    queryKey: ['stats', 'operations', params],
-    queryFn: () => getOperations(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('operations', params, () => getOperations(params))
 }
 
 export function useUserActivity(
   params: StatsRangeParams & { property?: string; limit?: number; trendBuckets?: number },
 ) {
-  return useQuery({
-    queryKey: ['stats', 'user-activity', params],
-    queryFn: () => getUserActivity(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('user-activity', params, () => getUserActivity(params))
 }
 
 export function useQueries(params: StatsRangeParams & { property?: string; durationProperty?: string; limit?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'queries', params],
-    queryFn: () => getQueries(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('queries', params, () => getQueries(params))
 }
 
 export function useSlowOperations(params: StatsRangeParams & { limit?: number }) {
-  return useQuery({
-    queryKey: ['stats', 'slow-operations', params],
-    queryFn: () => getSlowOperations(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('slow-operations', params, () => getSlowOperations(params))
 }
 
 export function useFindings(params: { from: string; to: string }) {
-  return useQuery({
-    queryKey: ['stats', 'findings', params],
-    queryFn: () => getFindings(params),
-    ...KEEP_PREVIOUS,
-  })
+  return useStatsQuery('findings', params, () => getFindings(params))
 }

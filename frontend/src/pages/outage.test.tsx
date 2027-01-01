@@ -1,0 +1,172 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ComponentType } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { LanguageProvider } from '../i18n'
+import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
+import { shouldRetry } from '../api/client'
+import { DashboardPage } from './DashboardPage'
+import { ErrorsPage } from './ErrorsPage'
+import { PerformancePage } from './PerformancePage'
+import { ServicesPage } from './ServicesPage'
+import { UsersPage } from './UsersPage'
+
+const SERVER_DOWN = 'Request failed: 502'
+const TIMED_OUT = /30 seconds/
+
+type Answer = (url: string, signal: AbortSignal) => Promise<Response>
+
+const refuse: Answer = async () => new Response('', { status: 502 })
+const neverAnswer: Answer = (_, signal) =>
+  new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+const answerWithUser = (name: string): Answer => async () =>
+  Response.json({ users: [{ value: name, total: 33, errorCount: 3, lastSeen: '2027-01-02T09:59:00.000Z', trend: [] }] })
+
+let answer: Answer
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  // the start of a window, so a test knows when the next one comes
+  vi.setSystemTime('2027-01-02T10:00:00Z')
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => answer(url, init.signal!))
+  // the real one runs on a clock that fake timers do not move
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms)
+    return controller.signal
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+function renderPage(Page: ComponentType, entry = '/') {
+  localStorage.setItem('logharbor-lang', 'en')
+  const client = new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } })
+  render(
+    <QueryClientProvider client={client}>
+      <LanguageProvider>
+        <TimeRangeProvider>
+          <MemoryRouter initialEntries={[entry]}><Page /></MemoryRouter>
+        </TimeRangeProvider>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+}
+
+/** In steps, because nothing renders inside one act: a window that came and went would never be asked for. */
+async function pass(seconds: number) {
+  for (let second = 0; second < seconds; second++) await act(() => vi.advanceTimersByTimeAsync(1_000))
+}
+
+/** How many of the next 30 seconds did not look like this. */
+async function secondsWithout(isAsExpected: () => boolean) {
+  let missed = 0
+  for (let second = 0; second < 30; second++) {
+    if (!isAsExpected()) missed++
+    await pass(1)
+  }
+  return missed
+}
+
+const isShown = (text: string | RegExp) => screen.queryAllByText(text).length > 0
+const isLoadingShown = () => document.querySelector('[data-skeleton]') !== null
+
+/** "No events in the selected range" and a count of 0 are answers, and there was none. */
+const isCalledEmpty = () => isShown(/^No .* range/) || isShown('0')
+
+const PAGES: [string, ComponentType, string][] = [
+  ['Dashboard', DashboardPage, '/'],
+  ['Errors', ErrorsPage, '/errors'],
+  ['Performance, requests', PerformancePage, '/performance'],
+  ['Performance, queries', PerformancePage, '/performance?tab=queries'],
+  ['Services', ServicesPage, '/services'],
+  ['Users', UsersPage, '/users'],
+]
+
+// The live window moves every 10 seconds and each move is a new query, which knows nothing of the
+// error of the last one.
+it.each(PAGES)('%s keeps the error on screen while the server refuses', async (_, Page, entry) => {
+  answer = refuse
+  renderPage(Page, entry)
+  await pass(8) // three retries take seven
+  expect(await secondsWithout(() => isShown(SERVER_DOWN) && !isLoadingShown() && !isCalledEmpty())).toBe(0)
+})
+
+it.each(PAGES)('%s keeps the error on screen while the server never answers', async (_, Page, entry) => {
+  answer = neverAnswer
+  renderPage(Page, entry)
+  await pass(31)
+  expect(await secondsWithout(() => isShown(TIMED_OUT) && !isLoadingShown())).toBe(0)
+})
+
+it.each([
+  ['Dashboard', DashboardPage],
+  ['Users', UsersPage],
+])('%s does not put the numbers from before the failure back on screen', async (_, Page) => {
+  answer = (url, signal) => (url.includes('user-activity') ? answerWithUser('alice') : refuse)(url, signal)
+  renderPage(Page)
+  await pass(5)
+  expect(isShown('alice')).toBe(true)
+
+  answer = refuse
+  await pass(14) // the window moves after five, and its retries take seven
+  expect(await secondsWithout(() => isShown(SERVER_DOWN) && !isShown('alice'))).toBe(0)
+})
+
+it('keeps the numbers through a failure that a retry makes good', async () => {
+  answer = answerWithUser('alice')
+  renderPage(UsersPage)
+  await pass(9)
+  let refusals = 0
+  answer = (url, signal) => (refusals++ === 0 ? refuse(url, signal) : answerWithUser('alice')(url, signal))
+  expect(await secondsWithout(() => isShown('alice') && !isShown(SERVER_DOWN))).toBe(0)
+  expect(refusals).toBeGreaterThan(1)
+})
+
+it('drops the error once the server answers, whatever an older window still reports', async () => {
+  answer = refuse
+  renderPage(UsersPage)
+  await pass(9)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+
+  answer = neverAnswer // the window at 10 s, which gives up at 40 s
+  await pass(5)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+  answer = answerWithUser('alice')
+  await pass(8)
+  expect(isShown('alice')).toBe(true)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+
+  await pass(17)
+  answer = neverAnswer // from the window at 40 s on: that is waiting, not failed
+  expect(await secondsWithout(() => isShown('alice') && !isShown(TIMED_OUT))).toBe(0)
+})
+
+it.each([
+  ['property', () => {
+    const input = screen.getByLabelText('Group by property')
+    fireEvent.change(input, { target: { value: 'Tenant' } })
+    fireEvent.submit(input)
+  }],
+  ['window', () => fireEvent.click(screen.getByRole('button', { name: /live/i }))],
+])('does not carry the error over to another %s', async (_, change) => {
+  answer = refuse
+  renderPage(UsersPage)
+  await pass(9)
+  answer = neverAnswer
+  await pass(5)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+
+  change()
+  await pass(1)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+  expect(isLoadingShown()).toBe(true)
+})

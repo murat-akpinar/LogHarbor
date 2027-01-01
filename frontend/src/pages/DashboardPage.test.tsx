@@ -201,6 +201,17 @@ describe('DashboardPage', () => {
     }
   })
 
+  it('says so when only the requests of the timeline could not be read', async () => {
+    vi.mocked(stats.getHistogram).mockImplementation(async ({ filter }) => {
+      if (filter) throw new Error('status codes are out of reach')
+      return VOLUME as Awaited<ReturnType<typeof stats.getHistogram>>
+    })
+    renderPage()
+
+    expect(await screen.findByText('status codes are out of reach')).toBeDefined()
+    expect(screen.queryByText(/StatusCode property/)).toBeNull()
+  })
+
   it('does not call a panel empty while its answer is on the way', () => {
     vi.mocked(stats.getTopErrors).mockReturnValue(new Promise(() => {}))
     renderPage()
