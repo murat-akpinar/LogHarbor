@@ -261,7 +261,7 @@ it('says what the colours and lines of the map mean', async () => {
     '✓ Green: failed earlier in this range, works again',
     'Other colours: tell applications apart',
     'Thicker line: more calls',
-    'Dashed box: outside system, sends no traces',
+    'Dashed box: sends no traces itself (e.g. a database)',
     'Moving dot: a request that just arrived; red and stopping short where a call failed',
   ])
 })

@@ -380,7 +380,7 @@ export const en = {
     legendRecovered: 'Green: failed earlier in this range, works again',
     legendColors: 'Other colours: tell applications apart',
     legendThick: 'Thicker line: more calls',
-    legendDashed: 'Dashed box: outside system, sends no traces',
+    legendDashed: 'Dashed box: sends no traces itself (e.g. a database)',
     legendDot: 'Moving dot: a request that just arrived; red and stopping short where a call failed',
     calls: (name: string, calls: string, failed: string, recovered: boolean) =>
       `${name}: ${calls} calls, ${failed} failed${recovered ? ', working again' : ''}`,

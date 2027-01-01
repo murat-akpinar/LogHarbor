@@ -374,7 +374,7 @@ export const tr: Messages = {
     legendRecovered: 'Yeşil: bu aralıkta hata aldı, şimdi çalışıyor',
     legendColors: 'Diğer renkler: uygulamaları ayırır',
     legendThick: 'Kalın çizgi: daha çok çağrı',
-    legendDashed: 'Kesik çizgili kutu: iz göndermeyen dış sistem',
+    legendDashed: 'Kesik çizgili kutu: kendisi iz göndermeyen sistem (ör. veritabanı)',
     legendDot: 'Hareketli nokta: yeni gelen istek; çağrı hatalıysa kırmızı olur ve varmadan durur',
     calls: (name: string, calls: string, failed: string, recovered: boolean) =>
       `${name}: ${calls} çağrı, ${failed} hatalı${recovered ? ', şimdi çalışıyor' : ''}`,
