@@ -2,8 +2,8 @@
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-1a1a1a?style=flat-square&labelColor=1a1a1a&color=8a6f3a)](LICENSE)
 [![Built with Claude Code](https://img.shields.io/badge/built%20with-Claude%20Code-1a1a1a?style=flat-square&labelColor=1a1a1a&color=d8b66b)](https://claude.com/claude-code)
-[![Status](https://img.shields.io/badge/status-active-1a1a1a?style=flat-square&labelColor=1a1a1a&color=4a9e6b)](https://github.com)
-[![.NET](https://img.shields.io/badge/.NET-8.0-1a1a1a?style=flat-square&labelColor=1a1a1a&color=512bd4)](https://dotnet.microsoft.com)
+[![Status](https://img.shields.io/badge/status-active-1a1a1a?style=flat-square&labelColor=1a1a1a&color=4a9e6b)](https://github.com/murat-akpinar/LogHarbor)
+[![.NET](https://img.shields.io/badge/.NET-10.0-1a1a1a?style=flat-square&labelColor=1a1a1a&color=512bd4)](https://dotnet.microsoft.com)
 [![React](https://img.shields.io/badge/React-19-1a1a1a?style=flat-square&labelColor=1a1a1a&color=61dafb)](https://react.dev)
 [![SQLite](https://img.shields.io/badge/SQLite-JSON1%20%2B%20FTS5-1a1a1a?style=flat-square&labelColor=1a1a1a&color=003b57)](https://www.sqlite.org)
 [![Docker](https://img.shields.io/badge/docker-ready-1a1a1a?style=flat-square&labelColor=1a1a1a&color=2496ed&logo=docker&logoColor=fff)](https://www.docker.com)
@@ -15,11 +15,11 @@ serves a web UI for search, live tail, dashboards and alerts.
 <p align="center">
   <a href="images/Dashboard.png">
     <img src="images/logharbor-tour.gif" width="860"
-         alt="Dashboard, live events, requests, exceptions and analysis, in one pass">
+         alt="Dashboard, live events, errors and performance, in one pass">
   </a>
 </p>
-<p align="center"><sub>Dashboard → Events → Requests → Exceptions → Analysis, on a live
-instance. Click for a full-size still.</sub></p>
+<p align="center"><sub>Dashboard → Events → Errors → Performance, with
+sample data. Click for a full-size still.</sub></p>
 
 *[Türkçe README](README_TR.md)*
 
@@ -38,7 +38,7 @@ container, sign in, create a key, see your first log line on screen.
 - **Users**: activity per user id
 - **Live traffic map**: every traced request on one map as it happens, per application
 - **Traces**: follow one request across services; OTLP spans render as a waterfall
-- **Alerts**: webhook when a signal matches N events — or a dead man's switch when one
+- **Alerts**: webhook when a filter or signal matches N events — or a dead man's switch when one
   goes silent; Slack / Discord / generic payloads
 - **Archive**: old events compressed to daily Brotli segments, hydrated back on demand
 - **Seq wire-compatible**: existing Seq sinks ingest into LogHarbor unchanged — both of
@@ -218,7 +218,7 @@ header, sign-in and live tail can answer `403`. Caddy passes it by default; ngin
 
 ## Quick start (from source)
 
-Requires .NET 10 SDK and Node 22+.
+Requires .NET 10 SDK and Node 22.13+ (the Docker image builds on Node 26).
 
 ```bash
 # terminal 1 — backend on :5000 (Swagger UI at /swagger, behind the admin session)
@@ -240,7 +240,7 @@ Tests:
 
 ```bash
 dotnet test backend
-cd frontend && npm run build && npm run lint
+cd frontend && npm test && npm run build && npm run lint
 ```
 
 ---
@@ -271,16 +271,18 @@ Information blue, Warning amber, Error red, Fatal rose.
 
 ### Dashboard (`/`)
 
-The page to leave open on a second monitor. Four sections: **Activity** (Events and Errors
-cards — a big figure, its breakdown and a stacked histogram each), **Errors & performance** (top errors,
-top exceptions, slowest operations), **Services & users**, and an **hour-of-day × day-of-week
+The page to leave open on a second monitor. A row of figures (events, error rate, average and p95
+latency, active services), then four sections: **Activity** (volume, duration and requests on one
+time axis), **Errors & performance** (top errors, top exceptions, busiest routes, slowest
+operations), **Services & users**, and an **hour-of-day × day-of-week
 heatmap** that shows when your system is actually busy.
 
 Click a histogram bar to open Events for that slice; drag across the histogram to zoom into a
 narrower window (that also pauses Live). Every card links to the page it summarises.
 
-One panel appears only when it has something to say: **Ingestion rejected**, at the top, for
-requests LogHarbor turned away in the last 7 days. Those events are not in any chart below —
+Two panels appear at the top only when they have something to say. **Worth a look** names what
+changed without any rule asking for it: an operation that got slower, a service that went quiet.
+**Ingestion rejected** counts requests LogHarbor turned away in the last 7 days. Those events are not in any chart below —
 they were never stored — so this is the one place they show up.
 
 ### Events (`/events`)
@@ -376,10 +378,10 @@ and string ids correctly.
 
 ### Alerts (`/alerts`)
 
-A rule is a signal plus a condition plus a webhook, evaluated once a minute:
+A rule is a filter, its own or a saved signal's, plus a condition and a webhook, evaluated once a minute:
 
-- **at-least** — fire when the signal matches N events within the window.
-- **silence** (dead man's switch) — fire when a signal that *was* alive produces nothing for a
+- **at-least** — fire when the filter matches N events within the window.
+- **silence** (dead man's switch) — fire when a filter that *was* alive produces nothing for a
   whole window. This is what watches heartbeats: a service that stops logging, a probe that
   dies, a host that goes away.
 

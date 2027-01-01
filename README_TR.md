@@ -2,8 +2,8 @@
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-1a1a1a?style=flat-square&labelColor=1a1a1a&color=8a6f3a)](LICENSE)
 [![Built with Claude Code](https://img.shields.io/badge/built%20with-Claude%20Code-1a1a1a?style=flat-square&labelColor=1a1a1a&color=d8b66b)](https://claude.com/claude-code)
-[![Status](https://img.shields.io/badge/status-active-1a1a1a?style=flat-square&labelColor=1a1a1a&color=4a9e6b)](https://github.com)
-[![.NET](https://img.shields.io/badge/.NET-8.0-1a1a1a?style=flat-square&labelColor=1a1a1a&color=512bd4)](https://dotnet.microsoft.com)
+[![Status](https://img.shields.io/badge/status-active-1a1a1a?style=flat-square&labelColor=1a1a1a&color=4a9e6b)](https://github.com/murat-akpinar/LogHarbor)
+[![.NET](https://img.shields.io/badge/.NET-10.0-1a1a1a?style=flat-square&labelColor=1a1a1a&color=512bd4)](https://dotnet.microsoft.com)
 [![React](https://img.shields.io/badge/React-19-1a1a1a?style=flat-square&labelColor=1a1a1a&color=61dafb)](https://react.dev)
 [![SQLite](https://img.shields.io/badge/SQLite-JSON1%20%2B%20FTS5-1a1a1a?style=flat-square&labelColor=1a1a1a&color=003b57)](https://www.sqlite.org)
 [![Docker](https://img.shields.io/badge/docker-ready-1a1a1a?style=flat-square&labelColor=1a1a1a&color=2496ed&logo=docker&logoColor=fff)](https://www.docker.com)
@@ -15,11 +15,11 @@ canlı akış, panolar ve uyarılar için bir web arayüzü sunar.
 <p align="center">
   <a href="images/Dashboard.png">
     <img src="images/logharbor-tour.gif" width="860"
-         alt="Pano, canlı olaylar, istekler, istisnalar ve analiz, tek geçişte">
+         alt="Panel, canlı olaylar, hatalar ve performans, tek geçişte">
   </a>
 </p>
-<p align="center"><sub>Pano → Olaylar → İstekler → İstisnalar → Analiz, çalışan bir kurulum
-üzerinde. Tam boy görüntü için tıkla.</sub></p>
+<p align="center"><sub>Panel → Olaylar → Hatalar → Performans, örnek verilerle.
+Tam boy görüntü için tıkla.</sub></p>
 
 *[English README](README.md)*
 
@@ -28,8 +28,8 @@ başlat, giriş yap, anahtar oluştur, ilk log satırını ekranda gör.
 
 - **Arama**: Seq benzeri filtre dili (`@Level = 'Error' and Elapsed > 500`)
 - **Canlı akış (live tail)**: SignalR üzerinden, filtre sunucu tarafında uygulanır
-- **Signal**: kaydedilmiş filtreler, tek tıkla açılıp kapanır
-- **Pano**: seviye histogramı, özet kartları, yoğunluk haritası
+- **Sinyaller**: kaydedilmiş filtreler, tek tıkla açılıp kapanır
+- **Panel**: seviye histogramı, özet kartları, yoğunluk haritası
 - **Hatalar**: mesaj şablonuna göre gruplanmış en sık hatalar ve arkalarındaki istisnalar,
   kaynak konumlarıyla
 - **Performans**: istekler (uç noktalar + durum kodları), maliyete göre SQL sorguları ve kendi
@@ -38,7 +38,7 @@ başlat, giriş yap, anahtar oluştur, ilk log satırını ekranda gör.
 - **Kullanıcılar**: kullanıcı id'si başına etkinlik
 - **Canlı trafik haritası**: izlenen bütün istekler olurken tek haritada, uygulama bazında
 - **Trace**: bir isteği servisler arasında izle; OTLP span'leri waterfall olarak çizilir
-- **Uyarı**: bir signal belirlenen sürede N olayı yakalarsa webhook — ya da bir signal
+- **Uyarılar**: bir filtre ya da sinyal belirlenen sürede N olayı yakalarsa webhook — ya da
   sustuğunda dead man's switch; Slack / Discord / generic gövde
 - **Arşiv**: eski olaylar günlük Brotli parçalarına sıkıştırılır, istendiğinde geri açılır
 - **Seq uyumlu**: mevcut Seq sink'leri LogHarbor'a olduğu gibi log gönderebilir — Seq'in
@@ -217,7 +217,7 @@ başlık iletilmezse giriş ve canlı akış `403` dönebilir. Caddy bunu kendil
 
 ## Hızlı başlangıç (kaynaktan)
 
-.NET 10 SDK ve Node 22+ gerekir.
+.NET 10 SDK ve Node 22.13+ gerekir (Docker imajı Node 26 ile derlenir).
 
 ```bash
 # terminal 1 — backend :5000 (Swagger arayüzü /swagger, yönetici oturumunun arkasında)
@@ -240,7 +240,7 @@ Testler:
 
 ```bash
 dotnet test backend
-cd frontend && npm run build && npm run lint
+cd frontend && npm test && npm run build && npm run lint
 ```
 
 ---
@@ -272,17 +272,19 @@ camgöbeği, Information mavi, Warning amber, Error kırmızı, Fatal gül.
 
 ### Panel (`/`)
 
-İkinci ekranda açık bırakılacak sayfa. Dört bölüm: **Etkinlik** (Olaylar ve Hatalar kartları —
-her biri büyük bir rakam, kırılımı ve yığılmış histogramı), **Hatalar ve performans** (en sık hatalar, en sık
-istisnalar, en yavaş işlemler), **Servisler ve kullanıcılar**, ve sistemin gerçekte ne zaman
+İkinci ekranda açık bırakılacak sayfa. Üstte bir sıra rakam (olaylar, hata oranı,
+ortalama ve p95 gecikme, aktif servisler), altında dört bölüm: **Etkinlik** (olay sayısı, süre ve
+istekler tek zaman ekseninde), **Hatalar ve performans** (en sık hatalar, en sık istisnalar, en
+yoğun rotalar, en yavaş işlemler), **Servisler ve kullanıcılar**, ve sistemin gerçekte ne zaman
 yoğun olduğunu gösteren **saat × haftanın günü yoğunluk haritası**.
 
 Histogramda bir çubuğa tıklayınca o dilim Olaylar'da açılır; histogram üzerinde sürükleyerek
 daha dar bir pencereye yakınlaşırsın (bu aynı zamanda Canlı'yı durdurur). Her kart özetlediği
 sayfaya bağlanır.
 
-Bir panel yalnızca söyleyecek sözü varken çıkar: en üstteki **Reddedilen toplama**, son 7
-günde LogHarbor'un geri çevirdiği istekler için. O olaylar aşağıdaki hiçbir grafikte yok —
+En üstte iki panel yalnızca söyleyecek sözü varken çıkar. **Bakmaya değer**, kural yazılmadan
+bulunan değişiklikleri söyler: yavaşlayan bir işlem, susan bir servis. **Reddedilen toplama**, son
+7 günde LogHarbor'un geri çevirdiği istekleri sayar. O olaylar aşağıdaki hiçbir grafikte yok —
 hiç kaydedilmediler — dolayısıyla görünecekleri tek yer burası.
 
 ### Olaylar (`/events`)
@@ -379,10 +381,10 @@ bağlantılar sayısal ve metin id'leri doğru işler.
 
 ### Uyarılar (`/alerts`)
 
-Bir kural = sinyal + koşul + webhook; dakikada bir değerlendirilir:
+Bir kural = filtre (kendi filtresi ya da kayıtlı bir sinyal) + koşul + webhook; dakikada bir değerlendirilir:
 
-- **at-least** — sinyal pencere içinde N olay yakalarsa tetikler.
-- **silence** (ölü adam düğmesi) — bir zamanlar *canlı olan* bir sinyal tam bir pencere boyunca
+- **at-least** — filtre pencere içinde N olay yakalarsa tetikler.
+- **silence** (ölü adam düğmesi) — bir zamanlar *canlı olan* bir filtre tam bir pencere boyunca
   hiçbir şey üretmezse tetikler. Nabız izleyen budur: log basmayı bırakan bir servis, ölen bir
   prob, kaybolan bir makine.
 

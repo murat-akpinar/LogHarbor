@@ -1,7 +1,7 @@
 # readme-tour
 
 Records `images/logharbor-tour.gif`, the animation at the top of the README: Dashboard →
-Events → Requests → Exceptions → Analysis, driven through the real nav links.
+Events → Errors → Performance, driven through the real nav links.
 
 It borrows Playwright and the event seeder from [`../perf-check`](../perf-check), so install
 happens there:
