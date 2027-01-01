@@ -150,7 +150,8 @@ function splitTopLevelAnd(text: string): string[] | null {
   if (/^\s*not\b/i.test(s)) return null
   const unmask = (p: string) =>
     p.replace(new RegExp(`${PLACEHOLDER}(\\d+)${PLACEHOLDER}`, 'g'), (_, i) => masked[Number(i)])
-  return s.split(/\s+and\s+/i).map(unmask)
+  // from the first space of a run only: trying each one freezes the tab on a very long run
+  return s.split(/(?<!\s)\s+and\s+/i).map(unmask)
 }
 
 function parsePart(part: string): Chip | null {

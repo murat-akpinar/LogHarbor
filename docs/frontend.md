@@ -113,7 +113,8 @@ Filter bar (components/FilterBar.tsx): chips, "+ Add filter", and a box that is 
 Autocomplete: the field, then the operator, then the value, by where the cursor is
   (lib/suggestContext.ts). Inside an open quoted text only that text is completed: anything
   else would close it, and an event's value would run as a condition. For the same reason it
-  is completed only at its end, with nothing or its closing quote after the cursor. Built-in fields,
+  is completed only at its end, with nothing or its closing quote after the cursor. A filter over
+  10,000 characters gets no suggestions: the server refuses it anyway. Built-in fields,
   operators and levels come from lib/suggestions.ts, the rest from /api/search/suggest. Names
   the query language cannot read are left out: they come from events and could spell a
   condition of their own. Arrow keys pick, Enter takes a picked one and otherwise applies

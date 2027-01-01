@@ -61,4 +61,28 @@ describe('getSuggestContext', () => {
     expect(at("A = 'x'")).toBeNull()
     expect(at('Elapsed > 5')).toBeNull()
   })
+
+  // an event's value can be this long, and this runs on every key
+  it.each([
+    ['one word', 'a'.repeat(100_000)],
+    ['a closed value', `P = '${'a'.repeat(100_000)}'`],
+    ['an open text', `'${'a'.repeat(100_000)}`],
+    ['comparisons without a space', `${'A='.repeat(50_000)}(`],
+  ])('does not freeze on a very long filter: %s', (_, text) => {
+    const started = performance.now()
+    at(text)
+    expect(performance.now() - started).toBeLessThan(1000)
+  }, 60_000)
+
+  // the same start-of-name check that keeps a long word fast
+  it.each(['1UserId = ', '1UserId=an', "1UserId = 'an", '.UserId = '])(
+    'does not take the end of a word for a field: %s', (text) => expect(at(text)).toBeNull())
+
+  it('still completes a long filter the server would accept', () => {
+    expect(at(`P = '${'a'.repeat(9_000)}' and Us`)).toEqual({ mode: 'property', prefix: 'Us', replaceFrom: 9_011 })
+  })
+
+  it('offers nothing in a filter longer than the server accepts', () => {
+    expect(at(`P = '${'a'.repeat(10_000)}' and Us`)).toBeNull()
+  })
 })

@@ -118,3 +118,9 @@ describe('chipLabel', () => {
     expect(compileChips([chip])).toBe("Service contains 'api'")
   })
 })
+
+it('does not freeze on a very long run of spaces', () => {
+  const started = performance.now()
+  parseChips(`A${' '.repeat(100_000)}!`)
+  expect(performance.now() - started).toBeLessThan(1000)
+}, 60_000)
