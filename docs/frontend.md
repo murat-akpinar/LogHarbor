@@ -192,6 +192,8 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
       with a brighter cap at each end so both edges are marks rather than fades.
       The gridlines are one layer behind all rows, on the same columns as the axis, so a
       long trace does not grow with the zoom and a bar starts exactly at its time.
+      The well sits on surface-read, because bars scroll under its pinned axis, names and
+      durations, and a translucent surface let them show through the text.
     * WHERE IT WENT WRONG. Error spans take barGlow and error/fatal dots are lit, so
       the failure is findable before a label is read — the same "only trouble glows"
       rule the histograms follow.
@@ -820,6 +822,8 @@ Surfaces are white at low alpha, and depth is alpha rather than lightness:
     surface-raised a selected row or an active tab         rgb(255 255 255 / 0.12)
     surface-float  a dropdown, a popover, the event drawer rgb(17 22 24 / 0.985)
     surface-read   the event stream's flat bed             #0a0e10, opaque
+                   (also anything pinned that content scrolls under: the trace timeline,
+                   the Queries table header)
 
 The last two are where the glass deliberately stops. A menu you can read the page through is
 a menu you cannot read; and ten thousand rows scrolling over a radial wash make every row a

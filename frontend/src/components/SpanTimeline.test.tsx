@@ -31,3 +31,22 @@ it('zooms a long trace without adding elements to every row', () => {
   // a label and a gridline per new tick; one gridline per row would be thousands
   expect(count() - before).toBeLessThan(100)
 })
+
+it('pins the axis, the names and the durations on an opaque surface', () => {
+  render(
+    <LanguageProvider>
+      <SpanTimeline
+        startMs={0}
+        endMs={1000}
+        rows={[{ key: 's', label: 'op', bar: { startMs: 0, endMs: 1000, error: false }, dots: [], duration: '1000 ms' }]}
+      />
+    </LanguageProvider>,
+  )
+  const pinned = [...screen.getByTestId('span-timeline').querySelectorAll('.sticky')]
+  expect(pinned).toHaveLength(3)
+
+  // bars scroll under these, and surface-read is the only token without transparency
+  for (const element of pinned) {
+    expect(element.className).toMatch(/(^| )bg-surface-read( |$)/)
+  }
+})

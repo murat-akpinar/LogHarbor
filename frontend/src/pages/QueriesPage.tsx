@@ -144,7 +144,7 @@ export function QueriesPage() {
             <ErrorState className="m-3" message={queries.error.message} onRetry={() => queries.refetch()} />
           ) : (
           <table className="w-full">
-            <thead className="sticky top-0 border-b border-border bg-surface-inset">
+            <thead className="sticky top-0 border-b border-border bg-surface-read">
               <tr>
                 <th className={TH_CLASS}>{t.queries.query}</th>
                 {sortableHeader('calls', t.queries.calls)}

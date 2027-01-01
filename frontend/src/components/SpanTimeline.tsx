@@ -178,7 +178,9 @@ export function SpanTimeline({
         </Button>
       </div>
 
-      <div className={`rounded-well overflow-auto bg-surface-inset ${maxHeightClass}`}>
+      {/* opaque, not surface-inset: bars scroll under the pinned axis and columns, and read
+          straight through a translucent one */}
+      <div className={`rounded-well overflow-auto bg-surface-read ${maxHeightClass}`}>
         <div
           data-testid="span-timeline"
           className="relative"
@@ -187,7 +189,7 @@ export function SpanTimeline({
           onMouseLeave={() => setCursor(null)}
         >
           {/* axis: pinned so it stays readable while the rows scroll under it */}
-          <div className="sticky top-0 z-20 grid h-6 bg-surface-inset" style={grid}>
+          <div className="sticky top-0 z-20 grid h-6 bg-surface-read" style={grid}>
             <span />
             <div className="relative">
               {ticks.map((ms) => (
@@ -225,7 +227,7 @@ export function SpanTimeline({
           {rows.map((row) => (
             <div key={row.key} className="group grid items-center hover:bg-white/[0.03]" style={grid}>
               <div
-                className="relative sticky left-0 z-10 h-7 truncate bg-surface-inset pr-2 text-xs group-hover:bg-[#151b1d]"
+                className="relative sticky left-0 z-10 h-7 truncate bg-surface-read pr-2 text-xs group-hover:bg-[#151b1d]"
                 title={row.labelTitle}
               >
                 <DepthRails depth={indentOf(row)} />
@@ -287,7 +289,7 @@ export function SpanTimeline({
                 ))}
               </div>
 
-              <span className="tabular sticky right-0 bg-surface-inset pr-1 text-right text-xs text-fg-muted group-hover:bg-[#151b1d]">
+              <span className="tabular sticky right-0 flex h-7 items-center justify-end bg-surface-read pr-1 text-xs text-fg-muted group-hover:bg-[#151b1d]">
                 {row.duration}
               </span>
             </div>
