@@ -62,10 +62,17 @@ export function propertyEqualsText(property: string, text: string): string {
 }
 
 /**
- * Matches events whose exception text starts with a top-exceptions group type.
- * `%`/`_` inside the type would act as LIKE wildcards; exception type names
- * don't contain them in practice.
+ * The events of one top-exceptions row. The server's type is the first line up to its colon, or
+ * all of it; the name alone with a % would bring every type that begins with it.
+ * `%`/`_` inside the type still act as LIKE wildcards, and LIKE ignores case; type names
+ * that differ in no more than that don't occur in practice.
  */
-export function exceptionStartsWith(type: string): string {
-  return `@Exception like ${quote(`${type}%`)}`
+export function exceptionOfType(type: string): string {
+  const starts = [':', '\n', '\r\n'].map((end) => `@Exception like ${quote(`${type}${end}%`)}`)
+  return `(${[`@Exception = ${quote(type)}`, ...starts].join(' or ')})`
+}
+
+/** The events one row of the top errors counted: the server groups by template and level. */
+export function errorGroupFilter({ template, level }: { template: string; level: Level }): string {
+  return `@Level = '${level}' and @MessageTemplate = ${quote(template)}`
 }

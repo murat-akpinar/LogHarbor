@@ -20,6 +20,8 @@ const PLACEHOLDER = '{id}'
  * put the {id} placeholders there to reunite /api/orders/41973 with /api/orders/8, so the filter
  * has to match the shape instead. `%` and `_` elsewhere in such a path would act as wildcards —
  * the query language's `like` has no escape — which can only widen the match, never narrow it.
+ * `%` also runs across slashes, so /api/orders/7/items is kept out by its depth. A sibling such as
+ * /api/orders/new still comes along: the language cannot tell it from an id.
  */
 export function operationFilter(
   operation: OperationOverview,
@@ -32,14 +34,17 @@ export function operationFilter(
   }
   const clauses = [
     operation.folded
-      ? `${routeProperty} like ${quote(operation.route.replaceAll(PLACEHOLDER, '%'))}`
+      ? `${routeProperty} like ${quote(operation.route.replaceAll(PLACEHOLDER, '%'))}` +
+        ` and not ${routeProperty} like ${quote(deeperThan(operation.route))}`
       : `${routeProperty} = ${quote(operation.route)}`,
   ]
-  if (operation.method) {
-    clauses.push(`${methodProperty} = ${quote(operation.method)}`)
-  }
+  // null and not Has(): a verb sent as null was counted here too, and Has() calls that present
+  clauses.push(`${methodProperty} = ${operation.method == null ? 'null' : quote(operation.method)}`)
   return clauses.join(' and ')
 }
+
+/** Matches any path with more slashes than this one. */
+const deeperThan = (route: string) => '%/'.repeat(route.split('/').length) + '%'
 
 /**
  * The verb decides the colour, so a write standing out among reads is visible before reading a

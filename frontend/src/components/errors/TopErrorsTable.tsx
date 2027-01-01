@@ -8,7 +8,7 @@ import { SectionBlock } from '../ui/SectionBlock'
 import { Panel } from '../ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../ui/States'
 import { formatTimestamp } from '../../lib/dates'
-import { quote } from '../../lib/filter'
+import { errorGroupFilter } from '../../lib/filter'
 import { LEVEL_CHART } from '../../lib/levels'
 import { useI18n } from '../../i18n'
 import { visibleText } from '../../lib/visibleText'
@@ -40,7 +40,7 @@ export function TopErrorsTable() {
     const params = new URLSearchParams({
       from: range.from,
       to: range.to,
-      filter: `@MessageTemplate = ${quote(row.template)}`,
+      filter: errorGroupFilter(row),
     })
     navigate(`/events?${params.toString()}`)
   }
@@ -86,7 +86,7 @@ export function TopErrorsTable() {
                 <td className={`${TD_CLASS} tabular text-right`}>{row.count}</td>
                 <td className={TD_CLASS}>
                   <Sparkline
-                    filter={`@Level = '${row.level}' and @MessageTemplate = ${quote(row.template)}`}
+                    filter={errorGroupFilter(row)}
                     color={LEVEL_CHART[row.level]}
                     from={range.from}
                     to={range.to}

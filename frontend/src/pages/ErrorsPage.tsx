@@ -9,7 +9,7 @@ import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
 import { formatTimestamp } from '../lib/dates'
-import { exceptionStartsWith } from '../lib/filter'
+import { exceptionOfType } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
 import { visibleLine, visibleText } from '../lib/visibleText'
@@ -85,7 +85,7 @@ function ExceptionsTable() {
                 <td className={`${TD_CLASS} tabular text-right`}>{row.count.toLocaleString(lang)}</td>
                 <td className={TD_CLASS}>
                   <Sparkline
-                    filter={exceptionStartsWith(row.type)}
+                    filter={exceptionOfType(row.type)}
                     color={SERIES.errors}
                     from={range.from}
                     to={range.to}

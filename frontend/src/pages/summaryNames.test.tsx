@@ -188,7 +188,7 @@ it.each(SUMMARIES)('$name shows names without control and direction characters',
 })
 
 const LINKS: { name: string; element: ReactElement; row: string; exact: string }[] = [
-  { name: 'Errors', element: <ErrorsPage />, row: 'template', exact: "@MessageTemplate = 'tem\u202Eplate\u0007'" },
+  { name: 'Errors', element: <ErrorsPage />, row: 'template', exact: "@Level = 'Error' and @MessageTemplate = 'tem\u202Eplate\u0007'" },
   { name: 'slower than usual', element: <RequestsTab />, row: 'slow', exact: "@MessageTemplate = 'slo\u202Ew\u0007'" },
   { name: 'Requests', element: <RequestsTab />, row: '/orders', exact: "Path = '/or\u202Eders\u0007' and Method = 'GE\u202ET'" },
   { name: 'Services', element: <ServicesPage />, row: 'checkout', exact: "(service.name = 'che\u202Eckout\u0007' or Service = 'che\u202Eckout\u0007')" },
@@ -198,7 +198,7 @@ const LINKS: { name: string; element: ReactElement; row: string; exact: string }
   { name: 'the routes panel', element: <RoutesPanel operations={[ROUTE]} {...WINDOW} />, row: '/orders', exact: "Path = '/or\u202Eders\u0007' and Method = 'GE\u202ET'" },
   { name: 'the services panel', element: <ServicesPanel services={[SERVICE]} {...WINDOW} />, row: 'checkout', exact: "(service.name = 'che\u202Eckout\u0007' or Service = 'che\u202Eckout\u0007')" },
   { name: 'the slow operations panel', element: <SlowOpsPanel result={SLOW_RESULT} {...WINDOW} />, row: 'slow', exact: "@MessageTemplate = 'slo\u202Ew\u0007'" },
-  { name: 'the top errors panel', element: <TopErrorsPanel errors={[ERROR]} {...WINDOW} />, row: 'template', exact: "@MessageTemplate = 'tem\u202Eplate\u0007'" },
+  { name: 'the top errors panel', element: <TopErrorsPanel errors={[ERROR]} {...WINDOW} />, row: 'template', exact: "@Level = 'Error' and @MessageTemplate = 'tem\u202Eplate\u0007'" },
   { name: 'the users panel', element: <UsersPanel users={[USER]} {...WINDOW} />, row: 'alice', exact: "UserId = 'al\u202Eice\u0007'" },
 ]
 
@@ -215,7 +215,7 @@ it('asks for the trend of an exception and the events of a query by their exact 
   show(<><ErrorsPage /><QueriesTab /></>)
 
   await waitFor(() => {
-    expect(vi.mocked(getHistogram).mock.calls.map(([params]) => params.filter)).toContain("@Exception like 'Bo\u202Eom\u0007%'")
+    expect(vi.mocked(getHistogram).mock.calls.map(([params]) => params.filter)).toContainEqual(expect.stringContaining("@Exception like 'Bo\u202Eom\u0007:%'"))
     expect(vi.mocked(getEvents).mock.calls.map(([params]) => params.filter)).toContain("commandText = 'SEL\u202EECT 1\nFROM t\u0007'")
   })
 })

@@ -6,7 +6,7 @@ import { useTraceEvents } from '../../hooks/useTraceEvents'
 import { LevelBadge } from '../LevelBadge'
 import { ErrorState } from '../ui/States'
 import { formatTimestamp } from '../../lib/dates'
-import { exceptionStartsWith } from '../../lib/filter'
+import { exceptionOfType } from '../../lib/filter'
 import { traceUrl } from '../../lib/trace'
 import { visibleLine, visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
@@ -23,7 +23,7 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
 
   const latestQuery = useQuery({
     queryKey: ['exception-context', type, from, to],
-    queryFn: () => getEvents({ filter: exceptionStartsWith(type), from, to, count: 1 }),
+    queryFn: () => getEvents({ filter: exceptionOfType(type), from, to, count: 1 }),
   })
   const latest: Event | undefined = latestQuery.data?.events[0]
 

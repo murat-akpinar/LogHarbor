@@ -541,7 +541,9 @@ Routes (busiest operations by /api/stats/operations, message template + p95 late
 and slowest operations. Error, route and slow-op rows deep-link to filtered Events;
 exception rows don't (no @ExceptionType builtin). A route row the server folded
 (operation.folded — the {id} in it is the server's, not the app's) deep-links with
-`Path like '/api/orders/%'` instead of `=`, because no event carries the folded text;
+`Path like '/api/orders/%' and not Path like '%/%/%/%/%'` instead of `=`, because no event
+carries the folded text and % alone runs on into /api/orders/7/items. A sibling such as
+/api/orders/new still matches. A route logged without a verb asks for `Method = null`;
 lib/operations.ts builds both forms.
 Section "Services & users": Service health (per-service error %, -> Services) and
 Users (top UserId values by event count, -> Users); rows deep-link to filtered Events.
@@ -742,7 +744,7 @@ Top errors table: /api/stats/top-errors grouped by (message template, level);
   (checked against a baseline top-errors query ending at the range start);
   each row shows a 24-bucket sparkline (/api/stats/histogram filtered to the
   row's template + level, colored by level). Row click: navigates to Events with
-  @MessageTemplate = '...' and the range as from/to; EventsPage reads the ?filter=
+  the same template + level (errorGroupFilter in lib/filter.ts) and the range as from/to; EventsPage reads the ?filter=
   deep link on mount
 
 Exceptions, under it: one row per exception group (type, count, trend

@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import type { TopError } from '../../types'
 import { useI18n } from '../../i18n'
 import { LevelBadge } from '../LevelBadge'
-import { quote } from '../../lib/filter'
+import { errorGroupFilter } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
 
@@ -16,8 +16,8 @@ export function TopErrorsPanel({ errors, from, to }: TopErrorsPanelProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
 
-  function openEvents(template: string) {
-    const params = new URLSearchParams({ from, to, filter: `@MessageTemplate = ${quote(template)}` })
+  function openEvents(row: TopError) {
+    const params = new URLSearchParams({ from, to, filter: errorGroupFilter(row) })
     navigate(`/events?${params.toString()}`)
   }
 
@@ -26,7 +26,7 @@ export function TopErrorsPanel({ errors, from, to }: TopErrorsPanelProps) {
       {errors.map((row) => (
         <PulseRow
           key={`${row.level}\n${row.template}`}
-          onClick={() => openEvents(row.template)}
+          onClick={() => openEvents(row)}
           left={
             <>
               <LevelBadge level={row.level} />

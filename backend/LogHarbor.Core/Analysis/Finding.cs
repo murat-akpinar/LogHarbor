@@ -69,14 +69,19 @@ public static class FindingFilters
     public static string Service(string service) =>
         $"(service.name = {Quote(service)} or Service = {Quote(service)})";
 
-    /// <summary>Events whose exception text starts with the group's type name.</summary>
-    public static string ExceptionType(string type) => $"@Exception like {Quote(type + "%")}";
+    /// <summary>Events of one exception type: their first line up to its colon, or all of it. The
+    /// name alone with a % would bring every type that begins with it.</summary>
+    public static string ExceptionType(string type) =>
+        $"(@Exception = {Quote(type)} or @Exception like {Quote(type + ":%")}"
+        + $" or @Exception like {Quote(type + "\n%")} or @Exception like {Quote(type + "\r\n%")})";
 
     /// <summary>
     /// The events one operation row was aggregated from. A route group was not grouped by message
     /// template — one template covers every route an app serves — so the template would open all
     /// of them. A folded row is the case where the row's own text appears in no event at all: the
-    /// server put the {id} placeholders there, so the filter has to match the shape.
+    /// server put the {id} placeholders there, so the filter has to match the shape. % runs across
+    /// slashes, so deeper paths are kept out by counting them; a sibling such as /orders/new still
+    /// matches /orders/{id}, which the language has no way to tell apart.
     /// </summary>
     public static string Operation(
         string template, string? route, string? method, bool folded,
@@ -88,7 +93,13 @@ public static class FindingFilters
         }
         var clause = folded
             ? $"{routeProperty} like {Quote(route.Replace(RoutePath.Placeholder, "%"))}"
+                + $" and not {routeProperty} like {Quote(DeeperThan(route))}"
             : $"{routeProperty} = {Quote(route)}";
-        return method is null ? clause : $"{clause} and {methodProperty} = {Quote(method)}";
+        // null and not Has(): a verb sent as null was counted here too, and Has() calls that present
+        return $"{clause} and {methodProperty} = {(method is null ? "null" : Quote(method))}";
     }
+
+    /// <summary>Matches any path with more slashes than this one.</summary>
+    private static string DeeperThan(string route) =>
+        string.Concat(Enumerable.Repeat("%/", route.Count(c => c == '/') + 1)) + "%";
 }
