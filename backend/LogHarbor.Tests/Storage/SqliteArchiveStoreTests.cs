@@ -39,6 +39,20 @@ public sealed class SqliteArchiveStoreTests : IDisposable
     }
 
     [Fact]
+    public void TraceLookup_InHydratedRows_UsesAnIndex()
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN SELECT id FROM events_cache WHERE trace_id = @traceId ORDER BY id DESC;";
+        command.Parameters.AddWithValue("@traceId", "0af7651916cd43dd8448eb211c80319c");
+        using var reader = command.ExecuteReader();
+
+        Assert.True(reader.Read());
+        Assert.Equal(
+            "SEARCH events_cache USING COVERING INDEX ix_events_cache_trace (trace_id=?)", reader.GetString(3));
+    }
+
+    [Fact]
     public async Task CommitSegment_RecordsSegmentAndDeletesHotRows()
     {
         await _eventStore.WriteBatchAsync([MakeEvent("2026-05-02T00:00:00.0000000Z", "next day")]);

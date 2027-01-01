@@ -219,7 +219,8 @@ hydrated_at        TEXT      nullable
 last_accessed_at   TEXT      nullable
 
 events_cache: same columns as events (including trace_id/span_id) + segment_day TEXT (hydrated data, transient);
-has its own FTS table events_cache_fts so free-text search covers hydrated data
+has its own FTS table events_cache_fts so free-text search covers hydrated data,
+and the same partial trace_id index as events (ix_events_cache_trace)
 
 --- DATABASE SIZE SAMPLE ---
 
