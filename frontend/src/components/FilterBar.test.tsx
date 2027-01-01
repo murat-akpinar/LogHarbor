@@ -303,6 +303,19 @@ it('shows a long value whole on its chip', () => {
   expect(screen.getByRole('button', { name: `User is ${value}` })).toBeDefined()
 })
 
+// "Open in Events" brings a whole statement here, and its sender chose the length
+it('cuts a very long value on its chip, and filters by the whole of it', () => {
+  const filter = `commandText = '${'x'.repeat(200_000)}'`
+  const onCommit = bar(`${filter} and @Level = 'Error'`)
+
+  const chip = screen.getByRole('button', { name: /^commandText is x+$/ })
+  expect(chip.textContent!.length).toBe(1000)
+  expect(chip.title).toBe(chip.textContent)
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Remove filter' })[1])
+  expect(onCommit.mock.lastCall![0] === filter).toBe(true)
+})
+
 it('leaves Enter to the filter until a suggestion is picked', async () => {
   vi.mocked(suggest).mockResolvedValue({ suggestions: ['TimeoutMs'] })
   bar()

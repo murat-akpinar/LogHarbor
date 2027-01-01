@@ -118,7 +118,8 @@ Autocomplete: the field, then the operator, then the value, by where the cursor 
   the number 42. After = and <> a picked value replaces the quotes that are already typed, so the
   number goes in without it; like and contains take a text only. Values, earlier filters
   and chips are shown without control and direction characters (displayName in
-  lib/serviceMap.ts); the filter uses the exact value.
+  lib/serviceMap.ts), and a chip is one line of at most 1000 of them; the filter uses the
+  exact value.
 Export: JSON/CSV links next to the time range picker build a GET /api/events/export
   URL from the current filter/range; the browser handles the download natively
   via the response's Content-Disposition header, no fetch/blob code needed
