@@ -110,7 +110,7 @@ it('notes truncation when the API reports more events than fetched', async () =>
   })
   renderPanel()
 
-  expect(await screen.findByText('Showing the newest 1000 events of this trace.')).toBeDefined()
+  expect(await screen.findByText('Showing the newest 1000 events of this trace; older failures are not counted.')).toBeDefined()
 })
 
 it('explains when the whole trace carries no span ids', async () => {
@@ -425,4 +425,17 @@ it('says the spans could not be loaded when it falls back to the logs for that r
   expect((await screen.findByRole('alert')).textContent).toContain(
     'The spans of this trace could not be loaded: database is locked',
   )
+})
+
+it('notes truncation on a trace with real spans too', async () => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [makeEvent({ id: 1, spanId: 'root' })], hasMore: true })
+  renderPanel()
+
+  expect(await screen.findByRole('button', { name: /GET \/cart/ })).toBeDefined()
+  expect(
+    await screen.findByText('Showing the newest 1000 events of this trace; older failures are not counted.'),
+  ).toBeDefined()
+  // that note is about logs without span ids, which a real waterfall does not depend on
+  expect(screen.queryByText(/carries no span ids/)).toBeNull()
 })

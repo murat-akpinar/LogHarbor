@@ -174,8 +174,9 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
   When the trace has NO spans (log-only senders), it falls back to a waterfall inferred
   from log timestamps: one row per span_id, bounds from the span's earliest/latest
   event (a lower bound on real duration), a dot per event. The logs come from
-  GET /api/traces/{id}/events, without properties or exceptions; a note appears when
-  there are more than the newest 1000 it returns. Logs or spans that could not be loaded are
+  GET /api/traces/{id}/events, without properties or exceptions; with or without spans, a
+  note says so when there are more than the newest 1000 it returns, as the failure count
+  covers only those. Logs or spans that could not be loaded are
   reported in the panel with the reason and a retry, and whatever did load is still drawn.
 
   Restyled 2026-07-31 — reported as "zaman çizgisi vardı ama anlaşılmıyordu, katman

@@ -226,7 +226,7 @@ export const en = {
     noSpanIds: 'This trace carries no span ids; events sit on one timeline.',
     logsFailed: (reason: string) => `The logs of this trace could not be loaded: ${reason}`,
     spansFailed: (reason: string) => `The spans of this trace could not be loaded: ${reason}`,
-    truncated: 'Showing the newest 1000 events of this trace.',
+    truncated: 'Showing the newest 1000 events of this trace; older failures are not counted.',
     dotAria: (level: string, message: string) => `${level}: ${message}`,
     spanStatus: 'Status',
     spanKind: 'Kind',

@@ -70,7 +70,12 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
         totalMs={waterfall.endMs - waterfall.startMs}
         spanCount={waterfall.rows.length}
         failures={failures}
-        notes={loadErrors}
+        notes={
+          <>
+            {loadErrors}
+            {traceEvents.data?.hasMore && <p className="mb-2 text-xs text-fg-muted">{t.trace.truncated}</p>}
+          </>
+        }
       >
         <SpanTrace key={traceId} waterfall={waterfall} dotsFor={dotsFor} />
       </TraceFrame>

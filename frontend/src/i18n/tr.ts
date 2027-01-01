@@ -225,7 +225,7 @@ export const tr: Messages = {
     noSpanIds: 'Bu iz span kimliği taşımıyor; olaylar tek zaman çizgisinde.',
     logsFailed: (reason: string) => `Bu izin logları yüklenemedi: ${reason}`,
     spansFailed: (reason: string) => `Bu izin span'leri yüklenemedi: ${reason}`,
-    truncated: 'Bu izin en yeni 1000 olayı gösteriliyor.',
+    truncated: 'Bu izin en yeni 1000 olayı gösteriliyor; daha eski hatalar sayılmadı.',
     dotAria: (level: string, message: string) => `${level}: ${message}`,
     spanStatus: 'Durum',
     spanKind: 'Tür',
