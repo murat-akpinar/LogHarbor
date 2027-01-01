@@ -1,4 +1,5 @@
 import type { SpanRecord, TraceEvent } from '../types'
+import { quote } from './filter'
 
 /** One waterfall row; spanId null is the trailing row collecting spanless events. */
 export interface TraceSpan {
@@ -19,6 +20,10 @@ export interface TraceLayout {
   startMs: number
   endMs: number
 }
+
+/** Where a trace is shown. Every link to one goes here. */
+export const traceUrl = (traceId: string) =>
+  `/events?${new URLSearchParams({ filter: `@TraceId = ${quote(traceId)}` }).toString()}`
 
 /**
  * The trace id when the search text is exactly what "View trace" applies —

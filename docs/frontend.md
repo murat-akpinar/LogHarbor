@@ -178,7 +178,10 @@ Row click: expands EventDetail with a syntax-highlighted property tree (nested
 Beside the StatusCode chip stands what a known 4xx or 5xx means (statusMeaning in i18n); an
   unknown code and one that did not fail get nothing.
 When the event carries a trace id, EventDetail shows it with a "View trace" button
-  that replaces the search filter with @TraceId = '<id>' (all events of that request).
+  that goes to the trace's own address, /events?filter=@TraceId = '<id>' (all events of that
+  request), the one Services and Errors link to (traceUrl in lib/trace.ts): the drawer closes and
+  level chips and signals are cleared, so a trace looks the same wherever it was opened. Each
+  visit to /events starts the page afresh, so the menu entry leaves a trace.
 Trace timeline: when the search text is exactly @TraceId = '...' (what "View trace"
   applies), a waterfall panel renders above the list. Level chips and active signals
   keep narrowing the list underneath it but do not close the panel — they are AND-ed

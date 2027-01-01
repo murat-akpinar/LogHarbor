@@ -2,13 +2,11 @@ import { Link } from 'react-router-dom'
 import type { TrafficRequest } from '../../types'
 import { formatDuration } from '../../lib/duration'
 import { barFill } from '../../lib/series'
-import { quote } from '../../lib/filter'
+import { traceUrl } from '../../lib/trace'
 import { useI18n } from '../../i18n'
 import { Panel } from '../ui/Panel'
 
 /** No from/to: they would pin the shared window, and coming back would find Live switched off. */
-const traceUrl = (traceId: string) =>
-  `/events?${new URLSearchParams({ filter: `@TraceId = ${quote(traceId)}` }).toString()}`
 
 interface RecentRequestsProps {
   requests: TrafficRequest[]

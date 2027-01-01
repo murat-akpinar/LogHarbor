@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import type { Event, Level } from '../types'
 import { buildExportUrl, getEvent } from '../api/events'
@@ -12,8 +12,8 @@ import { sumLevels } from '../lib/levels'
 import { useSignals } from '../hooks/useSignals'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { extractHighlightTerms } from '../lib/highlight'
-import { combineFilter, quote } from '../lib/filter'
-import { matchTraceFilter } from '../lib/trace'
+import { combineFilter } from '../lib/filter'
+import { matchTraceFilter, traceUrl } from '../lib/trace'
 import { useI18n } from '../i18n'
 import { Button } from '../components/ui/Button'
 import { FilterBar } from '../components/FilterBar'
@@ -61,10 +61,19 @@ function isTypingTarget(target: EventTarget | null): boolean {
   )
 }
 
+/**
+ * A new visit is a new page. The view below reads its address once, so going from one address of
+ * this page to another left the old filter standing: on a trace, the menu entry did nothing.
+ */
 export function EventsPage() {
+  return <EventsView key={useLocation().key} />
+}
+
+function EventsView() {
   const { t } = useI18n()
   // reads dashboard/analysis deep links (?from=&to=&filter=) once, on first mount only
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const initialFilter = searchParams.get('filter') ?? ''
   const [searchText, setSearchText] = useState(initialFilter)
   // FilterBar seeds its chip state from initialText once; bumping the key remounts it
@@ -380,7 +389,9 @@ export function EventsPage() {
           event={selectedEvent}
           highlightTerms={highlightTerms}
           onClose={() => selectEvent(undefined)}
-          onViewTrace={(traceId) => applyFilter(`@TraceId = ${quote(traceId)}`)}
+          // the address every other page links to, so a trace looks the same wherever it is opened
+          // from: no drawer over its right half, no level or signal left on its events
+          onViewTrace={(traceId) => navigate(traceUrl(traceId))}
           onFilter={applyFilter}
           onLookAround={(from, to) => setRange({ from, to })}
         />

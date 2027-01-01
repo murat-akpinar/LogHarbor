@@ -6,7 +6,8 @@ import { useTraceEvents } from '../../hooks/useTraceEvents'
 import { LevelBadge } from '../LevelBadge'
 import { ErrorState } from '../ui/States'
 import { formatTimestamp } from '../../lib/dates'
-import { exceptionStartsWith, quote } from '../../lib/filter'
+import { exceptionStartsWith } from '../../lib/filter'
+import { traceUrl } from '../../lib/trace'
 import { visibleLine, visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
 
@@ -55,7 +56,7 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium tracking-wider text-fg-muted uppercase">{t.exceptions.sameTrace}</p>
             <Link
-              to={`/events?${new URLSearchParams({ filter: `@TraceId = ${quote(latest.traceId)}` }).toString()}`}
+              to={traceUrl(latest.traceId)}
               className="text-xs text-fg-muted transition-colors hover:text-accent"
             >
               {t.exceptions.viewFullTrace} ↗

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
@@ -85,6 +85,17 @@ afterEach(() => {
   signals = []
 })
 
+/** The address bar, and the menu entry of this page. */
+function Browser() {
+  const { pathname, search } = useLocation()
+  return (
+    <>
+      <Link to="/events">Menu</Link>
+      <output data-testid="address">{pathname + search}</output>
+    </>
+  )
+}
+
 function renderPage(initialEntry = '/') {
   localStorage.setItem('logharbor-lang', 'en')
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -93,6 +104,7 @@ function renderPage(initialEntry = '/') {
       <LanguageProvider>
         <TimeRangeProvider>
         <MemoryRouter initialEntries={[initialEntry]}>
+          <Browser />
           <EventsPage />
         </MemoryRouter>
       </TimeRangeProvider>
@@ -314,4 +326,31 @@ it.each([
   await act(async () => answer(WHOLE))
 
   expect(screen.queryAllByText(/only in the whole event/)).toHaveLength(0)
+})
+
+const TRACE_ADDRESS = `/events?${new URLSearchParams({ filter: `@TraceId = '${TRACE}'` }).toString()}`
+
+// the drawer covers the right half of the page: the step times, the totals and the Live button
+it('opens a trace from an event just as a link from Services does', async () => {
+  vi.mocked(getEvents).mockResolvedValue({
+    events: [{ ...SAMPLE_EVENT, traceId: TRACE }], hasMore: false, archivedDays: [],
+  })
+  renderPage('/events')
+  fireEvent.click(screen.getByRole('button', { name: 'Error' }))
+  fireEvent.click(await screen.findByText('hello there'))
+  fireEvent.click(await screen.findByRole('button', { name: 'View trace' }))
+
+  await waitFor(() => expect(screen.getByTestId('address').textContent).toBe(TRACE_ADDRESS))
+  expect(screen.queryByRole('button', { name: 'View trace' })).toBeNull()
+  // the list under it is the whole trace, not what was being looked at before
+  await waitFor(() => expect(vi.mocked(getEvents).mock.lastCall?.[0].filter).toBe(`(@TraceId = '${TRACE}')`))
+})
+
+it('leaves the trace when the menu entry is clicked', async () => {
+  vi.mocked(getEvents).mockResolvedValue({ events: [SAMPLE_EVENT], hasMore: false, archivedDays: [] })
+  renderPage(TRACE_ADDRESS)
+  await waitFor(() => expect(vi.mocked(getEvents).mock.lastCall?.[0].filter).toContain(TRACE))
+  fireEvent.click(screen.getByRole('link', { name: 'Menu' }))
+
+  await waitFor(() => expect(vi.mocked(getEvents).mock.lastCall?.[0].filter ?? '').not.toContain(TRACE))
 })
