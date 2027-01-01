@@ -204,8 +204,26 @@ export function SpanTimeline({
             <span />
           </div>
 
+          {/* gridlines under the bars: they are what makes a zoomed axis readable. One set for
+              all rows, because a set per row added 75,000 elements to a zoomed 5000-span trace */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-6 bottom-0"
+            style={{ left: `${LABEL_W}px`, right: `${DURATION_W}px` }}
+          >
+            {ticks.map((ms) => (
+              <span
+                key={ms}
+                className="absolute inset-y-0 w-px bg-white/[0.04]"
+                style={{ left: `${(ms / totalMs) * 100}%` }}
+              />
+            ))}
+          </div>
+
+          {/* no column gap: the axis, the gridlines and the cursor have none, and bars would sit
+              up to 8px off the time they stand for */}
           {rows.map((row) => (
-            <div key={row.key} className="group grid items-center gap-x-2 hover:bg-white/[0.03]" style={grid}>
+            <div key={row.key} className="group grid items-center hover:bg-white/[0.03]" style={grid}>
               <div
                 className="relative sticky left-0 z-10 h-7 truncate bg-surface-inset pr-2 text-xs group-hover:bg-[#151b1d]"
                 title={row.labelTitle}
@@ -233,15 +251,6 @@ export function SpanTimeline({
               </div>
 
               <div className="relative h-7">
-                {/* gridlines under the bars: they are what makes a zoomed axis readable */}
-                {ticks.map((ms) => (
-                  <span
-                    key={ms}
-                    aria-hidden="true"
-                    className="absolute inset-y-0 w-px bg-white/[0.04]"
-                    style={{ left: `${(ms / totalMs) * 100}%` }}
-                  />
-                ))}
                 {row.bar && Math.min(row.bar.endMs, shownTo) > row.bar.startMs && (
                   <div
                     aria-hidden="true"

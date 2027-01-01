@@ -190,6 +190,8 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
     * WHERE EACH CALL STARTED AND ENDED. The bar was an 8px translucent sliver at 40%
       opacity. It is drawn like every other bar in the app now (lib/series barFill),
       with a brighter cap at each end so both edges are marks rather than fades.
+      The gridlines are one layer behind all rows, on the same columns as the axis, so a
+      long trace does not grow with the zoom and a bar starts exactly at its time.
     * WHERE IT WENT WRONG. Error spans take barGlow and error/fatal dots are lit, so
       the failure is findable before a label is read — the same "only trouble glows"
       rule the histograms follow.
