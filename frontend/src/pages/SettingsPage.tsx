@@ -11,11 +11,17 @@ import {
 import { createApiKey, getApiKeys, revokeApiKey } from '../api/settings'
 import { useHealth } from '../hooks/useHealth'
 import { useAuthStatus, useIsAdmin, useLogout } from '../hooks/useAuth'
-import { describeArchiveTimeline, describeStorageForecast } from '../lib/archive'
+import {
+  archiveLossQuestion,
+  BYTES_PER_MB,
+  ceilingMb,
+  describeArchiveTimeline,
+  describeStorageForecast,
+} from '../lib/archive'
 import { formatBytes } from '../lib/bytes'
 import { formatTimestamp } from '../lib/dates'
 import { displayName } from '../lib/serviceMap'
-import type { CreatedApiKey } from '../types'
+import type { ArchiveSettings, CreatedApiKey } from '../types'
 import { ArchiveSegments } from '../components/ArchiveSegments'
 import { KeyValueList } from '../components/ui/KeyValueList'
 import { SectionBlock } from '../components/ui/SectionBlock'
@@ -224,26 +230,37 @@ function ArchiveCard() {
         compressAfterDays: String(settings.compressAfterDays),
         hydrationKeepDays: String(settings.hydrationKeepDays),
         retentionDays: String(settings.retentionDays),
-        maxDatabaseMb: settings.maxDatabaseBytes > 0
-          ? String(Math.round(settings.maxDatabaseBytes / (1024 * 1024)))
-          : '0',
+        maxDatabaseMb: String(ceilingMb(settings)),
       })
     }
   }, [settings])
 
   const save = useMutation({
-    mutationFn: saveArchiveSettings,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ARCHIVE_SETTINGS_KEY }),
+    /** Resolves to whether it was saved: false is a refused confirmation. */
+    mutationFn: async (next: ArchiveSettings): Promise<boolean> => {
+      // read again: saving sends every field, so on a page opened before someone else's change
+      // an untouched field can be the one that deletes
+      const question = archiveLossQuestion(await getArchiveSettings(), next, t.settings.archiveLoss)
+      if (question !== null && !window.confirm(question)) return false
+      await saveArchiveSettings(next)
+      return true
+    },
+    // a refusal keeps what was typed, so only a save reloads the form
+    onSuccess: (saved) =>
+      saved ? queryClient.invalidateQueries({ queryKey: ARCHIVE_SETTINGS_KEY }) : undefined,
   })
 
   function handleSave(event: FormEvent) {
     event.preventDefault()
-    if (!form) return
+    if (!form || !settings) return
     save.mutate({
       compressAfterDays: Number(form.compressAfterDays),
       hydrationKeepDays: Number(form.hydrationKeepDays),
       retentionDays: Number(form.retentionDays),
-      maxDatabaseBytes: Number(form.maxDatabaseMb) * 1024 * 1024,
+      // the form shows whole megabytes; an untouched ceiling goes back as it was stored
+      maxDatabaseBytes: form.maxDatabaseMb === String(ceilingMb(settings))
+        ? Math.max(0, settings.maxDatabaseBytes)
+        : Number(form.maxDatabaseMb) * BYTES_PER_MB,
     })
   }
 
@@ -304,7 +321,7 @@ function ArchiveCard() {
             <Button type="submit" variant="primary" disabled={!form || save.isPending} className="self-start">
               {t.settings.saveArchive}
             </Button>
-            {save.isSuccess && <span className="text-xs text-accent">{t.settings.saved}</span>}
+            {save.data === true && <span className="text-xs text-accent">{t.settings.saved}</span>}
           </div>
         )}
         {save.error && <p className="text-xs text-level-error">{save.error.message}</p>}

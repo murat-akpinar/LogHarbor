@@ -677,6 +677,14 @@ export const tr: Messages = {
     megabytes: 'MB',
     days: 'gün',
     saveArchive: 'Arşiv ayarlarını kaydet',
+    archiveLoss: {
+      question: 'Bu arşiv ayarları kaydedilsin mi? Sildikleri geri getirilemez.',
+      retention: (days: string, storedDays: string) =>
+        `${days} günden eski loglar ve izler silinir. Şimdiye kadar ${storedDays} gün saklanıyordu.`,
+      ceiling: (mb: string) => `Veritabanı ${mb} MB'ı her aştığında içindeki en eski günler silinir.`,
+      uncompressed:
+        'Veritabanı boyut tavanını aşınca, artık sıkıştırma zamanı gelmemiş sayılan günler arşivlenmek yerine silinir.',
+    },
     saved: 'Kaydedildi',
     timeline: {
       hot: (days: string) => `${days} gün sıcak ve aranabilir`,

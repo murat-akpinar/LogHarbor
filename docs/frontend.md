@@ -55,7 +55,9 @@ accounts only (docs/ldap.md).
 Viewers see every page but mutating controls (create/edit/delete forms, API key and
 archive-setting changes) are hidden; the Users section under Settings is admin-only.
 Deleting a signal, an alert rule or a user, and revoking an API key, asks first (window.confirm)
-and names the item.
+and names the item. Saving archive settings asks too when they delete more than the stored ones:
+a shorter retention, a lower or newly set database size ceiling, or later or no compression
+while a ceiling is set. It compares with a fresh read, not with what the page loaded.
 
 --- FOLDER STRUCTURE ---
 

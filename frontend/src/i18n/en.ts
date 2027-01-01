@@ -687,6 +687,15 @@ export const en = {
     megabytes: 'MB',
     days: 'days',
     saveArchive: 'Save archive settings',
+    archiveLoss: {
+      question: 'Save these archive settings? What they delete cannot be brought back.',
+      retention: (days: string, storedDays: string) =>
+        `Logs and traces older than ${days} days are deleted. Until now they were kept for ${storedDays} days.`,
+      ceiling: (mb: string) =>
+        `Whenever the database is larger than ${mb} MB, its oldest days are deleted.`,
+      uncompressed:
+        'Days that are no longer due for compression are deleted instead of archived when the database passes its size ceiling.',
+    },
     saved: 'Saved',
     timeline: {
       hot: (days: string) => `hot and searchable for ${days} d`,

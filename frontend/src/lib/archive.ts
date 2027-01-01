@@ -1,4 +1,4 @@
-import type { StorageForecast } from '../types'
+import type { ArchiveSettings, StorageForecast } from '../types'
 import { formatBytes } from './bytes'
 
 /**
@@ -40,6 +40,44 @@ export function describeArchiveTimeline(
     ].join(' → '),
     warning: false,
   }
+}
+
+export const BYTES_PER_MB = 1024 * 1024
+
+/** The ceiling in the unit the form shows. */
+export function ceilingMb(settings: Pick<ArchiveSettings, 'maxDatabaseBytes'>): number {
+  return Math.round(settings.maxDatabaseBytes / BYTES_PER_MB)
+}
+
+/**
+ * The question to ask before saving settings that delete more than the stored ones do, or null
+ * when they do not. A ceiling of 0 is no ceiling, so turning one on counts as lowering it.
+ */
+export function archiveLossQuestion(
+  stored: ArchiveSettings,
+  next: ArchiveSettings,
+  t: {
+    question: string
+    retention: (days: string, storedDays: string) => string
+    ceiling: (mb: string) => string
+    uncompressed: string
+  },
+): string | null {
+  const losses: string[] = []
+  if (next.retentionDays < stored.retentionDays) {
+    losses.push(t.retention(String(next.retentionDays), String(stored.retentionDays)))
+  }
+  const hasCeiling = next.maxDatabaseBytes > 0
+  if (hasCeiling && (stored.maxDatabaseBytes <= 0 || next.maxDatabaseBytes < stored.maxDatabaseBytes)) {
+    losses.push(t.ceiling(String(ceilingMb(next))))
+  }
+  // over the ceiling the server archives the days that are due and deletes the ones that are not
+  const compressesLess = stored.compressAfterDays > 0
+    && (next.compressAfterDays === 0 || next.compressAfterDays > stored.compressAfterDays)
+  if (hasCeiling && compressesLess) {
+    losses.push(t.uncompressed)
+  }
+  return losses.length > 0 ? [t.question, ...losses].join('\n\n') : null
 }
 
 /** Below this many days left, the countdown stops being background information. */

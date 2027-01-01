@@ -174,6 +174,9 @@ Range touches hydrated segments: seamless, events_cache included via UNION
 Compress events older than: [90] days   (0 disables)
 Keep extracted data for:    [1] day
 Delete archives older than: [365] days
+Saving asks first when the new values delete more than the stored ones do: a shorter retention,
+  a database size ceiling that is lower or was off, or later or no compression while a ceiling
+  is set (a day not yet due is dropped, not archived). The API itself does not ask
 Archive stats: segment count, total compressed size, compression ratio
 Archived days: one row per segment (day, events, size, status) with an Extract
   button on the cold ones (admins only); polls until the day is searchable, then

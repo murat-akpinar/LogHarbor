@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { LanguageProvider } from '../i18n'
+import { getArchiveSettings, saveArchiveSettings } from '../api/archive'
 import { revokeApiKey } from '../api/settings'
 import { SettingsPage } from './SettingsPage'
 
@@ -11,6 +12,17 @@ vi.mock('../api/settings', async (original) => ({
   ...(await original<typeof import('../api/settings')>()),
   getApiKeys: vi.fn(async () => [{ id: 3, title: 'billing\n-app', createdAt: '2026-08-07T09:00:00.0000000Z', isActive: true }]),
   revokeApiKey: vi.fn(async () => undefined),
+}))
+
+const SAVED_ARCHIVE = { compressAfterDays: 7, hydrationKeepDays: 1, retentionDays: 365, maxDatabaseBytes: 1_048_576_000 }
+const archive = vi.hoisted(() => ({ saved: {} as Record<string, number> }))
+
+vi.mock('../api/archive', async (original) => ({
+  ...(await original<typeof import('../api/archive')>()),
+  getArchiveSettings: vi.fn(async () => archive.saved),
+  getArchiveSegments: vi.fn(async () => []),
+  getStorageForecast: vi.fn(() => new Promise(() => {})),
+  saveArchiveSettings: vi.fn(async (settings: unknown) => settings),
 }))
 
 vi.mock('../hooks/useAuth', () => ({
@@ -25,6 +37,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.clearAllMocks()
 })
 
 // the server refuses a second backup while one runs; as a plain link, a double click would
@@ -74,4 +87,157 @@ it('revokes an API key only after a confirmation that names it', async () => {
   confirmed.mockReturnValue(true)
   fireEvent.click(button)
   await waitFor(() => expect(vi.mocked(revokeApiKey)).toHaveBeenCalledWith(3))
+})
+
+const RETENTION = /^Delete archives older than/
+const CEILING = /^Database size ceiling/
+const COMPRESSION = /^Compress events older than/
+
+/** Opens the storage tab on the given stored settings, types the values and presses Save. */
+async function saveArchiveForm(
+  answer: boolean,
+  values: [label: RegExp, value: string][],
+  stored: Partial<typeof SAVED_ARCHIVE> = {},
+  beforeSave: () => void = () => {},
+) {
+  archive.saved = { ...SAVED_ARCHIVE, ...stored }
+  const confirmed = vi.fn<(message?: string) => boolean>().mockReturnValue(answer)
+  vi.stubGlobal('confirm', confirmed)
+  localStorage.setItem('logharbor-lang', 'en')
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/settings?tab=storage']}>
+          <SettingsPage />
+        </MemoryRouter>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>(RETENTION).value).toBe('365'))
+  for (const [label, value] of values) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+  }
+  beforeSave()
+  fireEvent.click(screen.getByRole('button', { name: 'Save archive settings' }))
+  // the mutation reaches the api a tick later, so give a wrong call the time to show up
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  return confirmed
+}
+
+// the next maintenance pass deletes what the new value no longer covers, and nothing brings it back
+it('does not shorten retention when the confirmation is refused, and keeps what was typed', async () => {
+  const confirmed = await saveArchiveForm(false, [[RETENTION, '30']])
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(confirmed.mock.calls[0][0]).toContain('older than 30 days')
+  expect(confirmed.mock.calls[0][0]).toContain('365 days')
+  expect(confirmed.mock.calls[0][0]).not.toContain('MB')
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+  expect(screen.getByLabelText<HTMLInputElement>(RETENTION).value).toBe('30')
+  expect(screen.queryByText('Saved')).toBeNull()
+})
+
+it('shortens retention once confirmed', async () => {
+  const confirmed = await saveArchiveForm(true, [[RETENTION, '30']])
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(saveArchiveSettings).mock.calls[0][0]).toEqual({ ...SAVED_ARCHIVE, retentionDays: 30 })
+})
+
+it('asks before lowering the database size ceiling', async () => {
+  const confirmed = await saveArchiveForm(false, [[CEILING, '500']])
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(confirmed.mock.calls[0][0]).toContain('500 MB')
+  expect(confirmed.mock.calls[0][0]).not.toContain('older than')
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+})
+
+// 0 is "no ceiling", so any number after it is a reduction although it is larger
+it('asks before turning the database size ceiling on', async () => {
+  const confirmed = await saveArchiveForm(false, [[CEILING, '5000']], { maxDatabaseBytes: 0 })
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+})
+
+// set through the API or appsettings, a ceiling need not be a whole number of MB
+it('keeps a ceiling that was only rounded for display, and does not ask about it', async () => {
+  const confirmed = await saveArchiveForm(false, [], { maxDatabaseBytes: 1_048_900_000 })
+
+  expect(confirmed).not.toHaveBeenCalled()
+  expect(vi.mocked(saveArchiveSettings).mock.calls[0][0]).toEqual({ ...SAVED_ARCHIVE, maxDatabaseBytes: 1_048_900_000 })
+})
+
+// over the ceiling a day that is due is archived first; one that is not due is deleted instead
+it.each([['turned off', '0'], ['cleared', ''], ['delayed', '300']])(
+  'asks when compression is %s while a ceiling is set',
+  async (_, days) => {
+    const confirmed = await saveArchiveForm(false, [[COMPRESSION, days]])
+
+    expect(confirmed).toHaveBeenCalledTimes(1)
+    expect(confirmed.mock.calls[0][0]).toContain('instead of archived')
+    expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+  },
+)
+
+it('does not ask about compression when there is no ceiling', async () => {
+  const confirmed = await saveArchiveForm(false, [[COMPRESSION, '0']], { maxDatabaseBytes: 0 })
+
+  expect(confirmed).not.toHaveBeenCalled()
+  expect(vi.mocked(saveArchiveSettings)).toHaveBeenCalledTimes(1)
+})
+
+// saving sends every field, so a page opened before someone else's change would undo it
+it('compares with what the server holds now, not with what the page loaded', async () => {
+  const confirmed = await saveArchiveForm(false, [], {}, () => {
+    archive.saved = { ...SAVED_ARCHIVE, retentionDays: 900 }
+  })
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(confirmed.mock.calls[0][0]).toContain('900 days')
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+})
+
+it('saves nothing when the current settings cannot be read', async () => {
+  await saveArchiveForm(true, [[RETENTION, '30']], {}, () => {
+    vi.mocked(getArchiveSettings).mockRejectedValueOnce(new Error('server unreachable'))
+  })
+
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+  expect(screen.getByText('server unreachable')).toBeTruthy()
+})
+
+// appsettings is not validated, and the server reads any ceiling that is not above 0 as off
+it('treats a negative stored ceiling as off when one is turned on', async () => {
+  const confirmed = await saveArchiveForm(false, [[CEILING, '5000']], { maxDatabaseBytes: -1 })
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+})
+
+it('sends a negative stored ceiling back as 0, which the server accepts', async () => {
+  await saveArchiveForm(false, [], { maxDatabaseBytes: -1 })
+
+  expect(vi.mocked(saveArchiveSettings).mock.calls[0][0]).toEqual({ ...SAVED_ARCHIVE, maxDatabaseBytes: 0 })
+})
+
+it('asks once, naming both, when retention and the ceiling are lowered together', async () => {
+  const confirmed = await saveArchiveForm(false, [[RETENTION, '30'], [CEILING, '500']])
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(confirmed.mock.calls[0][0]).toContain('older than 30 days')
+  expect(confirmed.mock.calls[0][0]).toContain('500 MB')
+})
+
+it.each<[string, [RegExp, string][]]>([
+  ['nothing changed', []],
+  ['both were raised', [[RETENTION, '400'], [CEILING, '2000']]],
+  ['the ceiling was turned off', [[CEILING, '0']]],
+  ['only compression was brought forward', [[COMPRESSION, '3']]],
+])('saves archive settings without asking when %s', async (_, values) => {
+  const confirmed = await saveArchiveForm(false, values)
+
+  expect(confirmed).not.toHaveBeenCalled()
+  expect(vi.mocked(saveArchiveSettings)).toHaveBeenCalledTimes(1)
 })
