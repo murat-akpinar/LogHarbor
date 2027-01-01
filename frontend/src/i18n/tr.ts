@@ -610,6 +610,8 @@ export const tr: Messages = {
     ldapTestNoRole: 'Parola kabul edildi ama bu hesap iki grupta da değil, bu yüzden giriş yapamazdı.',
     ldapTestFailed: 'Dizin girişi reddetti.',
     ldapTestGroupsOmitted: (count: number) => `${count} grup daha var, gösterilmiyor. Rol hepsine bakılarak belirlendi.`,
+    ldapTestNestedGroupsProblem: (reason: string) =>
+      `İç içe grupların tamamı okunamadı; yalnızca onlardan gelen bir rol eksik kalmış olabilir. Dizin Active Directory değilse “İç içe grupları izle” seçeneğini kapat. Neden: ${reason}`,
     ldapTestUnverified:
       'Dizinin sertifikası denetlenmedi; bu sonuç CA’nın ya da sunucunun doğru olduğunu göstermez. “Güvenilmeyen sertifikayı kabul et” seçeneğini kapat, kaydet, sunucuyu bir kez yeniden başlat, sonra yeniden test et.',
     title: 'Ayarlar',

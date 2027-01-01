@@ -58,7 +58,8 @@ POST /api/auth/password  body { currentPassword, newPassword }  changes the call
                          401 (no session, or currentPassword wrong) | 429, rate limited like login
 A refused sign-in or a wrong currentPassword is one warning in the server log: the username, cut to
 64 characters, and the client address, never the password. The address names X-Forwarded-For too when
-the request carries it; that part is the client's own claim. A 429 is not logged.
+the request carries it; that part is the client's own claim. A 429 is not logged. A directory sign-in
+that succeeds as viewer is one warning too when not all nested groups could be read (docs/ldap.md).
 
 GET  /api/auth/status    200: { "authRequired": bool, "authenticated": bool, "username": string|null,
                                 "role": "admin"|"viewer", "mustChangePassword": bool,
@@ -501,11 +502,15 @@ POST /api/settings/ldap/test
   sent or stored, is missing or not one a PUT would accept; nothing is sent then.
   `certificate` is a CA certificate file not uploaded yet, base64, checked like the PUT above
   (same 400) and not saved; without it the stored certificate is used, with `settings` or not.
-  200: { bound, succeeded, role, groups, groupsOmitted, detail, certificateVerified }
+  200: { bound, succeeded, role, groups, groupsOmitted, nestedGroupsProblem, detail,
+         certificateVerified }
   `groups` is for reading, not for matching: control and direction characters are removed, a name is
   cut at 512 characters and the list at 1000, and `groupsOmitted` says how many more there were.
   `role` was decided before that, on the complete list as the directory sent it. `detail` is cleaned
   the same way and its length is capped.
+  `nestedGroupsProblem` is null, or why not all nested groups could be read (refused, too late, more
+  than 10 pages of 1000); `role` and `groups` then rest on the direct groups and the nested ones that
+  did arrive. A directory that finds none is not a problem. Cleaned and capped like `detail`.
   `certificateVerified` belongs to `bound`: false beside bound=true means nothing checked the
   directory's certificate, so any CA would have passed. That is so for security "none", and for a
   server started with "accept an untrusted certificate" on, whatever `settings` says.

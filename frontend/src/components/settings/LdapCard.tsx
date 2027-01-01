@@ -320,6 +320,11 @@ export function LdapCard() {
               {probe.data.bound && !probe.data.certificateVerified && !insecure && (
                 <p className="mt-2 text-level-warning">{t.settings.ldapTestUnverified}</p>
               )}
+              {probe.data.nestedGroupsProblem && (
+                <p className="mt-2 break-words text-level-warning">
+                  {t.settings.ldapTestNestedGroupsProblem(probe.data.nestedGroupsProblem)}
+                </p>
+              )}
               {probe.data.groups.length > 0 && (
                 <ul className="mt-2 space-y-0.5 font-mono text-fg-muted">
                   {probe.data.groups.map((group, index) => (

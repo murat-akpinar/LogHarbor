@@ -619,6 +619,8 @@ export const en = {
     ldapTestNoRole: 'The password was accepted, but this account is in neither group, so it could not sign in.',
     ldapTestFailed: 'The directory refused the sign-in.',
     ldapTestGroupsOmitted: (count: number) => `${count} more not shown. The role was decided with all of them.`,
+    ldapTestNestedGroupsProblem: (reason: string) =>
+      `Not all nested groups could be read, so a role given only through them may be missing. Unless the directory is Active Directory, turn off “Follow nested groups”. Reason: ${reason}`,
     ldapTestUnverified:
       'The directory’s certificate was not checked, so this does not show that the CA or the server is the right one. Turn off “Accept an untrusted certificate”, save, restart the server once, then test again.',
     title: 'Settings',

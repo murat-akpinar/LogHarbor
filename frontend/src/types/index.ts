@@ -389,6 +389,8 @@ export interface LdapTestResult {
   groups: string[]
   /** How many more there were; the role was decided with all of them. */
   groupsOmitted: number
+  /** Why groups reached only through other groups may be missing; null when nothing went wrong. */
+  nestedGroupsProblem: string | null
   detail: string | null
   /** False on a success: nothing checked who answered, so any CA would have passed. */
   certificateVerified: boolean

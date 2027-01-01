@@ -735,6 +735,56 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
         Assert.Empty(wrong);
     }
 
+    // --- nested groups that cannot be read ---
+
+    [Theory]
+    [InlineData("other", null, "in none of the configured groups (2 membership(s) found); nested groups")]
+    [InlineData("logharbor-viewer", "viewer", "Nested groups could not all be read for ali")]
+    [InlineData("logharbor-admin", "admin", null)] // no group could add anything, so nothing to log
+    public async Task UnreadableNestedGroups_AreReportedToTheAdmin_AndLoggedWhenTheyCouldMatter(
+        string directGroup, string? role, string? logged)
+    {
+        const byte unwillingToPerform = 53;
+        var logs = new CapturingLoggerProvider();
+        _factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        using var directory = new FakeDirectory(new DirectoryEntry(
+            "uid=ali,dc=corp,dc=example", ("memberOf", $"cn={directGroup},dc=corp,dc=example")))
+        {
+            HealthyPages = 0,
+            NestedResult = unwillingToPerform,
+            NestedGroups = ["cn=secret project,dc=corp,dc=example"],
+            Diagnostic = "no\u202E\nfail: FORGED LINE",
+        };
+        var settings = new
+        {
+            enabled = true, host = "127.0.0.1", port = directory.Port, security = "none",
+            baseDn = "dc=corp,dc=example", userDnPattern = "uid={0},dc=corp,dc=example",
+            adminGroup = "logharbor-admin", viewerGroup = "logharbor-viewer", nestedGroups = true,
+        };
+
+        var result = await TestAsync(settings);
+        Assert.Equal(role, result.GetProperty("role").GetString());
+        var problem = result.GetProperty("nestedGroupsProblem").GetString()!;
+        Assert.Contains("53", problem);
+        Assert.DoesNotContain(problem, IsHostile);
+
+        await _admin.PutAsJsonAsync("/api/settings/ldap", settings);
+        var login = await NewClient().PostAsJsonAsync("/api/auth/login",
+            new { username = "ali", password = "password", method = "ldap" });
+        Assert.Equal(role is null ? HttpStatusCode.Unauthorized : HttpStatusCode.OK, login.StatusCode);
+        Assert.DoesNotContain("ested", await login.Content.ReadAsStringAsync());
+        var lines = logs.Messages.Where(message => message.Contains("ested groups")).ToList();
+        if (logged is null)
+        {
+            Assert.Empty(lines);
+            return;
+        }
+        var line = Assert.Single(lines);
+        Assert.Contains(logged, line);
+        Assert.Contains(problem, line);
+        Assert.DoesNotContain("secret project", line);
+    }
+
     // the directory chooses how many certificates it shows, and each expired one adds a reason
     [Fact]
     public async Task ALongChain_DoesNotMakeTheExplanationLong()

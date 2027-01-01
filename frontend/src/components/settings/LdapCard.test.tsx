@@ -45,7 +45,8 @@ interface Call {
 }
 
 const SIGNED_IN_RESULT: LdapTestResult = {
-  bound: true, succeeded: true, role: 'admin', groups: [], groupsOmitted: 0, detail: null, certificateVerified: true,
+  bound: true, succeeded: true, role: 'admin', groups: [], groupsOmitted: 0, nestedGroupsProblem: null,
+  detail: null, certificateVerified: true,
 }
 
 /** What the server answers, by "METHOD path"; a test replaces the entries it is about. */
@@ -391,6 +392,19 @@ it('says how many groups were left out, and nothing when none were', async () =>
   fireEvent.click(button('Test'))
   await waitFor(() => expect(screen.queryByText(/more not shown/)).toBeNull())
   expect(await screen.findByText('cn=b,dc=corp')).toBeDefined()
+})
+
+it('warns with the reason when nested groups could not all be read, and not otherwise', async () => {
+  answers[`POST ${TEST}`] = () => json({ ...SIGNED_IN_RESULT, nestedGroupsProblem: 'LDAP result 50' })
+  await renderCard()
+  await runTest()
+  const warning = await screen.findByText(/^Not all nested groups could be read/)
+  expect(warning.textContent).toContain('LDAP result 50')
+
+  answers[`POST ${TEST}`] = () => json(SIGNED_IN_RESULT)
+  fireEvent.click(button('Test'))
+  await waitFor(() => expect(screen.queryByText(/nested groups could be read/)).toBeNull())
+  expect(await screen.findByText(SIGNED_IN)).toBeDefined()
 })
 
 it('takes a Test error away when a file is chosen', async () => {

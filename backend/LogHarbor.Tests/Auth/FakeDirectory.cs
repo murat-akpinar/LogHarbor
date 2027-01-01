@@ -31,6 +31,10 @@ internal sealed class FakeDirectory : IDisposable
 {
     private const int ExtendedRequest = 23;
 
+    private const int ExtensibleMatch = 9;
+
+    private const string PagingControl = "1.2.840.113556.1.4.319";
+
     /// <summary>A TLS 1.2 handshake record of 100 bytes, of which only the first is sent.</summary>
     private static readonly byte[] StartOfServerHello = [0x16, 0x03, 0x03, 0x00, 0x64, 0x02];
 
@@ -61,6 +65,29 @@ internal sealed class FakeDirectory : IDisposable
 
     /// <summary>The result of every search.</summary>
     public byte SearchResult { get; init; }
+
+    /// <summary>What the nested-group rule finds. None by default, as in a directory without the rule.</summary>
+    public IReadOnlyList<string> NestedGroups { get; init; } = [];
+
+    /// <summary>The most entries one answer holds; Active Directory's default (MaxPageSize).</summary>
+    public int PageLimit { get; init; } = 1000;
+
+    /// <summary>Whether the paging control (RFC 2696) is known here.</summary>
+    public bool Pages { get; init; } = true;
+
+    /// <summary>How many nested-group answers go well before <see cref="NestedResult"/> sets in.</summary>
+    public int HealthyPages { get; init; } = int.MaxValue;
+
+    /// <summary>The result after the healthy answers; null is silence.</summary>
+    public byte? NestedResult { get; init; }
+
+    /// <summary>Sent in place of a well-formed paging answer.</summary>
+    public byte[]? PagingAnswer { get; init; }
+
+    /// <summary>How many nested-group searches were received.</summary>
+    public int NestedSearches => _nestedSearches;
+
+    private int _nestedSearches;
 
     /// <summary>The free text a directory may add to any result.</summary>
     public string Diagnostic { get; init; } = "";
@@ -233,6 +260,10 @@ internal sealed class FakeDirectory : IDisposable
         search.ReadEncodedValue(); // time limit
         search.ReadEncodedValue(); // types only
         var filter = search.ReadEncodedValue();
+        if (new AsnReader(filter, AsnEncodingRules.BER).PeekTag().TagValue == ExtensibleMatch)
+        {
+            return AnswerNested(id, envelope);
+        }
 
         var found = _entries.Where(entry =>
             (wholeTree ? entry.Dn.EndsWith(baseDn, StringComparison.OrdinalIgnoreCase)
@@ -240,6 +271,65 @@ internal sealed class FakeDirectory : IDisposable
             && Matches(new AsnReader(filter, AsnEncodingRules.BER), entry));
         return [.. found.Select(entry => Entry(id, entry)), Result(id, 5, SearchResult)];
     }
+
+    /// <summary>As Active Directory does: without paging the answer stops at the limit with an error,
+    /// with it the client asks for the rest with the cookie, here the number of entries sent.</summary>
+    private List<byte[]> AnswerNested(int id, AsnReader envelope)
+    {
+        const byte sizeLimitExceeded = 4, unavailableCriticalExtension = 12;
+        var healthy = Interlocked.Increment(ref _nestedSearches) <= HealthyPages;
+        if (!healthy && NestedResult is null)
+        {
+            return [];
+        }
+        var (paged, critical, size, sent) = ReadPaging(envelope);
+        if (paged && critical && !Pages)
+        {
+            return [Result(id, 5, unavailableCriticalExtension)];
+        }
+        paged &= Pages;
+        var page = NestedGroups.Skip(sent).Take(paged ? Math.Min(size, PageLimit) : PageLimit).ToList();
+        var entries = page.Select(dn => Entry(id, new DirectoryEntry(dn)));
+        var more = sent + page.Count < NestedGroups.Count;
+        if (!healthy)
+        {
+            return [.. entries, Result(id, 5, NestedResult!.Value)];
+        }
+        return paged
+            ? [.. entries, Result(id, 5, 0, PagingAnswer ?? PagingValue(more ? $"{sent + page.Count}" : ""))]
+            : [.. entries, Result(id, 5, more ? sizeLimitExceeded : (byte)0)];
+    }
+
+    private static (bool Paged, bool Critical, int Size, int Sent) ReadPaging(AsnReader envelope)
+    {
+        if (!envelope.HasData)
+        {
+            return default;
+        }
+        var control = envelope.ReadSequence(Controls).ReadSequence();
+        if (Text(control) != PagingControl)
+        {
+            return default;
+        }
+        var critical = control.PeekTag().HasSameClassAndValue(Asn1Tag.Boolean) && control.ReadBoolean();
+        var value = new AsnReader(control.ReadOctetString(), AsnEncodingRules.BER).ReadSequence();
+        value.TryReadInt32(out var size);
+        var cookie = Text(value);
+        return (true, critical, size, cookie.Length == 0 ? 0 : int.Parse(cookie));
+    }
+
+    private static byte[] PagingValue(string cookie)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.BER);
+        using (writer.PushSequence())
+        {
+            writer.WriteInteger(0); // the total, which Active Directory does not tell either
+            writer.WriteOctetString(Encoding.UTF8.GetBytes(cookie));
+        }
+        return writer.Encode();
+    }
+
+    private static readonly Asn1Tag Controls = new(TagClass.ContextSpecific, 0, isConstructed: true);
 
     private static bool Matches(AsnReader filter, DirectoryEntry entry)
     {
@@ -271,7 +361,7 @@ internal sealed class FakeDirectory : IDisposable
 
     private static string Text(AsnReader reader) => Encoding.UTF8.GetString(reader.ReadOctetString());
 
-    private static byte[] Message(int id, int operation, Action<AsnWriter> body)
+    private static byte[] Message(int id, int operation, Action<AsnWriter> body, byte[]? paging = null)
     {
         var writer = new AsnWriter(AsnEncodingRules.BER);
         using (writer.PushSequence())
@@ -281,16 +371,25 @@ internal sealed class FakeDirectory : IDisposable
             {
                 body(writer);
             }
+            if (paging is not null)
+            {
+                using (writer.PushSequence(Controls))
+                using (writer.PushSequence())
+                {
+                    writer.WriteOctetString(Encoding.UTF8.GetBytes(PagingControl));
+                    writer.WriteOctetString(paging);
+                }
+            }
         }
         return writer.Encode();
     }
 
-    private byte[] Result(int id, int operation, byte code) => Message(id, operation, writer =>
+    private byte[] Result(int id, int operation, byte code, byte[]? paging = null) => Message(id, operation, writer =>
     {
         writer.WriteEncodedValue([0x0a, 0x01, code]);
         writer.WriteOctetString([]);
         writer.WriteOctetString(Encoding.UTF8.GetBytes(Diagnostic));
-    });
+    }, paging);
 
     private static byte[] Entry(int id, DirectoryEntry entry) => Message(id, 4, writer =>
     {

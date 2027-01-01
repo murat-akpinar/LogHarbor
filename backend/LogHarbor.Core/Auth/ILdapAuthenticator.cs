@@ -61,6 +61,14 @@ public sealed record LdapAuthResult
     /// <see cref="LdapCertificateProbe"/> can look closer.</summary>
     public bool CertificateSuspected { get; init; }
 
+    /// <summary>Why <see cref="Groups"/> may lack some that are reached only through other groups; null
+    /// when nothing went wrong. The role then rests on those the directory did return. Safe to log.</summary>
+    public string? NestedGroupsProblem
+    {
+        get;
+        init => field = value is null ? null : DisplayName.Clean(value, MaxTextLength);
+    }
+
     public bool Succeeded => Bound && Role is not null;
 
     public static LdapAuthResult Success(string role, IReadOnlyList<string> groups) =>

@@ -105,9 +105,9 @@ already trust end to end.
 
 ### Upload the directory's CA certificate
 
-This is the answer for a directory whose certificate comes from an internal CA: the connection
-stays verified, and it works from the next sign-in without a restart. On the card, under **CA
-certificate of the directory**:
+LDAPS and StartTLS need it, whether the directory's certificate comes from an internal CA or a public
+one: the image trusts no authority by itself. The connection stays verified, and it works from the next
+sign-in without a restart. On the card, under **CA certificate of the directory**:
 
 1. **Choose CA certificate** only picks the file. Press **Test** to try it before storing it.
 2. **Upload** stores it and replaces what was stored, after asking if there is anything to replace. **Save directory settings** does not.
@@ -205,16 +205,17 @@ Measured 2027-01-01 from the image against a local OpenLDAP, for LDAPS and Start
 
 A sign-in or a Test ends after at most 10 seconds: 5 for the connection and 5 for the TLS handshake,
 10 for everything together. The login page gets the usual `401`; the reason is in the log and in Test.
+If only the nested groups are late, the sign-in ends after the same 10 seconds with the groups read so far.
 
 At most 16 attempts wait for one directory at a time, and the next is refused at once. Somebody who
 floods the login page can use up those places while the directory is silent, when nobody could sign in
 through it anyway, or while it is slow (5 seconds a sign-in, say, because the first address of its name
 is dead), when others then have to try again. Local accounts do not need a place.
 
-One case keeps its place longer than 10 seconds: a directory that stops in the middle of an answer and
-keeps the connection open. libldap cannot end that wait, so the place is free again when the directory
-closes the connection, restarts or disappears from the network (noticed after about 25 seconds). If 16
-pile up, directory sign-in is refused until then; saving another server or port works at once.
+One case keeps its place longer than 10 seconds: a directory that stops in the middle of an answer, or
+does not answer a search, and keeps the connection open. Nothing here can end that wait, so the place
+is free again when the directory closes the connection, restarts or disappears from the network (noticed
+after about 25 seconds). If 16 pile up, directory sign-in is refused until then; saving another server or port works at once.
 
 LogHarbor sets these limits through libldap's environment variables `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`
 and `LDAPKEEPALIVE_IDLE`, `_INTERVAL` and `_PROBES`. A value you set yourself is kept, but the 10 seconds
@@ -245,8 +246,26 @@ groups — "member of a team that is a member of logharbor-admin", which plain `
 not report.
 
 This is **Active Directory only**: it uses the `member:1.2.840.113556.1.4.1941:` matching rule,
-which no other directory implements. Elsewhere the extra query simply finds nothing, and the
+which no other directory implements. Elsewhere the extra query finds nothing or is refused, and the
 direct memberships still work.
+
+The groups are read in pages of 1000, Active Directory's default limit for one answer, and at most 10
+pages. When the directory refuses, stops answering or has more, the sign-in goes on with the direct
+groups and the nested ones it did return: a role can be missing then, never one too many. The reason is
+
+* in **Test**, as a warning beside the result,
+* in the server log, without group names: added to the line of a refused sign-in, or a line of its own
+  for somebody who got in as a viewer. An admin has nothing to gain from the missing groups, so an
+  admin's sign-in logs nothing.
+
+```
+warn: LogHarbor.Ldap[0]
+      Nested groups could not all be read for jdoe from 10.0.0.5, signed in as viewer: LDAP result 50 (InsufficientAccessRights)
+```
+
+A directory that finds nothing causes no warning. If one that is not Active Directory answers with an
+error, every viewer's sign-in logs this line: turn the setting off. Not measured against Active
+Directory, only against a test server that pages the same way.
 
 ## What turning it on changes
 

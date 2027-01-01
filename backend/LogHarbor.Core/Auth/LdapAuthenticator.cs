@@ -37,6 +37,15 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// <summary>AD's "walk the group tree" matching rule. No other directory implements it.</summary>
     private const string NestedGroupRule = "1.2.840.113556.1.4.1941";
 
+    /// <summary>Active Directory's default limit for one answer; a larger page would be cut to it.</summary>
+    private const int NestedPageSize = 1000;
+
+    /// <summary>Ten times the groups an Active Directory sign-in can hold, and an end for a directory
+    /// that always promises more.</summary>
+    private const int MaxNestedPages = 10;
+
+    private const string NestedGroupsOutOfTime = "the directory did not list them in time";
+
     private const int InvalidCredentials = 49;
 
     private const int ServerDown = 81;
@@ -65,11 +74,12 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// Gives libldap the time limits it does not have by itself.
     /// </summary>
     /// <remarks>
-    /// On Linux LdapConnection.Timeout covers searches only: a bind and StartTLS wait for as long as
-    /// libldap does, which is forever, and the package has no property for libldap's own limits.
-    /// NETWORK_TIMEOUT covers the connect and the TLS handshake, TIMEOUT the answer to a bind or to
-    /// StartTLS. Neither covers a directory that stops inside an answer, because libldap reads the rest
-    /// of it from a blocking socket; the keepalive ends that wait once the other side is gone.
+    /// On Linux a bind and StartTLS wait for as long as libldap does, which is forever, and the package
+    /// has no property for libldap's own limits. NETWORK_TIMEOUT covers the connect and the TLS
+    /// handshake, TIMEOUT the answer to a bind or to StartTLS. Neither covers a directory that stops
+    /// inside an answer, because libldap reads the rest of it from a blocking socket; the keepalive ends
+    /// that wait once the other side is gone. The same goes for a search that gets no answer:
+    /// LdapConnection.Timeout did not end one (measured with 10.0.16, 2027-01-01).
     /// In the static constructor because libldap reads them once, before its first connection.
     /// </remarks>
     static LdapAuthenticator()
@@ -153,6 +163,13 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
 
         using var deadline = new CancellationTokenSource(Timeout);
         var token = deadline.Token;
+        LdapAuthResult? soFar = null;
+        // called before each wait for nested groups, so that the deadline does not cost the rest
+        void Keep(LdapAuthResult result)
+        {
+            token.ThrowIfCancellationRequested();
+            Volatile.Write(ref soFar, result with { CertificateVerified = ChecksCertificate(settings) });
+        }
         // the library is synchronous and may block for long: a thread of its own, so that the pool
         // every other request runs on loses none
         Task<LdapAuthResult> attempt;
@@ -162,7 +179,7 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             {
                 try
                 {
-                    return Authenticate(settings, username, password, token);
+                    return Authenticate(settings, username, password, Keep, token);
                 }
                 finally
                 {
@@ -183,7 +200,7 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            return NoAnswer();
+            return Volatile.Read(ref soFar) ?? NoAnswer();
         }
     }
 
@@ -192,7 +209,8 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         + "not resolve, a firewall drops the connection, it is overloaded, or this port belongs to something else");
 
     private static LdapAuthResult Authenticate(
-        LdapSettings settings, string username, string password, CancellationToken deadline)
+        LdapSettings settings, string username, string password, Action<LdapAuthResult> keep,
+        CancellationToken deadline)
     {
         if (!settings.Enabled)
         {
@@ -225,7 +243,7 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             connected = true;
             // nobody waits for the result any more, so the password is not sent
             deadline.ThrowIfCancellationRequested();
-            return SignIn(connection, settings, username, new NetworkCredential(bindName, password))
+            return SignIn(connection, settings, username, new NetworkCredential(bindName, password), keep)
                 with { CertificateVerified = ChecksCertificate(settings) };
         }
         catch (LdapException exception)
@@ -283,7 +301,8 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             : settings.Host;
 
     private static LdapAuthResult SignIn(
-        LdapConnection connection, LdapSettings settings, string username, NetworkCredential credential)
+        LdapConnection connection, LdapSettings settings, string username, NetworkCredential credential,
+        Action<LdapAuthResult> keep)
     {
         connection.Bind(credential);
 
@@ -298,9 +317,19 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             return LdapAuthResult.Failed($"more than one entry under {settings.BaseDn} matches this account");
         }
 
-        var groups = ReadGroups(connection, settings, matches[0]);
+        var groups = new List<string>(ReadAttribute(connection, matches[0], "memberOf"));
+        var problem = settings.NestedGroups
+            ? ReadNestedGroups(connection, settings, matches[0], groups,
+                beforePage: () => keep(Outcome(settings, groups, NestedGroupsOutOfTime)))
+            : null;
+        return Outcome(settings, groups, problem);
+    }
+
+    private static LdapAuthResult Outcome(LdapSettings settings, List<string> groups, string? problem)
+    {
         var role = settings.RoleFor(groups);
-        return role is null ? LdapAuthResult.NoRole(groups) : LdapAuthResult.Success(role, groups);
+        return (role is null ? LdapAuthResult.NoRole(groups) : LdapAuthResult.Success(role, groups))
+            with { NestedGroupsProblem = problem };
     }
 
     /// <summary>
@@ -453,39 +482,69 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     {
         var request = new SearchRequest(settings.BaseDn, filter, SearchScope.Subtree, "distinguishedName");
         var response = (SearchResponse)connection.SendRequest(request);
-        return response.Entries.Cast<SearchResultEntry>().Select(entry => entry.DistinguishedName).ToList();
+        return Names(response).ToList();
     }
 
-    private static IReadOnlyList<string> ReadGroups(
-        LdapConnection connection, LdapSettings settings, string userDn)
-    {
-        var groups = new List<string>(ReadAttribute(connection, userDn, "memberOf"));
-        if (settings.NestedGroups)
-        {
-            groups.AddRange(ReadNestedGroups(connection, settings, userDn));
-        }
-        return groups;
-    }
+    private static IEnumerable<string> Names(SearchResponse response) =>
+        response.Entries.Cast<SearchResultEntry>().Select(entry => entry.DistinguishedName);
 
     /// <summary>
-    /// Groups reached through other groups, which memberOf does not report.
+    /// Adds the groups reached through other groups, which memberOf does not report. Returns why some
+    /// may be missing, or null.
     /// </summary>
     /// <remarks>
     /// Only Active Directory implements the matching rule. Anywhere else the search returns
-    /// nothing or errors, and neither may cost a login that direct memberOf already earned.
+    /// nothing or errors, and neither may cost a login that direct memberOf already earned. What was
+    /// read before an error counts: a missing group can only take a role away.
     /// </remarks>
-    private static IReadOnlyList<string> ReadNestedGroups(
-        LdapConnection connection, LdapSettings settings, string userDn)
+    private static string? ReadNestedGroups(
+        LdapConnection connection, LdapSettings settings, string userDn, List<string> groups, Action beforePage)
     {
+        // not critical: a directory that cannot page then answers as if it had not been asked to
+        var paging = new PageResultRequestControl(NestedPageSize) { IsCritical = false };
+        var request = new SearchRequest(settings.BaseDn,
+            $"(member:{NestedGroupRule}:={EscapeFilter(userDn)})", SearchScope.Subtree, "distinguishedName");
+        request.Controls.Add(paging);
         try
         {
-            return FindDns(connection, settings, $"(member:{NestedGroupRule}:={EscapeFilter(userDn)})");
+            for (var page = 0; page < MaxNestedPages; page++)
+            {
+                beforePage();
+                var response = (SearchResponse)connection.SendRequest(request);
+                groups.AddRange(Names(response));
+                // a referral does not throw
+                if (response.ResultCode != ResultCode.Success)
+                {
+                    return Refusal(response);
+                }
+                paging.Cookie = response.Controls.OfType<PageResultResponseControl>().FirstOrDefault()?.Cookie ?? [];
+                if (paging.Cookie.Length == 0)
+                {
+                    return null;
+                }
+            }
+            return $"there are more than {MaxNestedPages} pages of them, and the rest was not read";
         }
-        catch (Exception exception) when (exception is LdapException or DirectoryOperationException)
+        catch (DirectoryOperationException exception) when (exception.Response is SearchResponse partial)
         {
-            return [];
+            groups.AddRange(Names(partial));
+            return Refusal(partial);
+        }
+        catch (LdapException exception)
+        {
+            return exception.ErrorCode is TimeLimit or LibldapTimeLimit
+                ? NestedGroupsOutOfTime
+                : $"LDAP error {exception.ErrorCode}: {exception.Message}";
+        }
+        // DirectoryException: also a paging answer that cannot be decoded
+        catch (DirectoryException exception)
+        {
+            return $"{exception.GetType().Name}: {exception.Message}";
         }
     }
+
+    private static string Refusal(SearchResponse response) =>
+        $"LDAP result {(int)response.ResultCode} ({response.ResultCode}) {response.ErrorMessage}".TrimEnd();
 
     private static IReadOnlyList<string> ReadAttribute(LdapConnection connection, string dn, string attribute)
     {

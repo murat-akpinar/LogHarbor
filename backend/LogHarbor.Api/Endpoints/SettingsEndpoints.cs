@@ -224,6 +224,7 @@ public static class SettingsEndpoints
                 // login response or the log
                 groups = result.Groups,
                 groupsOmitted = result.GroupsOmitted,
+                nestedGroupsProblem = result.NestedGroupsProblem,
                 detail,
                 certificateVerified = result.CertificateVerified,
             });

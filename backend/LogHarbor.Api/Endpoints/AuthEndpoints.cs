@@ -168,6 +168,13 @@ public static class AuthEndpoints
             settings, request.Username!, request.Password!, cancellationToken);
         if (result.Succeeded)
         {
+            // an admin can gain nothing from the missing groups, so only the others get a line
+            if (result.NestedGroupsProblem is not null && result.Role != UserRole.Admin)
+            {
+                logger.LogWarning(
+                    "Nested groups could not all be read for {Username} from {Client}, signed in as {Role}: {Reason}",
+                    ForLog(request.Username), client, result.Role, result.NestedGroupsProblem);
+            }
             // the stamp from before the bind: LDAP switched off while it ran ends this session too
             return new User(0, request.Username!, result.Role!, "", MustChangePassword: false,
                 SessionStamp: settings.SessionStamp);
@@ -177,7 +184,9 @@ public static class AuthEndpoints
         // know which, or a misconfigured baseDn is indistinguishable from a typo'd password
         logger.LogWarning(
             "LDAP sign-in refused for {Username} from {Client}: {Reason}",
-            ForLog(request.Username), client, result.Failure);
+            ForLog(request.Username), client, result.NestedGroupsProblem is null
+                ? result.Failure
+                : $"{result.Failure}; nested groups could not all be read: {result.NestedGroupsProblem}");
         return null;
     }
 
