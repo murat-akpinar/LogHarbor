@@ -4,7 +4,7 @@ import type { Traffic, TrafficRequest } from '../../types'
 import { useTraffic } from '../../hooks/useStats'
 import { useLiveRange } from '../../hooks/useLiveRange'
 import { useArrivals } from '../../hooks/useArrivals'
-import { formatDuration } from '../../lib/duration'
+import { formatDuration, formatPercent } from '../../lib/duration'
 import { formatTimestamp } from '../../lib/dates'
 import { SERIES, STOP_COLORS } from '../../lib/series'
 import { useI18n } from '../../i18n'
@@ -38,7 +38,7 @@ function Figures({ traffic }: { traffic: Traffic }) {
       />
       <StatTile
         label={t.traffic.failed}
-        value={`${percent(requests.failed, requests.total).toFixed(1)}%`}
+        value={formatPercent(percent(requests.failed, requests.total), lang)}
         icon="exceptions"
         plate="error"
         trend={buckets.map((bucket) => percent(bucket.failed, bucket.total))}

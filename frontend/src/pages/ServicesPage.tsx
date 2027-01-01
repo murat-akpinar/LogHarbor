@@ -8,6 +8,7 @@ import { TrafficPanel } from '../components/traffic/TrafficPanel'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
+import { formatDuration, formatPercent } from '../lib/duration'
 import { quote } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
@@ -89,10 +90,10 @@ function ServicesOverview() {
                   })}
                 </td>
                 <td className={`${TD_CLASS} tabular text-right ${row.errorCount > 0 ? 'text-level-error' : ''}`}>
-                  {((row.errorCount / row.total) * 100).toFixed(1)}%
+                  {formatPercent((row.errorCount / row.total) * 100, lang)}
                 </td>
                 <td className={`${TD_CLASS} tabular text-right`}>
-                  {row.p95ElapsedMs === null ? '—' : `${Math.round(row.p95ElapsedMs).toLocaleString(lang)} ms`}
+                  {formatDuration(row.p95ElapsedMs, lang)}
                 </td>
                 <td className={TD_CLASS}>
                   <Sparkline

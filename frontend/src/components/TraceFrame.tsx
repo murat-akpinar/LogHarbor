@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { LEVEL_HEX } from '../lib/levels'
 import { useI18n } from '../i18n'
+import { formatDuration } from '../lib/duration'
 import { PageIcon } from './icons'
 import { SeriesChip } from './ui/SeriesChip'
 
@@ -39,7 +40,7 @@ export function TraceFrame({ traceId, subtitle, totalMs, spanCount, failures, no
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <SeriesChip label={t.trace.total} value={`${Math.round(totalMs).toLocaleString(lang)} ms`} />
+          <SeriesChip label={t.trace.total} value={formatDuration(totalMs, lang)} />
           <SeriesChip label={t.trace.spans} value={spanCount.toLocaleString(lang)} />
           {failures > 0 && (
             <SeriesChip color={LEVEL_HEX.Error} label={t.trace.failures} value={failures.toLocaleString(lang)} />

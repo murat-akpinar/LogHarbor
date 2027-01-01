@@ -782,6 +782,13 @@ man's switch). Choosing silence hides the threshold field (sent as 0) and relabe
 window as the silence period; the rule row summary reads "fires when silent for Nmin".
 Read-only for viewers (list only; the create form and edit/delete buttons are admin-only).
 
+--- NUMBERS ---
+
+One measurement reads the same on every page, in the reader's language: durations, shares and
+"n times" go through lib/duration.ts (formatDuration, formatPercent, formatFactor), sizes through
+lib/bytes.ts. Never toFixed() in a component: it writes a point where Turkish has a comma. Inside
+a trace the bars and the playhead stay in milliseconds, where the difference between them counts.
+
 --- DASHBOARD: ALARM STATE ---
 
 When a rule is firing the dashboard stops being a dashboard. A deck rises above

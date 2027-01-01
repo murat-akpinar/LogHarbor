@@ -104,6 +104,7 @@ export function describeStorageForecast(
     underADay: string
     hours: (value: string) => string
   },
+  locale: string,
 ): { text: string; warning: boolean } {
   const window = forecast.observedHours >= 48
     ? t.days(String(Math.round(forecast.observedHours / 24)))
@@ -120,7 +121,7 @@ export function describeStorageForecast(
     return { text: t.steady(window), warning: false }
   }
 
-  const sentences = [t.growing(formatBytes(forecast.dailyGrowthBytes), window)]
+  const sentences = [t.growing(formatBytes(forecast.dailyGrowthBytes, locale), window)]
   if (forecast.daysUntilFull !== null) {
     sentences.push(t.untilFull(
       forecast.daysUntilFull < 1 ? t.underADay : t.days(String(Math.round(forecast.daysUntilFull))),

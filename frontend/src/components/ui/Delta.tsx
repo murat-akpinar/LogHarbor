@@ -1,10 +1,11 @@
 import { useI18n } from '../../i18n'
+import { formatPercent } from '../../lib/duration'
 
 /** Rounds for display and keeps a runaway ratio from filling the line. */
-function format(delta: number): string {
+function format(delta: number, locale: string): string {
   const magnitude = Math.abs(delta)
-  if (magnitude > 999) return '>999%'
-  return `${magnitude.toFixed(magnitude < 10 ? 1 : 0)}%`
+  if (magnitude > 999) return `>${formatPercent(999, locale, 0)}`
+  return formatPercent(magnitude, locale, magnitude < 10 ? 1 : 0)
 }
 
 /**
@@ -24,7 +25,7 @@ export function Delta({
   upIsBad?: boolean
   className?: string
 }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   if (value === undefined || value === null) return null
 
   const tone =
@@ -40,7 +41,7 @@ export function Delta({
 
   return (
     <p className={`tabular text-xs ${tone} ${className}`}>
-      {value > 0 ? '↑' : value < 0 ? '↓' : '·'} {format(value)}{' '}
+      {value > 0 ? '↑' : value < 0 ? '↓' : '·'} {format(value, lang)}{' '}
       <span className="text-fg-subtle">{t.dashboard.vsPrevious}</span>
     </p>
   )

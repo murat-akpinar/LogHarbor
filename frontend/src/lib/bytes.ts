@@ -1,5 +1,5 @@
 /** Human-readable byte size, e.g. 1536 -> "1.5 KB". */
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB']
   let value = bytes
   let unit = 0
@@ -7,5 +7,6 @@ export function formatBytes(bytes: number): string {
     value /= 1024
     unit++
   }
-  return `${value.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`
+  const digits = unit === 0 ? 0 : 1
+  return `${value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${units[unit]}`
 }

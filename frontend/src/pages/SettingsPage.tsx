@@ -20,6 +20,7 @@ import {
 } from '../lib/archive'
 import { formatBytes } from '../lib/bytes'
 import { formatTimestamp } from '../lib/dates'
+import { formatFactor } from '../lib/duration'
 import { displayName } from '../lib/serviceMap'
 import { visibleLine } from '../lib/visibleText'
 import type { ArchiveSettings, CreatedApiKey } from '../types'
@@ -56,7 +57,7 @@ function HealthCard() {
       items={[
         { label: t.settings.status, value: health?.status ?? '—' },
         { label: t.settings.events, value: health?.eventCount.toLocaleString(lang) ?? '—' },
-        { label: t.settings.dbSize, value: health ? formatBytes(health.dbSizeBytes) : '—' },
+        { label: t.settings.dbSize, value: health ? formatBytes(health.dbSizeBytes, lang) : '—' },
       ]}
     />
   )
@@ -216,7 +217,7 @@ function ArchiveField({
 }
 
 function ArchiveCard() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const isAdmin = useIsAdmin()
   const queryClient = useQueryClient()
   const { data: settings, error } = useQuery({ queryKey: ARCHIVE_SETTINGS_KEY, queryFn: getArchiveSettings })
@@ -269,7 +270,7 @@ function ArchiveCard() {
   const totalUncompressed = (segments ?? []).reduce((sum, segment) => sum + segment.uncompressedBytes, 0)
   const ratio = totalSize > 0 ? totalUncompressed / totalSize : undefined
   const timeline = form ? describeArchiveTimeline(form, t.settings.timeline) : null
-  const trend = forecast ? describeStorageForecast(forecast, t.settings.forecast) : null
+  const trend = forecast ? describeStorageForecast(forecast, t.settings.forecast, lang) : null
 
   if (error) {
     return <p className="text-sm text-level-error">{error.message}</p>
@@ -335,11 +336,11 @@ function ArchiveCard() {
         </div>
         <div>
           <dt className="text-xs text-fg-muted">{t.settings.compressedSize}</dt>
-          <dd className="tabular text-fg">{segments ? formatBytes(totalSize) : '—'}</dd>
+          <dd className="tabular text-fg">{segments ? formatBytes(totalSize, lang) : '—'}</dd>
         </div>
         <div>
           <dt className="text-xs text-fg-muted">{t.settings.compressionRatio}</dt>
-          <dd className="tabular text-fg">{ratio ? `${ratio.toFixed(1)}×` : '—'}</dd>
+          <dd className="tabular text-fg">{ratio ? formatFactor(ratio, lang) : '—'}</dd>
         </div>
       </dl>
 

@@ -6,6 +6,20 @@ export function formatDuration(ms: number | null, locale: string): string {
   return `${(ms / 1000).toLocaleString(locale, { maximumFractionDigits: 1 })} s`
 }
 
+/** 1.5 -> "1.5%", and "%1,5" in Turkish, which puts the sign first and the comma in the middle. */
+export function formatPercent(percent: number, locale: string, digits = 1): string {
+  return (percent / 100).toLocaleString(locale, {
+    style: 'percent',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })
+}
+
+/** 2.5 -> "2.5×": how many times one number is the other. */
+export function formatFactor(factor: number, locale: string): string {
+  return `${factor.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`
+}
+
 /** Seconds -> the coarsest unit that still reads honestly: 45s, 3m, 2h, 7d. */
 export function formatLag(seconds: number, t: { s: string; m: string; h: string; d: string }): string {
   const value = Math.max(0, seconds)

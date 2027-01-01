@@ -247,7 +247,7 @@ export function QueriesTab() {
                         </span>
                         <LevelBadge level={event.level} />
                         <span className="ml-auto tabular text-fg-muted">
-                          {typeof elapsed === 'number' ? `${Math.round(elapsed).toLocaleString(lang)} ms` : '—'}
+                          {formatDuration(typeof elapsed === 'number' ? elapsed : null, lang)}
                         </span>
                       </li>
                     )

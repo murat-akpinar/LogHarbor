@@ -16,6 +16,7 @@ import { SectionBlock } from '../ui/SectionBlock'
 import { Panel } from '../ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../ui/States'
 import { Input } from '../ui/Input'
+import { formatDuration, formatPercent } from '../../lib/duration'
 import { METHOD_PROPERTY, ROUTE_PROPERTY, operationFilter } from '../../lib/operations'
 import { SERIES } from '../../lib/series'
 import { useI18n } from '../../i18n'
@@ -32,10 +33,6 @@ const TD_CLASS = 'px-3 py-2 text-sm text-fg'
 type SortKey = 'total' | 'errorPct' | 'p95'
 
 /** ms with locale thousands grouping: 2559 -> "2.559 ms" (tr) / "2,559 ms" (en). */
-function formatMs(ms: number, locale: string): string {
-  return `${Math.round(ms).toLocaleString(locale)} ms`
-}
-
 function errorFraction(op: OperationOverview): number {
   return op.total > 0 ? op.errorCount / op.total : 0
 }
@@ -200,14 +197,14 @@ export function RequestsTab() {
                   <td className={`${TD_CLASS} tabular text-right`}>
                     {errorPct > 0 ? (
                       <span className="inline-block rounded bg-level-error/12 px-1.5 py-0.5 text-level-error">
-                        {errorPct.toFixed(1)}%
+                        {formatPercent(errorPct, lang)}
                       </span>
                     ) : (
-                      <span className="text-fg-subtle">{errorPct.toFixed(1)}%</span>
+                      <span className="text-fg-subtle">{formatPercent(errorPct, lang)}</span>
                     )}
                   </td>
                   <td className={`${TD_CLASS} tabular text-right`}>
-                    {op.p95ElapsedMs === null ? '—' : formatMs(op.p95ElapsedMs, lang)}
+                    {formatDuration(op.p95ElapsedMs, lang)}
                   </td>
                   <td className={TD_CLASS}>
                     <TrendBars values={op.trend ?? []} color={SERIES.volume} />

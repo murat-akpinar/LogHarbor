@@ -28,7 +28,7 @@ function delay(ms: number): Promise<void> {
  * the Events page, which meant the notice competed with the results it was talking about.
  */
 export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const queryClient = useQueryClient()
   const [extractingDay, setExtractingDay] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -91,7 +91,7 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
             <tr key={segment.day} className="border-b border-border last:border-b-0">
               <td className={`${TD_CLASS} tabular`}>{segment.day}</td>
               <td className={`${TD_CLASS} tabular`}>{segment.eventCount}</td>
-              <td className={`${TD_CLASS} tabular`}>{formatBytes(segment.sizeBytes)}</td>
+              <td className={`${TD_CLASS} tabular`}>{formatBytes(segment.sizeBytes, lang)}</td>
               <td className="py-2">
                 {segment.fileMissing ? (
                   <span className="text-level-error" title={t.settings.segmentFileMissingHint}>

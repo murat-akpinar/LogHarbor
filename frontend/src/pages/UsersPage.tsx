@@ -8,6 +8,7 @@ import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
 import { formatTimestamp } from '../lib/dates'
+import { formatPercent } from '../lib/duration'
 import { propertyEqualsText } from '../lib/filter'
 import { SERIES } from '../lib/series'
 import { useI18n } from '../i18n'
@@ -101,7 +102,7 @@ export function UsersPage() {
                   <td className={`${TD_CLASS} font-mono`}>{visibleText(row.value)}</td>
                   <td className={`${TD_CLASS} tabular text-right`}>{row.total.toLocaleString(lang)}</td>
                   <td className={`${TD_CLASS} tabular text-right ${errorPct > 0 ? 'text-level-error' : ''}`}>
-                    {errorPct.toFixed(1)}%
+                    {formatPercent(errorPct, lang)}
                   </td>
                   <td className={`${TD_CLASS} whitespace-nowrap`}>{formatTimestamp(row.lastSeen, lang)}</td>
                   <td className={TD_CLASS}>

@@ -68,13 +68,14 @@ describe('describeStorageForecast', () => {
     const result = describeStorageForecast(
       forecast({ status: 'measuring', sampleCount: 1, observedHours: 0, dailyGrowthBytes: null }),
       forecastText,
+      'en',
     )
 
     expect(result).toEqual({ text: forecastText.measuring, warning: false })
   })
 
   it('gives a rate but no date when no ceiling is configured', () => {
-    const result = describeStorageForecast(forecast(), forecastText)
+    const result = describeStorageForecast(forecast(), forecastText, 'en')
 
     expect(result.text).toBe('Growing 24.0 MB/day over the last 23 h.')
     expect(result.warning).toBe(false)
@@ -84,6 +85,7 @@ describe('describeStorageForecast', () => {
     const result = describeStorageForecast(
       forecast({ maxDatabaseBytes: 340 * MB, daysUntilFull: 10, observedHours: 72 }),
       forecastText,
+      'en',
     )
 
     expect(result.text).toBe(
@@ -97,6 +99,7 @@ describe('describeStorageForecast', () => {
     const result = describeStorageForecast(
       forecast({ maxDatabaseBytes: 200 * MB, daysUntilFull: 4 }),
       forecastText,
+      'en',
     )
 
     expect(result.warning).toBe(true)
@@ -106,6 +109,7 @@ describe('describeStorageForecast', () => {
     const result = describeStorageForecast(
       forecast({ maxDatabaseBytes: 105 * MB, daysUntilFull: 0.2 }),
       forecastText,
+      'en',
     )
 
     expect(result.text).toContain('under a day')
@@ -116,6 +120,7 @@ describe('describeStorageForecast', () => {
     const result = describeStorageForecast(
       forecast({ status: 'steady', dailyGrowthBytes: 0, maxDatabaseBytes: 200 * MB }),
       forecastText,
+      'en',
     )
 
     expect(result).toEqual({ text: 'Not growing over the last 23 h of recorded sizes.', warning: false })
@@ -125,6 +130,7 @@ describe('describeStorageForecast', () => {
     const result = describeStorageForecast(
       forecast({ status: 'at-ceiling', maxDatabaseBytes: 100 * MB, daysUntilFull: 0 }),
       forecastText,
+      'en',
     )
 
     expect(result.warning).toBe(true)

@@ -25,7 +25,7 @@ import { Panel } from '../components/ui/Panel'
 import { Skeleton } from '../components/ui/States'
 import { StatTile } from '../components/StatTile'
 import { HelpLines } from '../components/ui/Tooltip'
-import { formatDuration } from '../lib/duration'
+import { formatDuration, formatPercent } from '../lib/duration'
 import { LiveRangeControls } from '../components/LiveRangeControls'
 import { useLiveRange } from '../hooks/useLiveRange'
 import { TopErrorsPanel } from '../components/dashboard/TopErrorsPanel'
@@ -220,7 +220,7 @@ export function DashboardPage() {
         />
         <StatTile
           label={t.dashboard.errorRate}
-          value={`${errorRate.toFixed(1)}%`}
+          value={formatPercent(errorRate, lang)}
           icon="exceptions"
           plate="error"
           trend={errorTrend}

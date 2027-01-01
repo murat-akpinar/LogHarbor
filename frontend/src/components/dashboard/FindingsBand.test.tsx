@@ -72,7 +72,7 @@ it('says a quiet service in words, with what it usually sends', () => {
 it('says a slowdown as p95 now versus usual', () => {
   renderBand([SLOW])
 
-  expect(screen.getByText(/p95 6,739 ms, usually 2,141 ms/)).toBeDefined()
+  expect(screen.getByText(/p95 6.7 s, usually 2.1 s/)).toBeDefined()
 })
 
 it('phrases a new exception by its count, not by a baseline it does not have', () => {

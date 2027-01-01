@@ -547,8 +547,8 @@ export const en = {
       `${type} — ${count}×, never recorded on this server before`,
     failingRoute: (route: string, nowPct: string, wasPct: string) =>
       `${route} is failing ${nowPct}% of requests, up from ${wasPct}%`,
-    slowerThanUsual: (operation: string, nowMs: string, wasMs: string) =>
-      `${operation} — p95 ${nowMs} ms, usually ${wasMs} ms`,
+    slowerThanUsual: (operation: string, now: string, was: string) =>
+      `${operation} — p95 ${now}, usually ${was}`,
   },
   alerts: {
     newRule: 'New rule',

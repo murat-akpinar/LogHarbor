@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import type { SlowOperationsResult } from '../../types'
 import { useI18n } from '../../i18n'
+import { formatFactor } from '../../lib/duration'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
@@ -15,7 +16,7 @@ interface SlowOpsPanelProps {
 const SLOW_PROPERTY = 'Elapsed'
 
 export function SlowOpsPanel({ result, from, to }: SlowOpsPanelProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const navigate = useNavigate()
   const operations = result?.operations ?? []
 
@@ -47,7 +48,7 @@ export function SlowOpsPanel({ result, from, to }: SlowOpsPanelProps) {
           key={op.template}
           onClick={() => openEvents(op.template)}
           left={<span className="truncate font-mono text-sm text-fg">{visibleLine(op.template)}</span>}
-          right={<span className="font-medium text-level-warning">{(op.currentP95 / op.baselineP95).toFixed(1)}×</span>}
+          right={<span className="font-medium text-level-warning">{formatFactor(op.currentP95 / op.baselineP95, lang)}</span>}
         />
       ))}
     </PulsePanel>

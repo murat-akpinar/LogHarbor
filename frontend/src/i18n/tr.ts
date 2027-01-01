@@ -535,8 +535,8 @@ export const tr: Messages = {
       `${type} — ${count}×, bu sunucuda daha önce hiç kaydedilmemiş`,
     failingRoute: (route: string, nowPct: string, wasPct: string) =>
       `${route} isteklerin %${nowPct}'ini hatayla bitiriyor, önceden %${wasPct}`,
-    slowerThanUsual: (operation: string, nowMs: string, wasMs: string) =>
-      `${operation} — p95 ${nowMs} ms, normalde ${wasMs} ms`,
+    slowerThanUsual: (operation: string, now: string, was: string) =>
+      `${operation} — p95 ${now}, normalde ${was}`,
   },
   alerts: {
     newRule: 'Yeni kural',

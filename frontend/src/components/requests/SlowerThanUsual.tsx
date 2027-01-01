@@ -6,6 +6,7 @@ import { SectionBlock } from '../ui/SectionBlock'
 import { Panel } from '../ui/Panel'
 import { ErrorState, TableSkeletonBody } from '../ui/States'
 import { formatSpan } from '../../lib/dates'
+import { formatDuration, formatFactor } from '../../lib/duration'
 import { quote } from '../../lib/filter'
 import { LEVEL_CHART } from '../../lib/levels'
 import { useI18n } from '../../i18n'
@@ -19,10 +20,6 @@ const TH_CLASS = 'px-3 py-2 text-left text-xs font-medium text-fg-muted'
 const TD_CLASS = 'px-3 py-2 text-sm text-fg'
 
 /** ms with locale thousands grouping: 2559 -> "2.559 ms" (tr) / "2,559 ms" (en). */
-function formatMs(ms: number, locale: string): string {
-  return `${Math.round(ms).toLocaleString(locale)} ms`
-}
-
 /** Operations whose p95 left their own baseline behind: the slowdown nobody reported yet. */
 export function SlowerThanUsual() {
   const { t, lang } = useI18n()
@@ -67,10 +64,10 @@ export function SlowerThanUsual() {
                 className="cursor-pointer border-b border-border last:border-b-0 hover:bg-surface-hover"
               >
                 <td className={`${TD_CLASS} font-mono`}>{visibleText(op.template)}</td>
-                <td className={`${TD_CLASS} tabular text-right`}>{formatMs(op.baselineP95, lang)}</td>
-                <td className={`${TD_CLASS} tabular text-right`}>{formatMs(op.currentP95, lang)}</td>
+                <td className={`${TD_CLASS} tabular text-right`}>{formatDuration(op.baselineP95, lang)}</td>
+                <td className={`${TD_CLASS} tabular text-right`}>{formatDuration(op.currentP95, lang)}</td>
                 <td className={`${TD_CLASS} tabular text-right font-medium text-level-warning`}>
-                  {(op.currentP95 / op.baselineP95).toFixed(1)}×
+                  {formatFactor(op.currentP95 / op.baselineP95, lang)}
                 </td>
                 <td className={`${TD_CLASS} tabular text-right`}>{op.count}</td>
                 <td className={TD_CLASS}>

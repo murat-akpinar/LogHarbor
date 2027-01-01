@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import type { ServiceOverview } from '../../types'
 import { useI18n } from '../../i18n'
+import { formatPercent } from '../../lib/duration'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
@@ -17,7 +18,7 @@ function serviceFilter(service: string): string {
 }
 
 export function ServicesPanel({ services, from, to }: ServicesPanelProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const navigate = useNavigate()
 
   function openEvents(service: string) {
@@ -34,7 +35,7 @@ export function ServicesPanel({ services, from, to }: ServicesPanelProps) {
             key={row.service}
             onClick={() => openEvents(row.service)}
             left={<span className="truncate font-mono text-sm text-fg">{visibleLine(row.service)}</span>}
-            right={<span className={errorPct > 0 ? 'text-level-error' : 'text-fg-muted'}>{errorPct.toFixed(1)}%</span>}
+            right={<span className={errorPct > 0 ? 'text-level-error' : 'text-fg-muted'}>{formatPercent(errorPct, lang)}</span>}
           />
         )
       })}

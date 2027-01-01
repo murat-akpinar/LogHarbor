@@ -5,6 +5,7 @@ import { FINDING_COLOR, sparklineRange } from '../../lib/findings'
 import { Panel } from '../ui/Panel'
 import { Sparkline } from '../Sparkline'
 import { useI18n } from '../../i18n'
+import { formatDuration } from '../../lib/duration'
 import { visibleLine } from '../../lib/visibleText'
 
 interface FindingsBandProps {
@@ -50,7 +51,8 @@ export function FindingsBand({ findings, from, to }: FindingsBandProps) {
       case 'failing_route':
         return t.findings.failingRoute(subject, n(finding.now), n(finding.baseline))
       case 'slower_than_usual':
-        return t.findings.slowerThanUsual(subject, n(finding.now), n(finding.baseline))
+        return t.findings.slowerThanUsual(
+          subject, formatDuration(finding.now, lang), formatDuration(finding.baseline, lang))
     }
   }
 
