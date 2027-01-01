@@ -201,9 +201,20 @@ public static class SettingsEndpoints
             {
                 CaCertificatePem = unsavedCertificate ?? stored.CaCertificatePem,
             };
+            if (settings.Host.Length == 0)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["host"] = ["Required to test a sign-in."],
+                });
+            }
             // Enabled decides whether the login page offers LDAP, not whether a test may run
             var result = await ldap.AuthenticateAsync(
                 settings with { Enabled = true }, request.Username, request.Password, cancellationToken);
+            // here and not in the authenticator: a login must not open a second connection
+            var detail = result.CertificateSuspected
+                ? $"{result.Failure}. {await LdapCertificateProbe.ExplainAsync(settings, cancellationToken)}"
+                : result.Failure;
 
             return Results.Ok(new
             {
@@ -214,7 +225,8 @@ public static class SettingsEndpoints
                 // a sign-in failed: both are for an admin diagnosing the card, never for the
                 // login response or the log
                 groups = result.Groups,
-                detail = result.Failure,
+                detail,
+                certificateVerified = result.CertificateVerified,
             });
         });
 

@@ -113,7 +113,10 @@ can do the same through the API (docs/api.md).
 * If the stored certificate is damaged or cannot be handed to libldap (it needs a writable temp
   directory), sign-in is refused and the log says so. It never continues unverified.
 * It does not override **Accept an untrusted certificate**: a server started with that on verifies
-  nothing. Turn it off and restart once.
+  nothing. Turn it off and restart once. Until then a successful Test says that the certificate was
+  not checked, because any CA, even a wrong one, would have passed.
+* Without an uploaded certificate the image's libldap trusts no authority at all, public ones
+  included: it does not read the system's list (measured 2027-01-01).
 * On Windows the uploaded certificate is not used; install it in the system store there.
 
 Measured 2027-01-01 from the shipped image against a local OpenLDAP with its own CA, over LDAPS and
@@ -132,6 +135,10 @@ its own TLS verification and ignores the managed "trust this certificate" callba
 LogHarbor sets libldap's `TLS_REQCERT` at startup instead — and libldap reads that exactly once
 per process.
 
+With the setting off, LogHarbor sets `LDAPTLS_REQCERT=demand` at startup, so a `TLS_REQCERT never` in
+an `ldap.conf` or `.ldaprc` on the machine cannot switch the check off. If you set that variable
+yourself, your value is kept; with `never` or `allow`, Test says that the certificate was not checked.
+
 Against a self-signed directory you will need it, and the earlier claim here that you would not
 was measured wrong. Re-measured 2026-08-09 against `test/ldap_test`'s self-signed OpenLDAP
 (192.168.1.132) from the shipped image, storing the setting and restarting between runs rather
@@ -149,19 +156,35 @@ individual test request asks for. Test *from* a process started with the setting
 appears to work with it off. The only honest way to measure it is to store the value, restart,
 and then test — the same sequence a real deployment goes through.
 
-Where TLS does fail, it never says "certificate" anywhere:
+### When the connection fails
 
-```
-LDAPS    LDAP error 81: The LDAP server is unavailable.
-StartTLS LDAP error 91: The connection cannot be established.
-         (or TlsOperationException: An unspecified operation error occurred.)
-Plain    the directory rejected the credentials      <- reached the directory, wrong password
-```
+libldap reports a refused certificate with the same error numbers as a network fault, 81 for LDAPS
+and 91 for StartTLS. LogHarbor tells them apart, in the Test result and in the server log:
 
-Measured 2026-08-01 against a Windows Server AD (`hogwarts.local`, two DCs) and again
-2026-08-09 against the self-signed OpenLDAP above, from the test button, one connection mode at
-a time. Read them together, because the same words have two different causes — and note that a
-refused *certificate* and an absent one are indistinguishable from the message alone:
+| It says | Meaning |
+|---|---|
+| `LDAP error 81: … this looks like the network` | No connection: the name does not resolve, or the port is closed or blocked |
+| `TLS failed (LDAP error 81)` or `(LDAP error 91)` | The directory answered and TLS failed, most likely over its certificate |
+| `the directory refused StartTLS` | StartTLS is not offered, most likely because there is no certificate |
+| `the directory rejected the credentials` | The directory was reached; wrong password |
+
+libldap gives no reason for a refused certificate, so **Test** opens a second connection to read the
+certificate and adds what it finds. That connection sends no credentials and cannot turn a failure
+into a success. A login never opens it, so the log only has the line above: press Test for the rest.
+
+| Test adds | What to do |
+|---|---|
+| `issued by "…" and no CA certificate is uploaded` | Upload that authority's certificate |
+| `issued by "…" and does not lead to the CA certificate` | Another CA is uploaded, or an intermediate is missing |
+| `"…" expired on …` | Renew it on the directory; if it names the CA, upload the new one |
+| `it is for …, not for …` | Put one of the names it lists in the **Server** field. `localhost` never works: libldap looks for the machine's own name instead |
+| `without showing a certificate` | See the first point below |
+| `The reason is not known` | The second look failed, timed out or found nothing wrong |
+
+Measured 2027-01-01 from the image against a local OpenLDAP, for LDAPS and StartTLS. A server that
+accepts the connection and then stays silent has no message: libldap waited more than five minutes.
+
+Two causes need more than the message:
 
 * **The directory has no certificate at all.** Nothing on this card fixes it — not "accept an
   untrusted certificate", not a restart. LDAPS is not a switch in AD: a DC serves 636 when it
@@ -177,10 +200,7 @@ refused *certificate* and an absent one are indistinguishable from the message a
 
 If you turn the setting on and press **Test** before restarting, and the directory was in fact
 rejecting the certificate, that is exactly what you will still see — so the test button adds
-"this server has not been restarted since …" to the message rather than leaving you looking
-for a network fault. Confirmed 2026-08-09: with the setting off in the running process and on
-in the test request, the self-signed directory answered `LDAP error 81` *followed by* that
-sentence, which is the one thing that tells you to restart rather than to check the network.
+"this server has not been restarted since …" to the message.
 
 ## Nested groups
 

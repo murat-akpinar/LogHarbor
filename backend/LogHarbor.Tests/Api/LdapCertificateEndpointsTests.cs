@@ -1,10 +1,12 @@
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
+using LogHarbor.Core.Auth;
 using LogHarbor.Core.Storage;
 using LogHarbor.Tests.Auth;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -401,5 +403,292 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
         Assert.Contains("stored CA certificate",
             Assert.Single(logs.Messages, message => message.Contains("LDAP sign-in refused")));
         Assert.Equal(HttpStatusCode.InternalServerError, (await _admin.GetAsync(Url)).StatusCode);
+    }
+
+    // --- who may test, and with what ---
+
+    [Theory]
+    [InlineData(true, HttpStatusCode.Forbidden)]
+    [InlineData(false, HttpStatusCode.Unauthorized)]
+    public async Task OnlyAnAdmin_CanMakeTheServerConnect(bool viewer, HttpStatusCode expected)
+    {
+        using var directory = Directory("none", certificate: null);
+        await _admin.PostAsJsonAsync("/api/users",
+            new { username = "bob", password = "password123", role = "viewer" });
+        var client = viewer ? await SignedInAsync("bob") : NewClient();
+
+        var response = await client.PostAsJsonAsync("/api/settings/ldap/test",
+            new { username = "ali", password = "password", settings = Settings(directory.Port, "none") });
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal(0, directory.Connections);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData(null)] // no settings sent, and none stored
+    public async Task ATestWithoutAServer_IsRefused(string? host)
+    {
+        var response = await _admin.PostAsJsonAsync("/api/settings/ldap/test", new
+        {
+            username = "ali", password = "password", settings = host is null ? null : Settings(636, "ldaps", host),
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty("host", out _));
+    }
+
+    // --- why a connection failed ---
+
+    private static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+
+    private static FakeDirectory Directory(string security, X509Certificate2? certificate) =>
+        new(new DirectoryEntry("uid=ali,dc=corp,dc=example", ("memberOf", "cn=logharbor-admin,dc=corp,dc=example")))
+        {
+            Certificate = certificate,
+            StartTls = security == "starttls",
+        };
+
+    private static object Settings(int port, string security, string host = "127.0.0.1") => new
+    {
+        enabled = true,
+        host,
+        port,
+        security,
+        baseDn = "dc=corp,dc=example",
+        userDnPattern = "uid={0},dc=corp,dc=example",
+        adminGroup = "logharbor-admin",
+    };
+
+    private async Task<JsonElement> TestAsync(object settings, X509Certificate2? authority = null)
+    {
+        var response = await _admin.PostAsJsonAsync("/api/settings/ldap/test",
+            new { username = "ali", password = "password", settings, certificate = authority?.RawData });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private async Task<string> RefusalAsync(object settings, X509Certificate2? authority = null)
+    {
+        var result = await TestAsync(settings, authority);
+        Assert.False(result.GetProperty("bound").GetBoolean());
+        return result.GetProperty("detail").GetString()!;
+    }
+
+    [Theory]
+    [InlineData("ldaps")]
+    [InlineData("starttls")]
+    public async Task AnUntrustedIssuer_IsNamed(string security)
+    {
+        using var authority = TestCertificates.Authority("Right\u202E CA");
+        using var stranger = TestCertificates.Authority("Wrong CA");
+        using var directory = Directory(security, TestCertificates.ForLoopback(authority));
+        var settings = Settings(directory.Port, security);
+
+        var withoutOne = await RefusalAsync(settings);
+        Assert.Contains("issued by \"CN=Right CA\"", withoutOne);
+        Assert.Contains("no CA certificate is uploaded", withoutOne);
+        var withAnother = await RefusalAsync(settings, stranger);
+        Assert.Contains("issued by \"CN=Right CA\"", withAnother);
+        Assert.Contains("does not lead to the CA certificate", withAnother);
+        // the one bind StartTLS has is the anonymous one before it, one per attempt
+        Assert.Equal(security == "ldaps" ? 0 : 2, directory.Operations.Count(operation => operation == 0));
+    }
+
+    // a CA that was made again under its old name: the names match and the signature does not
+    [Fact]
+    public async Task AnotherAuthorityOfTheSameName_IsStillNotTheIssuer()
+    {
+        using var authority = TestCertificates.Authority("Corp CA");
+        using var renewed = TestCertificates.Authority("Corp CA");
+        using var directory = Directory("ldaps", TestCertificates.ForLoopback(authority));
+        Assert.Contains("does not lead to the CA certificate",
+            await RefusalAsync(Settings(directory.Port, "ldaps"), renewed));
+    }
+
+    [Theory]
+    [InlineData("ldaps")]
+    [InlineData("starttls")]
+    public async Task AnExpiredCertificate_IsSaidToBeExpired(string security)
+    {
+        using var authority = TestCertificates.Authority("CA", Now.AddYears(-3), Now.AddYears(1));
+        using var directory = Directory(security, TestCertificates.ForServer(authority,
+            names => names.AddIpAddress(IPAddress.Loopback),
+            new DateTimeOffset(2025, 1, 2, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2025, 3, 4, 0, 0, 0, TimeSpan.Zero)));
+        var detail = await RefusalAsync(Settings(directory.Port, security), authority);
+        Assert.Contains("expired on 2025-03-04", detail);
+        Assert.DoesNotContain("issued by", detail);
+    }
+
+    [Theory]
+    [InlineData("ldaps")]
+    [InlineData("starttls")]
+    public async Task ACertificateForAnotherName_SaysWhichNamesItHas(string security)
+    {
+        using var authority = TestCertificates.Authority();
+        using var directory = Directory(security, TestCertificates.ForServer(authority,
+            names => { names.AddDnsName("dc01.corp.example"); names.AddIpAddress(IPAddress.Parse("192.0.2.7")); },
+            Now.AddDays(-1), Now.AddDays(30)));
+        var detail = await RefusalAsync(Settings(directory.Port, security), authority);
+        Assert.Contains("is for dc01.corp.example, 192.0.2.7, not for 127.0.0.1", detail);
+        Assert.DoesNotContain("issued by", detail);
+    }
+
+    [Theory]
+    [InlineData("ldaps", "without showing a certificate")]
+    [InlineData("starttls", "refused StartTLS")]
+    public async Task ADirectoryWithoutACertificate_IsSaidToHaveNone(string security, string expected)
+    {
+        using var directory = Directory(security, certificate: null);
+        var detail = await RefusalAsync(Settings(directory.Port, security));
+        Assert.Contains(expected, detail);
+        Assert.DoesNotContain("..", detail);
+    }
+
+    // libldap looks for the machine's own name when told "localhost", .NET for "localhost" itself
+    [Fact]
+    public async Task ARefusalThatCannotBeExplained_IsNotGuessedAt()
+    {
+        using var authority = TestCertificates.Authority();
+        using var directory = Directory("ldaps", TestCertificates.ForServer(
+            authority, names => names.AddDnsName("localhost"), Now.AddDays(-1), Now.AddDays(30)));
+        Assert.Contains("reason is not known",
+            await RefusalAsync(Settings(directory.Port, "ldaps", "localhost"), authority));
+        Assert.Empty(directory.Operations);
+    }
+
+    [Theory]
+    [InlineData("ldaps", "127.0.0.1")]
+    [InlineData("starttls", "127.0.0.1")]
+    [InlineData("ldaps", "nosuch.invalid")]
+    public async Task AnUnreachableDirectory_IsNotBlamedOnTheCertificate(string security, string host)
+    {
+        var detail = await RefusalAsync(Settings(port: 1, security, host));
+        Assert.Contains("looks like the network", detail);
+        Assert.DoesNotContain("certificate", detail);
+    }
+
+    // libldap accepts an intermediate as the only trusted certificate; the explanation must not disagree
+    [Fact]
+    public async Task AnUploadedIntermediate_IsNotCalledTheProblem()
+    {
+        using var root = TestCertificates.Authority("Root");
+        using var intermediate = TestCertificates.Intermediate(root, "Issuing CA");
+        using var right = Directory("ldaps", TestCertificates.ForLoopback(intermediate));
+        Assert.True((await TestAsync(Settings(right.Port, "ldaps"), intermediate)).GetProperty("succeeded").GetBoolean());
+
+        using var misnamed = Directory("ldaps", TestCertificates.ForServer(
+            intermediate, names => names.AddDnsName("dc02"), Now.AddHours(-1), Now.AddDays(30)));
+        var detail = await RefusalAsync(Settings(misnamed.Port, "ldaps"), intermediate);
+        Assert.Contains("is for dc02, not for 127.0.0.1", detail);
+        Assert.DoesNotContain("issued by", detail);
+    }
+
+    [Fact]
+    public async Task ADirectoryThatRefusesTheAnonymousBind_IsNotReportedAsANetworkOrTlsFailure()
+    {
+        const byte invalidCredentials = 49;
+        using var authority = TestCertificates.Authority();
+        using var directory = new FakeDirectory
+        {
+            Certificate = TestCertificates.ForLoopback(authority), BindResult = invalidCredentials,
+        };
+        Assert.Equal("the directory rejected the credentials",
+            await RefusalAsync(Settings(directory.Port, "ldaps"), authority));
+        Assert.Equal(1, directory.Connections);
+    }
+
+    // called directly: libldap itself waits on such a server for minutes, so Test never gets this far
+    [Fact]
+    public async Task ASilentServer_CannotHoldTheExplanationUp()
+    {
+        using var silent = new TcpListener(IPAddress.Loopback, 0);
+        silent.Start();
+        var explanation = await LdapCertificateProbe.ExplainAsync(new LdapSettings
+        {
+            Host = "127.0.0.1", Port = ((IPEndPoint)silent.LocalEndpoint).Port,
+        }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Contains("timed out", explanation);
+    }
+
+    // anyone can send a login; only an admin may cause the second connection that finds the reason
+    [Theory]
+    [InlineData("ldaps")]
+    [InlineData("starttls")]
+    public async Task ALogin_LogsThatTheCertificateIsSuspected_WithoutASecondConnection(string security)
+    {
+        var logs = new CapturingLoggerProvider();
+        _factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        using var authority = TestCertificates.Authority();
+        using var directory = Directory(security, TestCertificates.ForLoopback(authority));
+        await _admin.PutAsJsonAsync("/api/settings/ldap", Settings(directory.Port, security));
+
+        var login = await NewClient().PostAsJsonAsync("/api/auth/login",
+            new { username = "ali", password = "password", method = "ldap" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, login.StatusCode);
+        Assert.DoesNotContain("certificate", await login.Content.ReadAsStringAsync());
+        Assert.Contains("the directory's certificate was most likely not accepted",
+            Assert.Single(logs.Messages, message => message.Contains("LDAP sign-in refused")));
+        Assert.Equal(1, directory.Connections);
+    }
+
+    // --- whether a success proves anything ---
+
+    [Theory]
+    [InlineData("ldaps", true)]
+    [InlineData("starttls", true)]
+    [InlineData("none", false)]
+    public async Task ASignIn_SaysWhetherTheCertificateWasChecked(string security, bool expected)
+    {
+        using var authority = TestCertificates.Authority();
+        using var directory = Directory(security, security == "none" ? null : TestCertificates.ForLoopback(authority));
+        var result = await TestAsync(Settings(directory.Port, security), authority);
+        Assert.True(result.GetProperty("succeeded").GetBoolean());
+        Assert.Equal(expected, result.GetProperty("certificateVerified").GetBoolean());
+    }
+
+    // .NET keeps its own copy of the environment, so libldap in this process goes on checking
+    [Theory]
+    [InlineData("never")]
+    [InlineData("ALLOW")]
+    [InlineData("nonsense")] // libldap skips a value it does not know, and a file may then decide
+    public async Task AProcessStartedWithoutChecking_SaysSo_WhateverTheCheckboxSays(string requirement)
+    {
+        using var authority = TestCertificates.Authority();
+        using var directory = Directory("ldaps", TestCertificates.ForLoopback(authority));
+        var before = Environment.GetEnvironmentVariable("LDAPTLS_REQCERT");
+        Environment.SetEnvironmentVariable("LDAPTLS_REQCERT", requirement);
+        try
+        {
+            var result = await TestAsync(Settings(directory.Port, "ldaps"), authority);
+            Assert.True(result.GetProperty("succeeded").GetBoolean());
+            Assert.False(result.GetProperty("certificateVerified").GetBoolean());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LDAPTLS_REQCERT", before);
+        }
+    }
+
+    // unset, an ldap.conf or .ldaprc could switch the check off without LogHarbor knowing
+    [Theory]
+    [InlineData(null, "demand")]
+    [InlineData("allow", "allow")]
+    public void Startup_RequiresACheck_UnlessTheOperatorChose(string? chosen, string expected)
+    {
+        var before = Environment.GetEnvironmentVariable("LDAPTLS_REQCERT");
+        Environment.SetEnvironmentVariable("LDAPTLS_REQCERT", chosen);
+        try
+        {
+            using var factory = new LogHarborApiFactory();
+            factory.CreateClient().Dispose();
+            Assert.Equal(expected, Environment.GetEnvironmentVariable("LDAPTLS_REQCERT"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LDAPTLS_REQCERT", before);
+        }
     }
 }

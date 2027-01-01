@@ -65,8 +65,9 @@ public sealed record LdapSettings
     public string? SessionStamp { get; init; }
 
     /// <summary>The CA certificate(s) the directory's certificate is checked against; null leaves
-    /// that to the system's own list. Kept under a settings key of its own and joined in by the
-    /// store, so saving these settings can neither drop it nor bring back an old one.</summary>
+    /// that to the LDAP library, which in the image trusts nothing by itself. Kept under a
+    /// settings key of its own and joined in by the store, so saving these settings can neither drop
+    /// it nor bring back an old one.</summary>
     [JsonIgnore]
     public string? CaCertificatePem { get; init; }
 

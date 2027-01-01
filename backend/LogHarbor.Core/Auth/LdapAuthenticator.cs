@@ -2,6 +2,7 @@ using System.DirectoryServices.Protocols;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using LogHarbor.Core.Events;
 
 namespace LogHarbor.Core.Auth;
 
@@ -24,6 +25,18 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
 
     private const int InvalidCredentials = 49;
 
+    private const int ServerDown = 81;
+
+    /// <summary>LDAP_CONNECT_ERROR: what libldap reports when StartTLS was agreed and TLS then failed.</summary>
+    private const int ConnectError = 91;
+
+    /// <summary>GnuTLS has no text for libldap's own "certificate not accepted".</summary>
+    private const string NoReasonGiven = "(unknown error code)";
+
+    private const int MaxLibraryTextLength = 200;
+
+    private const string RequireCertificateVariable = "LDAPTLS_REQCERT";
+
     /// <summary>The server's own entry, which answers questions about the connection.</summary>
     private const string RootDse = "";
 
@@ -36,30 +49,56 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// belongs to libldap rather than to .NET. Must run before the process opens its first LDAP
     /// connection: libldap reads this once, when it initialises.
     /// </summary>
-    private static bool _untrustedCertificatesAllowed;
+    public static void AllowUntrustedCertificates() => SetCertificateRequirement("never");
 
-    public static void AllowUntrustedCertificates()
+    /// <summary>
+    /// Makes libldap check certificates whatever an ldap.conf or .ldaprc on the machine says: the
+    /// environment wins over those files. A value the operator set is kept. Same timing as
+    /// <see cref="AllowUntrustedCertificates"/>.
+    /// </summary>
+    public static void RequireTrustedCertificates()
     {
-        _untrustedCertificatesAllowed = true;
-        Environment.SetEnvironmentVariable("LDAPTLS_REQCERT", "never");
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(RequireCertificateVariable)))
+        {
+            SetCertificateRequirement("demand");
+        }
+    }
+
+    private static void SetCertificateRequirement(string value)
+    {
         if (OperatingSystem.IsWindows())
         {
             return;
         }
-        // and again through libc: on Unix the managed call updates .NET's own copy of the
-        // environment and never calls setenv, so getenv inside libldap still sees nothing
+        // through libc: on Unix the managed call updates .NET's own copy of the environment and never
+        // calls setenv, so getenv inside libldap would still see nothing
         try
         {
-            SetEnv("LDAPTLS_REQCERT", "never", 1);
+            if (SetEnv(RequireCertificateVariable, value, 1) == 0)
+            {
+                // only now, so that a failure is never reported as a checked certificate
+                Environment.SetEnvironmentVariable(RequireCertificateVariable, value);
+            }
         }
         catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException)
         {
-            // no libc: TLS keeps verifying, which is the safe direction to fail in
+            // no libc: libldap keeps its own default, and UntrustedCertificatesAllowed assumes the worst
         }
     }
 
     [DllImport("libc", EntryPoint = "setenv", CharSet = CharSet.Ansi)]
     private static extern int SetEnv(string name, string value, int overwrite);
+
+    /// <summary>Whether libldap may be checking nothing in this process. Read from the variable rather
+    /// than remembered, because whoever starts the server can set it too; a value libldap does not
+    /// know leaves the decision to its files, so only the ones that do check count.</summary>
+    private static bool UntrustedCertificatesAllowed =>
+        Environment.GetEnvironmentVariable(RequireCertificateVariable)?.ToLowerInvariant()
+            is not ("demand" or "hard" or "try");
+
+    private static bool ChecksCertificate(LdapSettings settings) =>
+        settings.Security != LdapSecurity.None
+        && !(OperatingSystem.IsWindows() ? settings.AllowInvalidCertificate : UntrustedCertificatesAllowed);
 
     public Task<LdapAuthResult> AuthenticateAsync(
         LdapSettings settings, string username, string password,
@@ -86,26 +125,13 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
                 "neither a UPN suffix nor a user DN pattern is configured, so there is nothing to bind as");
         }
 
+        var connected = false;
         try
         {
             using var connection = Connect(settings);
-            connection.Bind(new NetworkCredential(bindName, password));
-
-            var matches = settings.UsesDnBind ? [bindName] : FindUserDns(connection, settings, username);
-            if (matches.Count == 0)
-            {
-                return LdapAuthResult.Failed($"no entry found under {settings.BaseDn} for this account");
-            }
-            if (matches.Count > 1)
-            {
-                // the groups decide the role, so guessing which entry signed in could grant admin
-                return LdapAuthResult.Failed($"more than one entry under {settings.BaseDn} matches this account");
-            }
-            var userDn = matches[0];
-
-            var groups = ReadGroups(connection, settings, userDn);
-            var role = settings.RoleFor(groups);
-            return role is null ? LdapAuthResult.NoRole(groups) : LdapAuthResult.Success(role, groups);
+            connected = true;
+            return SignIn(connection, settings, username, new NetworkCredential(bindName, password))
+                with { CertificateVerified = ChecksCertificate(settings) };
         }
         catch (LdapException exception)
         {
@@ -113,8 +139,17 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             {
                 return LdapAuthResult.Failed("the directory rejected the credentials");
             }
-            return LdapAuthResult.Failed(
-                $"LDAP error {exception.ErrorCode}: {exception.Message}{PendingRestartHint(settings)}");
+            if (!connected && exception.ErrorCode is ServerDown or ConnectError
+                && settings.Security != LdapSecurity.None && !OperatingSystem.IsWindows())
+            {
+                return ConnectionFailed(exception, settings);
+            }
+            return LdapAuthResult.Failed($"LDAP error {exception.ErrorCode}: {exception.Message}");
+        }
+        catch (TlsOperationException exception)
+        {
+            return LdapAuthResult.Failed("the directory refused StartTLS, most likely because it has no certificate: "
+                + DisplayName.Clean(exception.Message, MaxLibraryTextLength));
         }
         catch (LdapCertificateException exception)
         {
@@ -130,6 +165,50 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
         {
             return LdapAuthResult.Failed($"{exception.GetType().Name}: {exception.Message}");
         }
+    }
+
+    private static LdapAuthResult SignIn(
+        LdapConnection connection, LdapSettings settings, string username, NetworkCredential credential)
+    {
+        connection.Bind(credential);
+
+        var matches = settings.UsesDnBind ? [credential.UserName] : FindUserDns(connection, settings, username);
+        if (matches.Count == 0)
+        {
+            return LdapAuthResult.Failed($"no entry found under {settings.BaseDn} for this account");
+        }
+        if (matches.Count > 1)
+        {
+            // the groups decide the role, so guessing which entry signed in could grant admin
+            return LdapAuthResult.Failed($"more than one entry under {settings.BaseDn} matches this account");
+        }
+
+        var groups = ReadGroups(connection, settings, matches[0]);
+        var role = settings.RoleFor(groups);
+        return role is null ? LdapAuthResult.NoRole(groups) : LdapAuthResult.Success(role, groups);
+    }
+
+    /// <summary>
+    /// Tells a TLS failure from a network one; libldap's error number and message are the same for both.
+    /// </summary>
+    /// <remarks>
+    /// The difference is in its diagnostic text, which only TLS sets. For a refused certificate that
+    /// text has no reason in it (measured in the image, 2027-01-01).
+    /// </remarks>
+    private static LdapAuthResult ConnectionFailed(LdapException exception, LdapSettings settings)
+    {
+        var text = DisplayName.Clean(exception.ServerErrorMessage ?? "", MaxLibraryTextLength).TrimEnd('.');
+        if (text.Length == 0 && exception.ErrorCode != ConnectError)
+        {
+            return LdapAuthResult.Failed($"LDAP error {exception.ErrorCode}: {exception.Message} No TLS error was "
+                + "reported, so this looks like the network: the name does not resolve, or the port is closed or blocked");
+        }
+        var suspected = ChecksCertificate(settings);
+        var reason = text.Length > 0 && text != NoReasonGiven ? text
+            : suspected ? "the directory's certificate was most likely not accepted"
+            : "no reason was given, and certificates are not checked";
+        return LdapAuthResult.Failed($"TLS failed (LDAP error {exception.ErrorCode}): {reason}{PendingRestartHint(settings)}")
+            with { CertificateSuspected = suspected };
     }
 
     /// <summary>
@@ -153,8 +232,7 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// startup, and this is the moment somebody finds that out.
     /// </remarks>
     private static string PendingRestartHint(LdapSettings settings)
-        => settings.AllowInvalidCertificate && !_untrustedCertificatesAllowed
-           && settings.Security != LdapSecurity.None && !OperatingSystem.IsWindows()
+        => settings.AllowInvalidCertificate && ChecksCertificate(settings)
             ? " — this server has not been restarted since \"accept an untrusted certificate\" "
               + "was turned on, and on Linux that setting only takes effect at startup"
             : "";

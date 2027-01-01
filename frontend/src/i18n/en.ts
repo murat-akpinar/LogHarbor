@@ -617,6 +617,8 @@ export const en = {
     ldapTestOk: (role: string) => `Signed in. This account would be a ${role}.`,
     ldapTestNoRole: 'The password was accepted, but this account is in neither group, so it could not sign in.',
     ldapTestFailed: 'The directory refused the sign-in.',
+    ldapTestUnverified:
+      'The directory’s certificate was not checked, so this does not show that the CA or the server is the right one. Turn off “Accept an untrusted certificate”, save, restart the server once, then test again.',
     title: 'Settings',
     signedInAs: (username: string, role: string) => `Signed in as ${username} (${role})`,
     signOut: 'Sign out',

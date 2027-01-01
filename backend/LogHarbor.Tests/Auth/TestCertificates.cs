@@ -15,19 +15,31 @@ internal static class TestCertificates
     public static X509Certificate2 Authority(string commonName, DateTimeOffset from, DateTimeOffset to) =>
         SelfSigned(commonName, isAuthority: true, from, to);
 
+    public static X509Certificate2 Intermediate(X509Certificate2 root, string commonName)
+    {
+        using var key = RSA.Create(2048);
+        using var issued = Request(commonName, key, isAuthority: true)
+            .Create(root, Yesterday, Yesterday.AddMonths(6), serialNumber: [2]);
+        return issued.CopyWithPrivateKey(key);
+    }
+
     public static X509Certificate2 NotAnAuthority() =>
         SelfSigned("dc01.corp.example", isAuthority: false, Yesterday, Yesterday.AddYears(1));
 
     /// <summary>What a directory on 127.0.0.1 would present, signed by the given CA. By address,
     /// because libldap checks "localhost" against the machine's own host name instead.</summary>
-    public static X509Certificate2 ForLoopback(X509Certificate2 authority)
+    public static X509Certificate2 ForLoopback(X509Certificate2 authority) =>
+        ForServer(authority, names => names.AddIpAddress(IPAddress.Loopback), Yesterday, Yesterday.AddMonths(1));
+
+    public static X509Certificate2 ForServer(X509Certificate2 authority,
+        Action<SubjectAlternativeNameBuilder> addNames, DateTimeOffset from, DateTimeOffset to)
     {
         using var key = RSA.Create(2048);
         var request = Request("test directory", key, isAuthority: false);
         var names = new SubjectAlternativeNameBuilder();
-        names.AddIpAddress(IPAddress.Loopback);
+        addNames(names);
         request.CertificateExtensions.Add(names.Build());
-        using var issued = request.Create(authority, Yesterday, Yesterday.AddMonths(1), serialNumber: [1]);
+        using var issued = request.Create(authority, from, to, serialNumber: [1]);
         return issued.CopyWithPrivateKey(key);
     }
 

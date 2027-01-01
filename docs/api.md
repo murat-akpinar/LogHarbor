@@ -496,10 +496,16 @@ POST /api/settings/ldap/test
   Admin only. Body: { username, password, settings?, certificate? }. Asks the directory what it would
   say about these credentials and creates NO session. Uses `settings` when sent, so the
   Settings card can test what is on screen before saving; falls back to the stored ones.
-  400 when `settings` names an unknown `security` or a port out of range; nothing is sent then.
+  400 when `settings` names an unknown `security` or a port out of range, or when no server is set
+  there or stored; nothing is sent then.
   `certificate` is a CA certificate file not uploaded yet, base64, checked like the PUT above
   (same 400) and not saved; without it the stored certificate is used, with `settings` or not.
-  200: { bound, succeeded, role, groups, detail }
+  200: { bound, succeeded, role, groups, detail, certificateVerified }
+  `certificateVerified` belongs to `bound`: false beside bound=true means nothing checked the
+  directory's certificate, so any CA would have passed. That is so for security "none", and for a
+  server started with "accept an untrusted certificate" on, whatever `settings` says.
+  When TLS fails over the certificate, `detail` says why (issuer, expiry, name, none shown); for
+  that the server connects to the directory once more, without credentials and for at most 5 s.
   `detail` names the reason a sign-in would fail — safe here and nowhere else, because
   this endpoint is admin-only. The login path answers 401 with none of it.
 

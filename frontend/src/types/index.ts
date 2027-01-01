@@ -388,6 +388,8 @@ export interface LdapTestResult {
   role: UserRole | null
   groups: string[]
   detail: string | null
+  /** False on a success: nothing checked who answered, so any CA would have passed. */
+  certificateVerified: boolean
 }
 
 export interface User {

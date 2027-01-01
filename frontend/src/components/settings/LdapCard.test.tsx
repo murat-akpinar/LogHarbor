@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../../i18n'
-import type { LdapCertificate, LdapSettings } from '../../types'
+import type { LdapCertificate, LdapSettings, LdapTestResult } from '../../types'
 import { LdapCard } from './LdapCard'
 
 vi.mock('../../hooks/useAuth', () => ({ useIsAdmin: () => true }))
@@ -44,6 +44,10 @@ interface Call {
   body: BodyInit | null | undefined
 }
 
+const SIGNED_IN_RESULT: LdapTestResult = {
+  bound: true, succeeded: true, role: 'admin', groups: [], detail: null, certificateVerified: true,
+}
+
 /** What the server answers, by "METHOD path"; a test replaces the entries it is about. */
 let answers: Record<string, () => Response | Promise<Response>>
 let calls: Call[]
@@ -61,7 +65,7 @@ beforeEach(() => {
     [`GET ${CERTIFICATE}`]: () => json({ certificates: [] }),
     [`PUT ${CERTIFICATE}`]: () => json({ certificates: [ROOT] }),
     [`DELETE ${CERTIFICATE}`]: () => new Response(null, { status: 204 }),
-    [`POST ${TEST}`]: () => json({ bound: true, succeeded: true, role: 'admin', groups: [], detail: null }),
+    [`POST ${TEST}`]: () => json(SIGNED_IN_RESULT),
   }
   vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -308,6 +312,50 @@ it.each(inputChanges)('takes the Test result away when %s', async (_name, change
 
   change()
   await waitFor(() => expect(screen.queryByText(SIGNED_IN)).toBeNull())
+})
+
+it.each<[string, Partial<LdapTestResult>, RegExp]>([
+  ['a success', {}, /^Signed in/],
+  ['an accepted password without a role', { succeeded: false, role: null }, /^The password was accepted/],
+])('warns beside %s when the certificate was not checked', async (_name, result, message) => {
+  answers[`POST ${TEST}`] = () => json({ ...SIGNED_IN_RESULT, ...result, certificateVerified: false })
+  await renderCard()
+  await runTest()
+
+  await screen.findByText(message)
+  const warning = screen.getByText(/certificate was not checked/).textContent
+  expect(warning).toContain('Turn off “Accept an untrusted certificate”')
+  expect(warning).toContain('restart the server once')
+})
+
+it('has no such warning when the certificate was checked', async () => {
+  await renderCard()
+  await runTest()
+
+  await screen.findByText(SIGNED_IN)
+  expect(screen.queryByText(/certificate was not checked/)).toBeNull()
+})
+
+it('has no such warning beside a failure, which proves nothing anyway', async () => {
+  answers[`POST ${TEST}`] = () => json({
+    bound: false, succeeded: false, role: null, groups: [], detail: 'LDAP error 81', certificateVerified: false,
+  })
+  await renderCard()
+  await runTest()
+
+  await screen.findByText('LDAP error 81')
+  expect(screen.queryByText(/certificate was not checked/)).toBeNull()
+})
+
+it('leaves a connection without encryption to the warning it already has', async () => {
+  answers[`POST ${TEST}`] = () => json({ ...SIGNED_IN_RESULT, certificateVerified: false })
+  await renderCard()
+  fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'none' } })
+  await runTest()
+
+  await screen.findByText(SIGNED_IN)
+  expect(screen.getByText(/Passwords cross the network in the clear/)).toBeDefined()
+  expect(screen.queryByText(/certificate was not checked/)).toBeNull()
 })
 
 it('takes a Test error away when a file is chosen', async () => {

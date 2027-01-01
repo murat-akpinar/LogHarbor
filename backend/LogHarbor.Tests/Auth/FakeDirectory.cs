@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Formats.Asn1;
 using System.Net;
 using System.Net.Security;
@@ -16,6 +17,8 @@ internal sealed record DirectoryEntry(string Dn, params (string Name, string Val
 /// </summary>
 internal sealed class FakeDirectory : IDisposable
 {
+    private const int ExtendedRequest = 23;
+
     private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
     private readonly DirectoryEntry[] _entries;
 
@@ -29,6 +32,21 @@ internal sealed class FakeDirectory : IDisposable
     /// <summary>When set, the directory speaks LDAPS and shows this certificate.</summary>
     public X509Certificate2? Certificate { get; init; }
 
+    /// <summary>The certificate is shown after StartTLS instead of from the first byte. Without one,
+    /// StartTLS is refused, as a directory that has no certificate does.</summary>
+    public bool StartTls { get; init; }
+
+    /// <summary>The result of every bind, anonymous ones included.</summary>
+    public byte BindResult { get; init; }
+
+    /// <summary>How many connections were opened so far.</summary>
+    public int Connections => _connections;
+
+    /// <summary>The LDAP operations received so far, by their tag (RFC 4511): 0 is a bind, 23 StartTLS.</summary>
+    public ConcurrentQueue<int> Operations { get; } = new();
+
+    private int _connections;
+
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
     public void Dispose() => _listener.Stop();
@@ -39,7 +57,9 @@ internal sealed class FakeDirectory : IDisposable
         {
             while (true)
             {
-                _ = ServeAsync(await _listener.AcceptTcpClientAsync());
+                var client = await _listener.AcceptTcpClientAsync();
+                Interlocked.Increment(ref _connections);
+                _ = ServeAsync(client);
             }
         }
         catch (Exception stopped) when (stopped is SocketException or ObjectDisposedException)
@@ -51,7 +71,11 @@ internal sealed class FakeDirectory : IDisposable
     private async Task ServeAsync(TcpClient client)
     {
         using var connection = client;
-        await using var stream = await OpenStreamAsync(connection);
+        Stream stream = connection.GetStream();
+        if (Certificate is not null && !StartTls)
+        {
+            stream = await SecureAsync(stream, Certificate);
+        }
         var buffer = new byte[64 * 1024];
         var filled = 0;
         int read;
@@ -67,18 +91,18 @@ internal sealed class FakeDirectory : IDisposable
                 }
                 buffer.AsSpan(length, filled - length).CopyTo(buffer);
                 filled -= length;
+                if (StartTls && Certificate is not null && Operations.Last() == ExtendedRequest)
+                {
+                    stream = await SecureAsync(stream, Certificate);
+                }
             }
         }
     }
 
-    private async Task<Stream> OpenStreamAsync(TcpClient connection)
+    private static async Task<Stream> SecureAsync(Stream stream, X509Certificate2 certificate)
     {
-        if (Certificate is null)
-        {
-            return connection.GetStream();
-        }
-        var tls = new SslStream(connection.GetStream());
-        await tls.AuthenticateAsServerAsync(Certificate);
+        var tls = new SslStream(stream);
+        await tls.AuthenticateAsServerAsync(certificate);
         return tls;
     }
 
@@ -89,9 +113,15 @@ internal sealed class FakeDirectory : IDisposable
         var envelope = new AsnReader(message, AsnEncodingRules.BER).ReadSequence();
         envelope.TryReadInt32(out var id);
         var operation = envelope.PeekTag();
+        Operations.Enqueue(operation.TagValue);
+        if (operation.TagValue == ExtendedRequest)
+        {
+            const byte success = 0, protocolError = 2;
+            return [Result(id, 24, StartTls && Certificate is not null ? success : protocolError)];
+        }
         if (operation.TagValue == 0)
         {
-            return [Result(id, 1)];
+            return [Result(id, 1, BindResult)];
         }
         if (operation.TagValue != 3)
         {
@@ -158,9 +188,9 @@ internal sealed class FakeDirectory : IDisposable
         return writer.Encode();
     }
 
-    private static byte[] Result(int id, int operation) => Message(id, operation, writer =>
+    private static byte[] Result(int id, int operation, byte code = 0) => Message(id, operation, writer =>
     {
-        writer.WriteEncodedValue([0x0a, 0x01, 0x00]); // success
+        writer.WriteEncodedValue([0x0a, 0x01, code]);
         writer.WriteOctetString([]);
         writer.WriteOctetString([]);
     });

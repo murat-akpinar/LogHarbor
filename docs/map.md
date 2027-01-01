@@ -80,7 +80,8 @@ Analysis/   FindingScanner.cs, Baseline.cs, Finding.cs -> the findings layer (no
 Alerting/   AlertEvaluator.cs -> does a rule fire right now
 Archiving/  Archiver.cs (Brotli segments), StorageForecast.cs
 Auth/       PasswordHasher.cs (PBKDF2), LdapAuthenticator.cs + LdapSettings.cs,
-            LdapCertificates.cs (checks an uploaded CA certificate)
+            LdapCertificates.cs (checks an uploaded CA certificate),
+            LdapCertificateProbe.cs (why a directory's certificate was refused, for Test only)
 Telemetry/  LogHarborMetrics.cs -> the custom meters
 Protos/     OTLP .proto definitions
 

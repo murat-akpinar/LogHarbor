@@ -324,7 +324,8 @@ it included the file. A chosen file is only held in the card until Upload; the c
 so, and Test sends it along. With the connection set to plain it is neither offered nor
 sent. Deleting, and uploading over a stored one, ask first (window.confirm); both work for a
 stored one that cannot be read. A Test result is shown only while the inputs it was given
-for are unchanged.
+for are unchanged. A success over LDAPS or StartTLS whose certificate nobody checked
+(certificateVerified false) carries a warning.
 
 --- LOADING, EMPTY AND FAILED (components/ui/States.tsx) ---
 

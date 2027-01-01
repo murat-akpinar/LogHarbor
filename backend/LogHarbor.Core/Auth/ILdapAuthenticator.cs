@@ -30,6 +30,14 @@ public sealed record LdapAuthResult
     /// <summary>Why this attempt produced no session. Safe to log; never sent to the caller.</summary>
     public string? Failure { get; }
 
+    /// <summary>Whether the directory's certificate was checked on the connection that signed in. False
+    /// beside <see cref="Bound"/> means the success says nothing about the certificate or the CA.</summary>
+    public bool CertificateVerified { get; init; }
+
+    /// <summary>TLS failed while the certificate was being checked, so it is the likely reason.
+    /// <see cref="LdapCertificateProbe"/> can look closer.</summary>
+    public bool CertificateSuspected { get; init; }
+
     public bool Succeeded => Bound && Role is not null;
 
     public static LdapAuthResult Success(string role, IReadOnlyList<string> groups) =>

@@ -608,6 +608,8 @@ export const tr: Messages = {
     ldapTestOk: (role: string) => `Giriş başarılı. Bu hesap ${role} olurdu.`,
     ldapTestNoRole: 'Parola kabul edildi ama bu hesap iki grupta da değil, bu yüzden giriş yapamazdı.',
     ldapTestFailed: 'Dizin girişi reddetti.',
+    ldapTestUnverified:
+      'Dizinin sertifikası denetlenmedi; bu sonuç CA’nın ya da sunucunun doğru olduğunu göstermez. “Güvenilmeyen sertifikayı kabul et” seçeneğini kapat, kaydet, sunucuyu bir kez yeniden başlat, sonra yeniden test et.',
     title: 'Ayarlar',
     signedInAs: (username: string, role: string) => `${username} olarak oturum açıldı (${role})`,
     signOut: 'Oturumu kapat',

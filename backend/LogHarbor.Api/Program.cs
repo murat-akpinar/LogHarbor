@@ -235,6 +235,10 @@ if ((await app.Services.GetRequiredService<ISettingsStore>().GetLdapSettingsAsyn
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LogHarbor.Ldap")
         .LogWarning("LDAP server certificates are not verified (AllowInvalidCertificate is on).");
 }
+else
+{
+    LdapAuthenticator.RequireTrustedCertificates();
+}
 
 // First start with an empty user table seeds the admin account, so LogHarbor is never reachable
 // without a login. Its password comes from the environment and has no default: with a known one,
