@@ -371,6 +371,16 @@ export interface LdapSettings {
   allowInvalidCertificate: boolean
 }
 
+/** A CA certificate the directory's own one is checked against. Times are UTC. */
+export interface LdapCertificate {
+  subject: string
+  issuer: string
+  notBefore: string
+  notAfter: string
+  /** Hex, without colons. */
+  sha256: string
+}
+
 /** What the Settings card's test button gets back: no session, just what the directory said. */
 export interface LdapTestResult {
   bound: boolean

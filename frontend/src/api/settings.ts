@@ -4,6 +4,7 @@ import type {
   AuthStatus,
   CreatedApiKey,
   Health,
+  LdapCertificate,
   LdapSettings,
   LdapTestResult,
   LoginMethod,
@@ -55,17 +56,41 @@ export function saveLdapSettings(settings: LdapSettings): Promise<LdapSettings> 
   return api.put<LdapSettings>('/api/settings/ldap', settings)
 }
 
+export function getLdapCertificates(): Promise<{ certificates: LdapCertificate[] }> {
+  return api.get('/api/settings/ldap/certificate')
+}
+
+export function uploadLdapCertificate(file: File): Promise<{ certificates: LdapCertificate[] }> {
+  return api.putFile('/api/settings/ldap/certificate', file)
+}
+
+export function deleteLdapCertificate(): Promise<void> {
+  return api.delete<void>('/api/settings/ldap/certificate')
+}
+
+async function toBase64(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''))
+}
+
 /**
  * Asks the directory what it would say about these credentials, without creating a session.
  * Sends the settings on screen rather than the saved ones, so the button can be pressed while
- * still filling the card in.
+ * still filling the card in. `certificate` is a CA certificate file that is not uploaded yet;
+ * without one the server uses the one it has stored.
  */
-export function testLdap(
+export async function testLdap(
   username: string,
   password: string,
   settings: LdapSettings,
+  certificate: File | null,
 ): Promise<LdapTestResult> {
-  return api.post<LdapTestResult>('/api/settings/ldap/test', { username, password, settings })
+  return api.post<LdapTestResult>('/api/settings/ldap/test', {
+    username,
+    password,
+    settings,
+    certificate: certificate ? await toBase64(certificate) : undefined,
+  })
 }
 
 export function logout(): Promise<void> {

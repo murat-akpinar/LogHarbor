@@ -91,12 +91,16 @@ already trust end to end.
 ### Upload the directory's CA certificate
 
 This is the answer for a directory whose certificate comes from an internal CA: the connection
-stays verified, and it works from the next sign-in without a restart. There is no field for it on
-the card yet; an admin session sends the file to the API (docs/api.md):
+stays verified, and it works from the next sign-in without a restart. On the card, under **CA
+certificate of the directory**:
 
-```
-curl -b cookies.txt -T corp-root-ca.cer https://logharbor.example/api/settings/ldap/certificate
-```
+1. **Choose CA certificate** only picks the file. Press **Test** to try it before storing it.
+2. **Upload** stores it and replaces what was stored, after asking if there is anything to replace. **Save directory settings** does not.
+3. The card then lists the name, expiry date and SHA-256 fingerprint of each stored certificate.
+   Compare the fingerprint with `openssl x509 -in corp-root-ca.pem -noout -fingerprint -sha256`.
+
+**Delete CA certificate** removes all of them, also when the stored one is damaged. An admin session
+can do the same through the API (docs/api.md).
 
 * PEM and DER are both accepted (`.pem`, `.crt`, `.cer`), and a PEM may hold the root together
   with its intermediates, up to five certificates. Every one of them becomes trusted, so each has

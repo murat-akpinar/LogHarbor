@@ -584,11 +584,30 @@ export const en = {
     ldapNestedGroups: 'Follow nested groups',
     ldapNestedGroupsHint: 'Active Directory only; other directories ignore it.',
     ldapAllowInvalidCertificate: 'Accept an untrusted certificate',
-    ldapAllowInvalidCertificateHint: 'For self-signed test directories. The connection stays encrypted but can no longer prove who is on the other end. On Linux this one setting only takes effect after a server restart.',
+    ldapAllowInvalidCertificateHint: 'Only for self-signed test directories; for an internal CA, upload its certificate below instead. The connection stays encrypted but can no longer prove who is on the other end. On Linux this one setting only takes effect after a server restart.',
     ldapSummary: (host: string, port: number, admin: string, viewer: string) =>
       `Members of ${admin} sign in as admins, members of ${viewer} as viewers, via ${host}:${port}. No account is created in LogHarbor.`,
     ldapSummaryDisabled: 'Directory sign-in is off. The login page offers local accounts only.',
     ldapSave: 'Save directory settings',
+    ldapCertificateTitle: 'CA certificate of the directory',
+    ldapCertificateHint:
+      'For a directory whose certificate comes from an internal CA: LDAPS and StartTLS then work without accepting untrusted certificates. Stored with its own Upload button, not with “Save directory settings”, and replaces what is stored. PEM or DER, up to 64 KB.',
+    ldapCertificateNone: 'No CA certificate is stored.',
+    ldapCertificateExpires: (date: string) => `Expires on ${date}`,
+    ldapCertificateExpired: (date: string) => `Expired on ${date}`,
+    ldapCertificateFingerprint: 'SHA-256 fingerprint:',
+    ldapCertificateChoose: 'Choose CA certificate',
+    ldapCertificateUpload: 'Upload',
+    ldapCertificateUploading: 'Uploading…',
+    ldapCertificateUnsaved: (file: string) => `${file} is not uploaded yet. Only Test uses it until you press Upload.`,
+    ldapCertificateReplaceConfirm:
+      'Replace every stored CA certificate of the directory with this file? Those not in the file will no longer be trusted, so directory sign-in stops working if this is not the right CA.',
+    ldapCertificateUploaded: 'Uploaded. The next sign-in uses it.',
+    ldapCertificateTooLarge: (file: string, kilobytes: number) =>
+      `${file} is larger than ${kilobytes} KB. Choose only the directory's CA certificate.`,
+    ldapCertificateDelete: 'Delete CA certificate',
+    ldapCertificateDeleteConfirm:
+      'Delete every stored CA certificate of the directory? If its certificate comes from an internal CA, directory sign-in stops working until one is uploaded again.',
     ldapTestTitle: 'Test a sign-in',
     ldapTestHint: 'Uses the settings above, whether or not they are saved, and creates no session.',
     ldapTestUsername: 'Username',

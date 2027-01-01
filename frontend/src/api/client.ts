@@ -18,6 +18,14 @@ export function shouldRetry(failureCount: number, error: Error): boolean {
 interface ProblemDetails {
   title?: string
   detail?: string
+  /** What is wrong with each field of a refused request. Comes without a detail. */
+  errors?: Record<string, string[]>
+}
+
+function problemMessage(problem: ProblemDetails | null): string | undefined {
+  // one reason may be given for two fields
+  const reasons = [...new Set(Object.values(problem?.errors ?? {}).flat())]
+  return problem?.detail ?? (reasons.join(' ') || problem?.title)
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -40,7 +48,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const problem: ProblemDetails | null = await response.json().catch(() => null)
-    throw new Error(problem?.detail ?? problem?.title ?? `Request failed: ${response.status}`)
+    throw new Error(problemMessage(problem) ?? `Request failed: ${response.status}`)
   }
   if (response.status === 204) {
     return undefined as T
@@ -54,5 +62,11 @@ export const api = {
     request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown): Promise<T> =>
     request<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
+  putFile: <T>(path: string, file: File): Promise<T> =>
+    request<T>(path, {
+      method: 'PUT',
+      body: file,
+      headers: { 'Content-Type': 'application/octet-stream' },
+    }),
   delete: <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE' }),
 }

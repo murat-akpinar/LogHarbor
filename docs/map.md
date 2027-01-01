@@ -117,7 +117,7 @@ components/dashboard/ the dashboard panels (AlarmDeck, FindingsBand, PulsePanel,
                       TopErrorsPanel, SlowOpsPanel, ServicesPanel, UsersPanel,
                       ActivityTimeline, IngestionLagStrip, IngestRejectionBanner, ...)
 components/traffic/   the Services page's Traffic tab (TrafficPanel, TrafficMap, RecentRequests)
-components/settings/  the settings cards (LdapCard, RedactionCard, UsersCard)
+components/settings/  the settings cards (LdapCard, LdapCertificate, RedactionCard, UsersCard)
 components/detail/    event detail internals (PropertyRows, StackTrace, CopyButton)
 i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible
                 string goes in both files.

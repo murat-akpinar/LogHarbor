@@ -575,11 +575,30 @@ export const tr: Messages = {
     ldapNestedGroupsHint: 'Yalnızca Active Directory; diğer dizinler yok sayar.',
     ldapAllowInvalidCertificate: 'Güvenilmeyen sertifikayı kabul et',
     ldapAllowInvalidCertificateHint:
-      'Kendinden imzalı test dizinleri için. Bağlantı şifreli kalır ama karşı tarafın kim olduğunu artık kanıtlayamaz. Linux’ta yalnızca bu ayar, sunucu yeniden başlatıldıktan sonra etkili olur.',
+      'Yalnızca kendinden imzalı test dizinleri için; iç CA kullanıyorsan bunun yerine aşağıdan CA sertifikasını yükle. Bağlantı şifreli kalır ama karşı tarafın kim olduğunu artık kanıtlayamaz. Linux’ta yalnızca bu ayar, sunucu yeniden başlatıldıktan sonra etkili olur.',
     ldapSummary: (host: string, port: number, admin: string, viewer: string) =>
       `${admin} üyeleri yönetici, ${viewer} üyeleri izleyici olarak ${host}:${port} üzerinden giriş yapar. LogHarbor'da hesap oluşturulmaz.`,
     ldapSummaryDisabled: 'Dizin ile giriş kapalı. Giriş sayfası yalnızca yerel hesapları sunar.',
     ldapSave: 'Dizin ayarlarını kaydet',
+    ldapCertificateTitle: 'Dizinin CA sertifikası',
+    ldapCertificateHint:
+      'Sertifikası iç CA’dan gelen dizinler için: LDAPS ve StartTLS, güvenilmeyen sertifikayı kabul etmeden çalışır. “Dizin ayarlarını kaydet” ile değil, kendi Yükle düğmesiyle kaydedilir ve kayıtlı olanın yerine geçer. PEM ya da DER, en fazla 64 KB.',
+    ldapCertificateNone: 'Kayıtlı CA sertifikası yok.',
+    ldapCertificateExpires: (date: string) => `Bitiş tarihi: ${date}`,
+    ldapCertificateExpired: (date: string) => `Süresi doldu: ${date}`,
+    ldapCertificateFingerprint: 'SHA-256 parmak izi:',
+    ldapCertificateChoose: 'CA sertifikası seç',
+    ldapCertificateUpload: 'Yükle',
+    ldapCertificateUploading: 'Yükleniyor…',
+    ldapCertificateUnsaved: (file: string) => `${file} henüz yüklenmedi. Yükle düğmesine basana kadar onu yalnızca Test et kullanır.`,
+    ldapCertificateReplaceConfirm:
+      'Dizinin kayıtlı bütün CA sertifikaları bu dosyayla değiştirilsin mi? Dosyada olmayanlara artık güvenilmez; bu doğru CA değilse dizin ile giriş çalışmaz.',
+    ldapCertificateUploaded: 'Yüklendi. Bir sonraki girişte kullanılır.',
+    ldapCertificateTooLarge: (file: string, kilobytes: number) =>
+      `${file} ${kilobytes} KB’tan büyük. Yalnızca dizinin CA sertifikasını seç.`,
+    ldapCertificateDelete: 'CA sertifikasını sil',
+    ldapCertificateDeleteConfirm:
+      'Dizinin kayıtlı bütün CA sertifikaları silinsin mi? Dizinin sertifikası iç CA’dan geliyorsa, yenisi yüklenene kadar dizin ile giriş çalışmaz.',
     ldapTestTitle: 'Bir girişi test et',
     ldapTestHint: 'Yukarıdaki ayarları kullanır (kaydedilmiş olsun ya da olmasın) ve oturum açmaz.',
     ldapTestUsername: 'Kullanıcı adı',

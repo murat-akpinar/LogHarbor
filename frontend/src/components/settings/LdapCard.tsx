@@ -7,6 +7,7 @@ import { useIsAdmin } from '../../hooks/useAuth'
 import type { LdapSettings } from '../../types'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { LdapCertificate } from './LdapCertificate'
 
 const LDAP_SETTINGS_KEY = ['settings', 'ldap']
 
@@ -94,6 +95,9 @@ export function LdapCard() {
   const queryClient = useQueryClient()
   const { data: settings, error } = useQuery({ queryKey: LDAP_SETTINGS_KEY, queryFn: getLdapSettings })
   const [form, setForm] = useState<LdapSettings | null>(null)
+  const [certificateFile, setCertificateFile] = useState<File | null>(null)
+  // counts uploads and deletions: a Test without a chosen file used what was stored before them
+  const [storedVersion, setStoredVersion] = useState(0)
   const [probeUser, setProbeUser] = useState('')
   const [probePassword, setProbePassword] = useState('')
 
@@ -107,9 +111,17 @@ export function LdapCard() {
     onSuccess: () => queryClient.invalidateQueries(),
   })
 
+  const insecure = form?.security === 'none'
+
+  // settings by value: saving reloads them as a new object without changing what was tested
+  const probeInputs = [probeUser, probePassword, JSON.stringify(form), certificateFile, storedVersion]
   const probe = useMutation({
-    mutationFn: () => testLdap(probeUser, probePassword, form!),
+    mutationFn: (_inputs: typeof probeInputs) =>
+      testLdap(probeUser, probePassword, form!, insecure ? null : certificateFile),
   })
+  // an answer, late ones included, is shown only next to the inputs it was given for
+  const probeIsCurrent = probeInputs.every((input, index) => input === probe.variables?.[index])
+  const probing = probe.isPending && probeIsCurrent
 
   function set<K extends keyof LdapSettings>(key: K, value: LdapSettings[K]) {
     setForm((current) => current && { ...current, [key]: value })
@@ -128,7 +140,6 @@ export function LdapCard() {
   }
 
   const locked = !isAdmin
-  const insecure = form.security === 'none'
 
   return (
     <div className="flex flex-col gap-4">
@@ -248,6 +259,15 @@ export function LdapCard() {
       </form>
 
       {isAdmin && (
+        <LdapCertificate
+          file={certificateFile}
+          onFileChange={setCertificateFile}
+          onStoredChange={() => setStoredVersion((version) => version + 1)}
+          disabled={insecure}
+        />
+      )}
+
+      {isAdmin && (
         <div className="border-t border-border pt-3">
           <p className="text-sm font-medium text-fg">{t.settings.ldapTestTitle}</p>
           <p className="mt-1 mb-3 text-xs text-fg-muted">{t.settings.ldapTestHint}</p>
@@ -268,15 +288,15 @@ export function LdapCard() {
           </div>
           <Button
             type="button"
-            onClick={() => probe.mutate()}
-            disabled={probe.isPending || probeUser.length === 0 || probePassword.length === 0}
+            onClick={() => probe.mutate(probeInputs)}
+            disabled={probing || probeUser.length === 0 || probePassword.length === 0}
             className="mt-3 self-start"
           >
-            {probe.isPending ? t.settings.ldapTesting : t.settings.ldapTest}
+            {probing ? t.settings.ldapTesting : t.settings.ldapTest}
           </Button>
 
-          {probe.error && <p className="mt-3 text-xs text-level-error">{probe.error.message}</p>}
-          {probe.data && (
+          {probeIsCurrent && probe.error && <p className="mt-3 text-xs text-level-error">{probe.error.message}</p>}
+          {probeIsCurrent && probe.data && (
             <div className="mt-3 rounded-lg border border-border bg-surface-inset p-3 text-xs">
               <p className={probe.data.succeeded ? 'text-accent' : 'text-level-warning'}>
                 {probe.data.succeeded

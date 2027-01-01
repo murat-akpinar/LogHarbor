@@ -315,6 +315,17 @@ A redacted value draws in the warning colour wherever an event is read
 every redacted row holds the same placeholder, so filtering by it would select the
 redactions rather than anything about the event.
 
+--- SETTINGS: DIRECTORY CA CERTIFICATE ---
+
+Settings -> Access -> Directory sign-in (components/settings/LdapCard.tsx) holds the
+CA certificate in an area of its own (LdapCertificate.tsx), below the form and outside
+it: it is stored by its own request, so "Save directory settings" must not look as if
+it included the file. A chosen file is only held in the card until Upload; the card says
+so, and Test sends it along. With the connection set to plain it is neither offered nor
+sent. Deleting, and uploading over a stored one, ask first (window.confirm); both work for a
+stored one that cannot be read. A Test result is shown only while the inputs it was given
+for are unchanged.
+
 --- LOADING, EMPTY AND FAILED (components/ui/States.tsx) ---
 
 Three shapes, shared by every panel that fetches; the words stay per page.

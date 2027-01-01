@@ -72,6 +72,16 @@ it('leaves other failures as they are', async () => {
   expect(await failureOf(api.get('/api/events'))).toMatchObject({ message: 'Bad filter' })
 })
 
+// the title of every one of these is "One or more validation errors occurred."
+it('says what the server found wrong, each reason once', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+    title: 'One or more validation errors occurred.',
+    errors: { upnSuffix: ['Set one of the two.'], userDnPattern: ['Set one of the two.'], port: ['Out of range.'] },
+  }), { status: 400 })))
+
+  expect(await failureOf(api.get('/api/events'))).toMatchObject({ message: 'Set one of the two. Out of range.' })
+})
+
 // three more tries at 30 seconds each would keep a panel on "Loading" for two minutes
 it('does not ask a silent server again by itself, but still retries other failures three times', async () => {
   silentServer()
