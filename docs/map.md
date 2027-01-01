@@ -5,7 +5,6 @@
 One page that answers "where does this live?" without opening docs/ or grepping the tree.
 Area-level on purpose: it names folders and the files that own a whole feature, not every file,
 so it stays true as code moves inside those folders.
-Read CLAUDE.md for stack and commands, rules.md for how to write the code, this for where to put it.
 
 --- ENTRY POINTS ---
 
@@ -16,7 +15,7 @@ frontend/src/main.tsx                 React root, nothing else
 
 --- BACKEND: HTTP SURFACE (backend/LogHarbor.Api/Endpoints/) ---
 
-One file per feature group. Handlers stay thin; logic belongs in Core (rules.md).
+One file per feature group. Handlers stay thin; logic belongs in Core.
 
   /api/events, /api/query/validate  EventEndpoints.cs      search, single event, filter validation
   /api/events/raw                   IngestionEndpoints.cs  CLEF + Seq envelope ingestion
@@ -101,7 +100,7 @@ pages/          one file per route, composes components, owns no styling of its 
                   /settings                  SettingsPage
                   /send                      SendLogsPage     onboarding snippets
 api/            one module per backend area (events, stats, signals, alerts, archive, settings,
-                users, traces) over client.ts. Components never fetch directly (rules.md).
+                users, traces) over client.ts. Components never fetch directly.
 hooks/          React Query wrappers + UI state (useEventSearch, useLiveTail, useLiveRange,
                 useStats, useAuth, useAlerts, useSignals, useTrace, useUsers, useHealth, ...)
 lib/            pure functions, all unit-testable: filter/filterChips, dates/timeRange/timeAxis,
@@ -129,13 +128,12 @@ Tests sit next to their subject: Foo.tsx + Foo.test.tsx.
 
 --- OUTSIDE THE SERVER ---
 
-tools/deploy.sh          ship to the test server (the only supported deploy path)
 tools/service-probe/     host-side systemd probe that POSTs up/down as ordinary events
 test/                    test tooling, not shipped: traffic-sim, outage-app, anomaly-test, load-char,
-                         db-query-sim, perf-check, readme-tour (gif), ldap_test, scripts
+                         db-query-sim, perf-check, ldap_test, scripts
 docker-compose.yml       single service, one volume at data/
 Dockerfile               frontend build + backend publish into one image
-UI/, images/             screenshots and the video used by README
+images/                  screenshot and the video used by README
 
 --- WHICH DOC ANSWERS WHICH QUESTION ---
 

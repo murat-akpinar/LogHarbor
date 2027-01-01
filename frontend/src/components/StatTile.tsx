@@ -63,7 +63,7 @@ interface StatTileProps {
  * into a plate that is holding it. There was no plate here to cut into, so the tiles were black
  * on the canvas. It went unnoticed while the canvas carried a green and an indigo wash, which
  * showed through the 30% and passed for tinted glass; the moment that wash went neutral the
- * tiles read as five black boxes. Free-standing object -> Card. See [[ui-dark-glass-language]].
+ * tiles read as five black boxes. Free-standing object -> Card.
  */
 export function StatTile({
   label,

@@ -98,7 +98,7 @@ export function IngestRejectionBanner({
             </div>
 
             {rejection.lastDetail && (
-              // the client's own payload can reach this string; React escapes it (rules.md)
+              // the client's own payload can reach this string; React escapes it
               <p className="mt-1 font-mono text-xs break-words text-fg-muted">{visibleText(rejection.lastDetail)}</p>
             )}
           </li>

@@ -66,7 +66,7 @@ public sealed class SqliteApiKeyStore : IApiKeyStore
         {
             return null;
         }
-        // constant-time re-check per rules.md; the indexed lookup above is only a fast path
+        // constant-time re-check; the indexed lookup above is only a fast path
         return CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(tokenHash), Encoding.UTF8.GetBytes(reader.GetString(1)))
             ? reader.GetInt64(0)

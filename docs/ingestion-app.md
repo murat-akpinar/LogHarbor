@@ -111,7 +111,7 @@ Node (winston):
   Keep the transport in a variable: the flush is on the transport, and logger.close() does
   not drain it — a script that ends without await seq.flush() sends nothing.
 
-The key is a secret: read it from the environment, never commit it (rules.md SECURITY).
+The key is a secret: read it from the environment, never commit it.
 
 --- SENDING DB QUERY LOGS (feeds the Queries tab of Performance) ---
 

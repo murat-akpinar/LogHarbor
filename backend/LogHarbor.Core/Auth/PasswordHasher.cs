@@ -3,7 +3,7 @@ using System.Text;
 
 namespace LogHarbor.Core.Auth;
 
-/// <summary>PBKDF2-SHA256 password hashing (rules.md SECURITY). Verification is constant time.</summary>
+/// <summary>PBKDF2-SHA256 password hashing. Verification is constant time.</summary>
 public static class PasswordHasher
 {
     private const int SaltBytes = 16;

@@ -2,7 +2,7 @@
 #
 # This repository has two commit eras, and the changelog has to read well across both.
 # Up to v0.1.0 the messages were conventional commits (feat:, docs:, fix:). Since then
-# rules.md has asked for a plain imperative sentence instead ("Stop the deploy script
+# the project has asked for a plain imperative sentence instead ("Stop the deploy script
 # quietly filling the disk it deploys to"), and 120 of the 126 commits after v0.1.0 are
 # written that way. A stock conventional-commit config files all of those under "Other",
 # which is why this one exists: the prefixes are still recognised where they appear, and

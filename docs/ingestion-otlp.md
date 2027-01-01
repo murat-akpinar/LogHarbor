@@ -29,7 +29,7 @@ OTel SDKs read these environment variables; no code change needed:
   OTEL_EXPORTER_OTLP_HEADERS=X-LogHarbor-ApiKey=<token>
 
 (http/json also works where the SDK supports it. The key is a secret: environment
-only, never committed — rules.md SECURITY.)
+only, never committed.)
 
 --- OTEL COLLECTOR ---
 

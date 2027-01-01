@@ -33,7 +33,7 @@ the daily job, and a day is dropped only if the file still does not fit. If arch
 error is logged and the ceiling still holds, so the oldest day can then be lost uncompressed.
 
 Losing the oldest day is the better failure. Running out of disk was measured to stop every
-write while the server still reported itself healthy (fix.md item 1).
+write while the server still reported itself healthy.
 
 --- WHERE THE FILE IS HEADING ---
 

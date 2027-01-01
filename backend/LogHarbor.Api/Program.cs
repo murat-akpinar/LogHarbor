@@ -304,7 +304,7 @@ if (builder.Configuration.GetValue("LogHarbor:SeedDefaultAdmin", true) || !strin
     }
 }
 
-// unhandled exceptions become ProblemDetails; stack traces never leave the process outside dev (rules.md)
+// unhandled exceptions become ProblemDetails; stack traces never leave the process outside dev
 app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
 {
     var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;

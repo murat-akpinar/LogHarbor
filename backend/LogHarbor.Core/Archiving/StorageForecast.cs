@@ -109,7 +109,7 @@ public sealed record StorageForecast(
     }
 
     /// <summary>Seconds since the epoch; the caller divides. Stored timestamps are UTC
-    /// ISO-8601 (rules.md), and an unparseable one is treated as the epoch rather than
+    /// ISO-8601, and an unparseable one is treated as the epoch rather than
     /// throwing — a bad row must not take the whole Settings page down.</summary>
     private static double ParseHours(string timestamp) =>
         DateTimeOffset.TryParse(

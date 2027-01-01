@@ -164,7 +164,7 @@ public sealed class SqliteUserStore : IUserStore
     public async Task<long> CountAdminsAsync(CancellationToken cancellationToken = default)
     {
         // bound, not interpolated: UserRole.Admin is a compile-time constant so nothing was
-        // injectable, but rules.md SECURITY says parameterized only and one exception is how
+        // injectable, but every query here is parameterized and one exception is how
         // the habit erodes
         return await ScalarAsync(
             "SELECT COUNT(*) FROM users WHERE role = @role;", cancellationToken,

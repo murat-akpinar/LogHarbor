@@ -35,7 +35,7 @@ public sealed class IngestRejectionRecorder
         var userAgent = DisplayName.Clean(context.Request.Headers.UserAgent.ToString(), MaxTextLength);
         detail = detail is null ? null : DisplayName.Clean(detail, MaxTextLength);
 
-        // the key id, never the token (rules.md SECURITY)
+        // the key id, never the token: it is a secret
         _logger.LogWarning(
             "Ingestion rejected on {Path}: {Reason} (api key {ApiKeyId}, client {Client}) {Detail}",
             path, reason, apiKeyId, client, detail);

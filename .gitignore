@@ -25,6 +25,10 @@ todo.md
 .superpowers
 docs/superpowers/
 
+# maintainer-only tools: shipping to the test server, recording the old README gif
+tools/deploy.sh
+test/readme-tour/
+
 # promo video workspace (screenshots, Remotion project, renders)
 logharbor-promo/
 

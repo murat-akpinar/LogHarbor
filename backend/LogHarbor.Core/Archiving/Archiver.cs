@@ -28,7 +28,7 @@ public sealed record SizeCapResult(
 /// <summary>
 /// Tiered-storage jobs (docs/archiving.md): compress old days to disk, hydrate them back
 /// on demand, evict stale cache rows, and apply retention. File paths are always built
-/// server-side from the archive directory (rules.md SECURITY).
+/// server-side from the archive directory.
 /// </summary>
 public sealed class Archiver
 {
