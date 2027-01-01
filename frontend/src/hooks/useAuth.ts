@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { changePassword, getAuthStatus, login, logout } from '../api/settings'
 import type { LoginMethod } from '../types'
 
-const AUTH_KEY = ['auth', 'status']
+export const AUTH_KEY = ['auth', 'status']
 
 export function useAuthStatus() {
   return useQuery({ queryKey: AUTH_KEY, queryFn: getAuthStatus, retry: false })
@@ -20,8 +20,12 @@ export function useLogin() {
       password: string
       method?: LoginMethod
     }) => login(username, password, method),
-    // a fresh session changes what every other query may read
-    onSuccess: () => queryClient.invalidateQueries(),
+    // a fresh session changes what every other query may read. What the last account loaded is
+    // dropped, not refreshed: this one may not be allowed to see it even until the answer is in
+    onSuccess: () => {
+      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== AUTH_KEY[0] })
+      return queryClient.invalidateQueries()
+    },
   })
 }
 

@@ -51,6 +51,9 @@ seeds the first admin on startup) OR once directory sign-in is turned on — an 
 has no local accounts, and counting them alone left the whole server open. While enabled, a
 login screen gates the whole SPA until the session cookie is issued (GET /api/auth/status
 drives this, and its ldapEnabled decides whether the login page's LDAP tab is usable).
+The gate asks once. When the session ends while a page is open, any request answered with 401 makes
+it ask again (UnauthorizedError in api/client.ts, handled in App.tsx), so the sign-in form comes up
+instead of "Authentication required" in every panel; a 401 is never retried.
 The login card carries a Standard / LDAP segmented control; the choice is remembered in
 localStorage, and a remembered LDAP choice falls back to Standard when the directory is
 switched off. A directory user has no row in the users table, so the Users page lists local

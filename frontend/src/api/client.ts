@@ -9,10 +9,15 @@ const MAX_RETRIES = 3
 /** The server took the request and never finished answering it. */
 class RequestTimeoutError extends Error {}
 
-/** React Query's default of three retries, except after a timeout: each one would add another
- * full wait before the page could say that anything is wrong. */
+/** The session is gone: it ran out, or the account or its password changed. */
+export class UnauthorizedError extends Error {}
+
+/** React Query's default of three retries, except after a timeout, where each one would add
+ * another full wait before the page could say that anything is wrong, and without a session,
+ * where each one only keeps the sign-in form away. */
 export function shouldRetry(failureCount: number, error: Error): boolean {
-  return !(error instanceof RequestTimeoutError) && failureCount < MAX_RETRIES
+  const isFinal = error instanceof RequestTimeoutError || error instanceof UnauthorizedError
+  return !isFinal && failureCount < MAX_RETRIES
 }
 
 interface ProblemDetails {
@@ -48,7 +53,8 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const problem: ProblemDetails | null = await response.json().catch(() => null)
-    throw new Error(problemMessage(problem) ?? `Request failed: ${response.status}`)
+    const message = problemMessage(problem) ?? `Request failed: ${response.status}`
+    throw response.status === 401 ? new UnauthorizedError(message) : new Error(message)
   }
   if (response.status === 204) {
     return undefined as T

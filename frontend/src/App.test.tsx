@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { api } from './api/client'
 import { getAuthStatus, login } from './api/settings'
+import { deleteSignal, getSignals } from './api/signals'
+import { getSummary } from './api/stats'
 import App from './App'
 
 /**
@@ -253,5 +256,93 @@ describe('App', () => {
     // the LDAP tab is still selected, and says why it cannot be used
     expect(await screen.findByText(/not set up on this instance yet/)).toBeDefined()
     expect((screen.getByLabelText('Username') as HTMLInputElement).disabled).toBe(true)
+  })
+})
+
+describe('a session that ended while the page was open', () => {
+  const SIGNED_OUT = {
+    authRequired: true, authenticated: false, username: null, role: null,
+    mustChangePassword: false, ldapEnabled: false,
+  }
+
+  // the real client against the server's real answer, so the error is the one a page really gets
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response('{"title":"Authentication required","status":401}', { status: 401 })))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('asks for a sign-in when a page can no longer read', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(SIGNED_OUT)
+    vi.mocked(getAuthStatus).mockResolvedValueOnce({
+      ...SIGNED_OUT, authenticated: true, username: 'admin', role: 'admin',
+    })
+    vi.mocked(getSummary).mockImplementation(() => api.get('/api/stats/summary'))
+    renderApp('/')
+
+    expect(await screen.findByRole('button', { name: /Sign in/ })).toBeDefined()
+  })
+
+  it('asks for a sign-in when something can no longer be saved', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(getSignals).mockResolvedValue([{ id: 1, title: 'Failures', filter: "@Level = 'Error'", createdAt: '' }])
+    vi.mocked(deleteSignal).mockImplementation((id) => api.delete(`/api/signals/${id}`))
+    renderApp('/alerts?tab=signals')
+    const button = await screen.findByRole('button', { name: 'Delete' })
+    vi.mocked(getAuthStatus).mockResolvedValue(SIGNED_OUT)
+    fireEvent.click(button)
+
+    expect(await screen.findByRole('button', { name: /Sign in/ })).toBeDefined()
+  })
+
+  // webhook addresses, for one, are masked for a viewer and not for an admin
+  it('shows the next account nothing the one before it had loaded', async () => {
+    const viewer = { username: 'murat', role: 'viewer' as const, authenticated: true, mustChangePassword: false }
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.mocked(getSignals).mockResolvedValue([{ id: 1, title: 'Admin only', filter: "@Level = 'Error'", createdAt: '' }])
+    vi.mocked(deleteSignal).mockImplementation((id) => api.delete(`/api/signals/${id}`))
+    renderApp('/alerts?tab=signals')
+    const button = await screen.findByRole('button', { name: 'Delete' })
+    vi.mocked(getAuthStatus).mockResolvedValue(SIGNED_OUT)
+    fireEvent.click(button)
+    const username = await screen.findByLabelText('Username')
+
+    vi.mocked(getSignals).mockReturnValue(new Promise(() => {})) // the viewer's own answer is on its way
+    vi.mocked(login).mockImplementation(async () => {
+      vi.mocked(getAuthStatus).mockResolvedValue({ ...SIGNED_OUT, ...viewer })
+      return viewer
+    })
+    fireEvent.change(username, { target: { value: 'murat' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'murat' } })
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/ }))
+
+    await screen.findByRole('link', { name: /Settings/ })
+    expect(screen.queryByText('Admin only')).toBeNull()
+  })
+
+  // a proxy with a sign-in of its own answers 401 to everything, the question about the session too
+  it('does not keep asking when the question itself is refused', async () => {
+    vi.mocked(getAuthStatus).mockImplementation(() => api.get('/api/auth/status'))
+    vi.mocked(getAuthStatus).mockResolvedValueOnce({
+      ...SIGNED_OUT, authenticated: true, username: 'admin', role: 'admin',
+    })
+    vi.mocked(getSummary).mockImplementation(() => api.get('/api/stats/summary'))
+    renderApp('/')
+    await waitFor(() => expect(vi.mocked(getAuthStatus).mock.calls.length).toBeGreaterThan(1))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+
+    expect(vi.mocked(getAuthStatus).mock.calls.length).toBeLessThan(10)
+  })
+
+  it('keeps the sign-in form and its message when the password is wrong', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(SIGNED_OUT)
+    vi.mocked(login).mockImplementation((username, password) => api.post('/api/auth/login', { username, password }))
+    renderApp('/')
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'murat' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/ }))
+
+    expect(await screen.findByText('Authentication required')).toBeDefined()
+    expect(screen.getByLabelText<HTMLInputElement>('Username').value).toBe('murat')
   })
 })

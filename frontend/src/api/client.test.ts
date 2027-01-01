@@ -92,3 +92,12 @@ it('does not ask a silent server again by itself, but still retries other failur
   expect(shouldRetry(2, new Error('Request failed: 500'))).toBe(true)
   expect(shouldRetry(3, new Error('Request failed: 500'))).toBe(false)
 })
+
+// the same answer three more times would keep the sign-in form away for seven seconds
+it('does not ask again when the session has ended', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"title":"Authentication required"}', { status: 401 })))
+  const failure = await failureOf(api.get('/api/events'))
+
+  expect(failure).toMatchObject({ message: 'Authentication required' })
+  expect(shouldRetry(0, failure as Error)).toBe(false)
+})
