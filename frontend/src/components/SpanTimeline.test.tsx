@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { LanguageProvider } from '../i18n'
 import { SpanTimeline } from './SpanTimeline'
@@ -61,4 +61,60 @@ it('keeps the first and last axis label inside the track, where the pinned corne
   expect(screen.getByText('0.00ms').style.transform).toBe('translateX(-0%)')
   expect(screen.getByText('400ms').style.transform).toBe('translateX(-40%)')
   expect(screen.getByText('1000ms').style.transform).toBe('translateX(-100%)')
+})
+
+it('draws the playhead under the pinned names and durations', () => {
+  render(
+    <LanguageProvider>
+      <SpanTimeline
+        startMs={0}
+        endMs={1000}
+        playheadMs={500}
+        rows={[{ key: 's', label: 'op', bar: { startMs: 0, endMs: 1000, error: false }, dots: [], duration: '1000 ms' }]}
+      />
+    </LanguageProvider>,
+  )
+  const layer = (element: Element) => Number(/(?:^| )z-(\d+)/.exec(element.className)?.[1] ?? 0)
+  const timeline = screen.getByTestId('span-timeline')
+  const playhead = timeline.querySelector('.bg-fg')!
+
+  for (const column of timeline.querySelectorAll('.group > .sticky')) {
+    expect(layer(column)).toBeGreaterThan(layer(playhead))
+  }
+})
+
+it('reads no time while the mouse is over a pinned column, which hides the track behind it', () => {
+  render(
+    <LanguageProvider>
+      <SpanTimeline
+        startMs={0}
+        endMs={1000}
+        rows={[{ key: 's', label: 'op', bar: { startMs: 0, endMs: 1000, error: false }, dots: [], duration: '1000 ms' }]}
+      />
+    </LanguageProvider>,
+  )
+  // zoomed and scrolled 500px to the right: 1712px of track, starting at 224 - 500
+  const timeline = screen.getByTestId('span-timeline')
+  vi.spyOn(timeline, 'getBoundingClientRect').mockReturnValue(new DOMRect(-500, 0, 2000, 100))
+  const cursorTime = () => timeline.querySelector('.bg-accent .tabular')?.textContent ?? null
+
+  const overTrack = () => fireEvent.mouseMove(timeline, { clientX: 580 })
+  overTrack()
+  expect(cursorTime()).toBe('500ms')
+  fireEvent.mouseMove(screen.getByText('op'), { clientX: 100 })
+  expect(cursorTime()).toBeNull()
+  overTrack()
+  fireEvent.mouseMove(screen.getByText('1000 ms'), { clientX: 700 })
+  expect(cursorTime()).toBeNull()
+
+  // the axis is pinned too, but it shows the track it stands over
+  fireEvent.mouseMove(screen.getByText('400ms'), { clientX: 580 })
+  expect(cursorTime()).toBe('500ms')
+  // its corners do not
+  const axis = timeline.firstElementChild!
+  fireEvent.mouseMove(axis.firstElementChild!, { clientX: 100 })
+  expect(cursorTime()).toBeNull()
+  overTrack()
+  fireEvent.mouseMove(axis.lastElementChild!, { clientX: 700 })
+  expect(cursorTime()).toBeNull()
 })

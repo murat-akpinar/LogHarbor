@@ -135,6 +135,8 @@ export function SpanTimeline({
   const shownTo = playheadMs ?? Infinity
 
   function trackRatio(event: MouseEvent<HTMLDivElement>): number | null {
+    // zoomed in, a pinned column covers track, and the time behind it is not one the reader sees
+    if ((event.target as Element).closest('[data-pinned]')) return null
     const rect = event.currentTarget.getBoundingClientRect()
     const width = rect.width - LABEL_W - DURATION_W
     if (width <= 0) return null
@@ -191,7 +193,7 @@ export function SpanTimeline({
           {/* axis: pinned so it stays readable while the rows scroll under it */}
           <div className="sticky top-0 z-20 grid h-6 bg-surface-read" style={grid}>
             {/* the corners are pinned sideways too, or the labels slide out over the columns */}
-            <span className="sticky left-0 z-10 bg-surface-read" />
+            <span data-pinned className="sticky left-0 z-10 bg-surface-read" />
             <div className="relative">
               {ticks.map((ms) => {
                 const at = (ms / totalMs) * 100
@@ -209,7 +211,7 @@ export function SpanTimeline({
               })}
               <span className="absolute inset-x-0 bottom-0 h-px bg-border" aria-hidden="true" />
             </div>
-            <span className="sticky right-0 z-10 bg-surface-read" />
+            <span data-pinned className="sticky right-0 z-10 bg-surface-read" />
           </div>
 
           {/* gridlines under the bars: they are what makes a zoomed axis readable. One set for
@@ -233,6 +235,7 @@ export function SpanTimeline({
           {rows.map((row) => (
             <div key={row.key} className="group grid items-center hover:bg-white/[0.03]" style={grid}>
               <div
+                data-pinned
                 className="relative sticky left-0 z-10 h-7 truncate bg-surface-read pr-2 text-xs group-hover:bg-[#151b1d]"
                 title={row.labelTitle}
               >
@@ -295,16 +298,20 @@ export function SpanTimeline({
                 ))}
               </div>
 
-              <span className="tabular sticky right-0 flex h-7 items-center justify-end bg-surface-read pr-1 text-xs text-fg-muted group-hover:bg-[#151b1d]">
+              <span
+                data-pinned
+                className="tabular sticky right-0 z-10 flex h-7 items-center justify-end bg-surface-read pr-1 text-xs text-fg-muted group-hover:bg-[#151b1d]"
+              >
                 {row.duration}
               </span>
             </div>
           ))}
 
+          {/* no z-index: over the bars because it comes after them, under the pinned columns */}
           {playheadMs !== null && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 z-20 w-px bg-fg"
+              className="pointer-events-none absolute inset-y-0 w-px bg-fg"
               style={{ left: `calc(${LABEL_W}px + (100% - ${LABEL_W + DURATION_W}px) * ${percent(playheadMs) / 100})` }}
             />
           )}

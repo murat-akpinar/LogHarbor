@@ -196,6 +196,8 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
       durations, and a translucent surface let them show through the text.
       The axis corners are pinned sideways as well, so its labels slide under them. A
       label is shifted by its own position, not centred, to keep the first and last whole.
+      The playhead slides under the axis and the columns too, and the mouse cursor is not
+      drawn over a column, because the time behind it is out of sight.
     * WHERE IT WENT WRONG. Error spans take barGlow and error/fatal dots are lit, so
       the failure is findable before a label is read — the same "only trouble glows"
       rule the histograms follow.
