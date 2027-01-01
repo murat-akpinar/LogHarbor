@@ -1,5 +1,7 @@
 # Filter Guide
 
+*[Türkçe](filter-guide_TR.md)*
+
 What to type in the filter box on the Events page, by what you want to find.
 Every example can be copied as it is; `Service`, `StatusCode`, `UserId` and the other names
 stand for whatever your own application sends. Click any event to see the names it carries.
@@ -108,8 +110,8 @@ The box names the mistake and where it is. The usual ones:
 | `UserId = 42 && StatusCode = 500` | `UserId = 42 and StatusCode = 500` |
 | `Elapsed > 500ms` | `Elapsed > 500` |
 
-A property whose name has a character other than a letter, a digit, `_` or `.` (`user-id`) cannot be
-filtered by name; search for its value in the message instead.
+A property whose name has a character other than an English letter, a digit, `_` or `.` (`user-id`,
+`şehir`) cannot be filtered by name; search for its value in the message instead.
 
 ## Keep it
 

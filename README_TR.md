@@ -294,7 +294,7 @@ Akışın kendisi; bütün derin bağlantıların vardığı yer.
 - **Filtre kutusu** (`/` tuşu): `timeout` gibi bir kelime ya da `StatusCode >= 500` gibi
   [filtre dilinde](#sorgu-dili) bir ifade yaz, Enter onu diğerlerinin yanına çip olarak ekler.
   Yazarken alan, işleç ve değer önerir, son 10 filtreni hatırlar. **+ Filtre ekle** aynı çipleri
-  tıklayarak kurar. Hazır örnekler: [filtre rehberi](docs/filter-guide.md).
+  tıklayarak kurar. Hazır örnekler: [filtre rehberi](docs/filter-guide_TR.md).
 - **Seviye çipleri** bir veya birkaç seviyeye daraltır. `|` işaretinin sağındaki her şey senin
   kaydettiğin **Sinyaller**'dir — açtığında filtreye AND'lenirler.
 - **Liste** sanallaştırılmıştır ve keyset ile sayfalanır; ne kadar aşağı inersen in akıcı kalır.
@@ -579,7 +579,7 @@ Has(OrderId) and @Level = 'Warning'
 'connection refused'                     -- serbest metin, tam metin araması yapılır
 ```
 
-**[Filtre rehberi](docs/filter-guide.md)** (İngilizce): neyi bulmak için ne yazılır, bir filtre neden
+**[Filtre rehberi](docs/filter-guide_TR.md)**: neyi bulmak için ne yazılır, bir filtre neden
 sonuç vermez. Dilin tamamı: [docs/query-language.md](docs/query-language.md).
 
 ---
@@ -710,7 +710,7 @@ gerektirir. Daha önce çalıştırmadığın bir sürüme geçiyorsan önce yed
 
 ## Dokümanlar
 
-Dokümanlar İngilizcedir (rules.md).
+Dokümanlar İngilizcedir (rules.md); filtre rehberinin Türkçesi de var.
 
 | Dosya | İçerik |
 |---|---|
@@ -718,7 +718,7 @@ Dokümanlar İngilizcedir (rules.md).
 | [docs/architecture.md](docs/architecture.md) | Sistemin genel yapısı ve bileşenleri |
 | [docs/data-model.md](docs/data-model.md) | Olay şeması ve depolama tasarımı |
 | [docs/api.md](docs/api.md) | HTTP API uçları |
-| [docs/filter-guide.md](docs/filter-guide.md) | Filtre kutusuna ne yazılır, örneklerle |
+| [docs/filter-guide_TR.md](docs/filter-guide_TR.md) | Filtre kutusuna ne yazılır, örneklerle |
 | [docs/query-language.md](docs/query-language.md) | Filtre/arama sözdizimi |
 | [docs/frontend.md](docs/frontend.md) | Arayüz yapısı ve sayfalar |
 | [docs/ingestion-app.md](docs/ingestion-app.md) | Uygulama içinden log gönderme |

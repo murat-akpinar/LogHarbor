@@ -143,7 +143,8 @@ running-in-5-minutes.md  I just want a first log line
 architecture.md          how the pieces fit, config keys, data flow
 data-model.md            tables, event schema, what a migration must respect
 api.md                   request/response shape of every endpoint
-filter-guide.md          what do I type to find this (for users, by example)
+filter-guide.md          what do I type to find this (for users, by example); filter-guide_TR.md is
+                         the same in Turkish, and the two change together
 query-language.md        the filter syntax users type
 frontend.md              UI structure, pages, conventions
 ingestion-app.md         sending from an app (Seq sinks work unchanged)
