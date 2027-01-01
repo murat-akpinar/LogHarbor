@@ -98,7 +98,7 @@ function EventsView() {
   // thing here as everywhere else: the window rolls, and on this page the tail streams into it
   // as well. Events kept a private flag for a while and it made the button in the corner mean
   // two different things depending on which page you were on.
-  const { range, setRange, setPreset, presetKey, live: isLive, toggleLive } = useSharedRange()
+  const { range, chosen, setRange, setPreset, presetKey, live: isLive, toggleLive } = useSharedRange()
   const [selectedEvent, setSelectedEvent] = useState<Event | undefined>(undefined)
   // the timeline's dots carry no properties or exception, so a clicked one is fetched whole
   const { mutate: fetchEvent, reset: dropFetch, error: fetchError } = useMutation({ mutationFn: getEvent })
@@ -177,7 +177,7 @@ function EventsView() {
   // directly: /healthz counts the whole database, and zero there is the actual first run.
   const health = useHealth()
   const isFirstRun = health.data?.eventCount === 0
-  const search = useEventSearch({ filter, from: range.from, to: range.to, pollWhenEmpty: isFirstRun })
+  const search = useEventSearch({ filter, from: range.from, to: range.to, chosen, pollWhenEmpty: isFirstRun })
   const tail = useLiveTail({ filter, enabled: isLive, paused: !isAtTop })
 
   const searchEvents = useMemo(() => search.data?.pages.flatMap((page) => page.events) ?? [], [search.data])

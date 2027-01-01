@@ -77,6 +77,9 @@ frontend/src/
   api/          typed API client (fetch wrappers per resource: events.ts, signals.ts, ...). client.ts
                 gives up on a request after 30 seconds and says so; a timed-out query is not retried,
                 nor is a refused one (4xx, except 408 and 429)
+                Events keeps the error of a failed search on screen until the server answers or the
+                reader picks another filter or window; a rolling window is a new query every 10
+                seconds, and the error would leave with the old one (useEventSearch)
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
   pages/        EventsPage, DashboardPage, ErrorsPage, PerformancePage, AlertsPage,
                 SettingsPage, ...

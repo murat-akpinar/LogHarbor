@@ -9,6 +9,7 @@ import { getEvent, getEvents, validateFilter } from '../api/events'
 import { getTraceEvents } from '../api/traces'
 import { startHydration } from '../api/archive'
 import type { Event } from '../types'
+import { shouldRetry } from '../api/client'
 import { EventsPage } from './EventsPage'
 
 vi.mock('../api/events', () => ({
@@ -77,6 +78,7 @@ const SAMPLE_EVENT: Event = {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   localStorage.clear()
   // resetAllMocks, not clearAllMocks: clear wipes recorded calls but leaves an
   // implementation an earlier test installed, which then answers every test after it
@@ -96,9 +98,9 @@ function Browser() {
   )
 }
 
-function renderPage(initialEntry = '/') {
+function renderPage(initialEntry = '/', retry: false | typeof shouldRetry = false) {
   localStorage.setItem('logharbor-lang', 'en')
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry } } })
   render(
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
@@ -140,6 +142,78 @@ it('does not say that nothing matches when the search failed', async () => {
 
   expect(await screen.findByText('Request failed: 414')).toBeDefined()
   expect(screen.queryByText('No events match this filter.')).toBeNull()
+})
+
+const isLoadingShown = () => document.querySelector('.animate-pulse') !== null
+/** In steps, because nothing renders inside one act: a window that came and went would never be asked for. */
+async function pass(ms: number) {
+  for (let left = ms; left > 0; left -= 1_000) {
+    await act(() => vi.advanceTimersByTimeAsync(Math.min(left, 1_000)))
+  }
+}
+const failAfter = (ms: number, message: string) => () =>
+  new Promise<never>((_, reject) => setTimeout(() => reject(new Error(message)), ms))
+const SERVER_DOWN = 'Request failed: 502'
+
+// The live window moves every 10 seconds and each move is a new search. Its three retries took
+// seven of them, so a server that was down looked like one that was loading.
+it.each([
+  ['refuses at once', 50, 1_000],
+  // longer than a window lasts: every failure belongs to a window already left behind
+  ['never answers', 30_000, 31_000],
+])('keeps the error on screen while the server %s', async (_, failsAfter, shownFrom) => {
+  vi.useFakeTimers()
+  vi.mocked(getEvents).mockImplementation(failAfter(failsAfter, SERVER_DOWN))
+  renderPage('/', shouldRetry)
+  await pass(shownFrom)
+
+  const moments = []
+  for (let second = 0; second < 30; second++) {
+    moments.push(screen.queryByText(SERVER_DOWN) !== null && !isLoadingShown())
+    await pass(1_000)
+  }
+  expect(moments.filter((isErrorShown) => !isErrorShown)).toHaveLength(0)
+})
+
+it('drops the error once the server answers, whatever an older window still reports', async () => {
+  vi.useFakeTimers()
+  vi.mocked(getEvents)
+    .mockImplementationOnce(failAfter(50, SERVER_DOWN))
+    .mockImplementationOnce(failAfter(30_000, 'too late to matter'))
+    .mockResolvedValue({ events: [SAMPLE_EVENT], hasMore: false, archivedDays: [] })
+  renderPage('/', shouldRetry)
+  await pass(500)
+  expect(screen.queryByText(SERVER_DOWN)).not.toBeNull()
+
+  await pass(10_500)
+  expect(screen.queryByText(SERVER_DOWN)).toBeNull()
+
+  // the window after the late failure is still waiting: that is loading, not failed
+  await pass(21_000)
+  vi.mocked(getEvents).mockImplementation(() => new Promise(() => {}))
+  await pass(10_000)
+  expect(screen.queryByText('too late to matter')).toBeNull()
+  expect(isLoadingShown()).toBe(true)
+})
+
+it.each([
+  ['level', () => fireEvent.click(screen.getByRole('button', { name: 'Error' }))],
+  ['window', () => fireEvent.click(screen.getByRole('button', { name: /live/i }))],
+])('does not carry the error over to a search with another %s', async (_, change) => {
+  vi.useFakeTimers()
+  vi.setSystemTime('2027-01-02T10:00:03Z')
+  vi.mocked(getEvents).mockImplementation(failAfter(50, SERVER_DOWN))
+  renderPage('/', shouldRetry)
+  await pass(500)
+  expect(screen.queryByText(SERVER_DOWN)).not.toBeNull()
+
+  vi.mocked(getEvents).mockImplementation(() => new Promise(() => {}))
+  await pass(10_000)
+  expect(screen.queryByText(SERVER_DOWN)).not.toBeNull()
+  change()
+  await pass(100)
+  expect(screen.queryByText(SERVER_DOWN)).toBeNull()
+  expect(isLoadingShown()).toBe(true)
 })
 
 // regression: the API reports which days of the range are in cold storage and the page

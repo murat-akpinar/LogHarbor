@@ -64,6 +64,8 @@ function useStore(): TimeRangeStore {
  */
 export function useSharedRange(): {
   range: OpenRange
+  /** The pick behind the range: the same object until the reader makes another one. */
+  chosen: ChosenWindow
   setRange: (next: OpenRange) => void
   setPreset: (key: PresetKey) => void
   presetKey: PresetKey | null
@@ -77,6 +79,7 @@ export function useSharedRange(): {
   }, [store.chosen, store.now])
   return {
     range,
+    chosen: store.chosen,
     setRange: store.setRange,
     setPreset: store.setPreset,
     presetKey: store.chosen.kind === 'rolling' ? store.chosen.preset : null,
