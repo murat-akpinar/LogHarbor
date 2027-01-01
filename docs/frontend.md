@@ -782,6 +782,14 @@ man's switch). Choosing silence hides the threshold field (sent as 0) and relabe
 window as the silence period; the rule row summary reads "fires when silent for Nmin".
 Read-only for viewers (list only; the create form and edit/delete buttons are admin-only).
 
+--- FAILED REQUESTS ---
+
+A request that failed is never drawn as an empty answer: "No errors" and 0.0% are claims about the
+logs. Dashboard panels take the query behind them (PulsePanel `query`) and show its error with a
+retry, or a skeleton until the first answer; tiles without an answer show a dash. What shows
+nothing when all is well (alarm deck, findings, rejections, lag) reports its failure in the banner
+on top. A failed sign-out is an alert(), since its button has no room for a message.
+
 --- NUMBERS ---
 
 One measurement reads the same on every page, in the reader's language: durations, shares and

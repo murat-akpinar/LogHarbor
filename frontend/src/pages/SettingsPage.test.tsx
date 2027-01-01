@@ -92,6 +92,25 @@ it('revokes an API key only after a confirmation that names it', async () => {
   await waitFor(() => expect(vi.mocked(revokeApiKey)).toHaveBeenCalledWith(3))
 })
 
+// a key that leaked and is believed to be revoked goes on working
+it('says so when a key could not be revoked', async () => {
+  vi.stubGlobal('confirm', () => true)
+  vi.mocked(revokeApiKey).mockRejectedValueOnce(new Error('the database is read-only'))
+  localStorage.setItem('logharbor-lang', 'en')
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LanguageProvider>
+        <MemoryRouter initialEntries={['/settings?tab=ingestion']}>
+          <SettingsPage />
+        </MemoryRouter>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
+
+  expect(await screen.findByText('the database is read-only')).toBeDefined()
+})
+
 // a turned-around name could pass for another key or account on the screen that revokes them
 it('shows key names and the signed-in account without hidden or direction characters', async () => {
   auth.status = { authRequired: true, username: 'ad\u202Emin\u0007', role: 'admin' }

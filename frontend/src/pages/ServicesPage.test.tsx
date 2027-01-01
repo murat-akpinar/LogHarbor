@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
-import { getServices } from '../api/stats'
+import { getServices, getServiceStatus } from '../api/stats'
 import { ServicesPage } from './ServicesPage'
 
 vi.mock('../api/stats', () => ({
@@ -77,4 +77,12 @@ it('shows the empty state when nothing carries a service identity', async () => 
   renderPage()
 
   expect(await screen.findByText(/no events with a service identity/i)).toBeDefined()
+})
+
+// without a probe the board is left out, so a board that could not be read must not look like that
+it('says so when the status of the services could not be read', async () => {
+  vi.mocked(getServiceStatus).mockRejectedValue(new Error('status is out of reach'))
+  renderPage()
+
+  expect(await screen.findByText('status is out of reach')).toBeDefined()
 })

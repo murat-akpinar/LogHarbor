@@ -49,6 +49,9 @@ function ServicesOverview() {
 
   return (
     <>
+      {status.error && !status.data && (
+        <ErrorState message={status.error.message} onRetry={() => void status.refetch()} />
+      )}
       <ServiceStatusBoard
         services={status.data?.services ?? []}
         onOpen={(row) => openFilter(probeFilter(row))}

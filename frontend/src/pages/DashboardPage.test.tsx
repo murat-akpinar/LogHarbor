@@ -185,6 +185,37 @@ afterEach(() => {
 })
 
 describe('DashboardPage', () => {
+  // "No errors" and 0.0% are answers; a server that could not be asked has given none
+  it('does not read a failed request as nothing wrong', async () => {
+    const gone = new Error('disk is gone')
+    for (const ask of [
+      stats.getSummary, stats.getTopErrors, stats.getTopExceptions, stats.getOperations, stats.getSlowOperations,
+      stats.getServices, stats.getUserActivity, stats.getHeatmap,
+    ]) vi.mocked(ask as () => Promise<unknown>).mockRejectedValue(gone)
+    renderPage()
+
+    // the banner for the summary, one for each of the six panels and one for the heatmap
+    await waitFor(() => expect(screen.getAllByText('disk is gone')).toHaveLength(8))
+    for (const calm of ['No errors in the selected range.', 'No exceptions in the selected range.', '0.0%', '0']) {
+      expect(screen.queryByText(calm)).toBeNull()
+    }
+  })
+
+  it('does not call a panel empty while its answer is on the way', () => {
+    vi.mocked(stats.getTopErrors).mockReturnValue(new Promise(() => {}))
+    renderPage()
+
+    expect(screen.queryByText('No errors in the selected range.')).toBeNull()
+  })
+
+  // the alarm deck shows nothing when all is well, so its silence has to be explained
+  it('says so when the alert rules could not be read', async () => {
+    vi.mocked(alertsApi.getAlerts).mockRejectedValue(new Error('alerts are out of reach'))
+    renderPage()
+
+    expect(await screen.findByText('alerts are out of reach')).toBeDefined()
+  })
+
   it('shows the error rate and level breakdown from the summary', async () => {
     renderPage()
     // rate = (Error 10 + Fatal 10) / total 200 = 10.0%, and it reads once: the glance tile

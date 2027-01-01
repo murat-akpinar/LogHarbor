@@ -3,9 +3,11 @@ import type { UserActivity } from '../../types'
 import { useI18n } from '../../i18n'
 import { propertyEqualsText } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import type { PanelQuery } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
 
 interface UsersPanelProps {
+  query?: PanelQuery
   users: UserActivity[]
   from: string
   to: string
@@ -13,7 +15,7 @@ interface UsersPanelProps {
 
 const USER_PROPERTY = 'UserId'
 
-export function UsersPanel({ users, from, to }: UsersPanelProps) {
+export function UsersPanel({ query, users, from, to }: UsersPanelProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
 
@@ -23,7 +25,7 @@ export function UsersPanel({ users, from, to }: UsersPanelProps) {
   }
 
   return (
-    <PulsePanel title={t.nav.users} to="/users" isEmpty={users.length === 0} emptyText={t.users.empty(USER_PROPERTY)}>
+    <PulsePanel query={query} title={t.nav.users} to="/users" isEmpty={users.length === 0} emptyText={t.users.empty(USER_PROPERTY)}>
       {users.map((row) => {
         const errorPct = row.total > 0 ? (row.errorCount / row.total) * 100 : 0
         return (

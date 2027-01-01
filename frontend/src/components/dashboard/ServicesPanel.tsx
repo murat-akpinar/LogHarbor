@@ -4,9 +4,11 @@ import { useI18n } from '../../i18n'
 import { formatPercent } from '../../lib/duration'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import type { PanelQuery } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
 
 interface ServicesPanelProps {
+  query?: PanelQuery
   services: ServiceOverview[]
   from: string
   to: string
@@ -17,7 +19,7 @@ function serviceFilter(service: string): string {
   return `(service.name = ${quote(service)} or Service = ${quote(service)})`
 }
 
-export function ServicesPanel({ services, from, to }: ServicesPanelProps) {
+export function ServicesPanel({ query, services, from, to }: ServicesPanelProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
 
@@ -27,7 +29,7 @@ export function ServicesPanel({ services, from, to }: ServicesPanelProps) {
   }
 
   return (
-    <PulsePanel title={t.dashboard.serviceHealth} to="/services" isEmpty={services.length === 0} emptyText={t.services.empty}>
+    <PulsePanel query={query} title={t.dashboard.serviceHealth} to="/services" isEmpty={services.length === 0} emptyText={t.services.empty}>
       {services.map((row) => {
         const errorPct = row.total > 0 ? (row.errorCount / row.total) * 100 : 0
         return (

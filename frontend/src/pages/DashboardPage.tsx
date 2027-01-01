@@ -22,7 +22,7 @@ import { IngestionLagStrip } from '../components/dashboard/IngestionLagStrip'
 import { IngestRejectionBanner } from '../components/dashboard/IngestRejectionBanner'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
-import { Skeleton } from '../components/ui/States'
+import { ErrorState, Skeleton } from '../components/ui/States'
 import { StatTile } from '../components/StatTile'
 import { HelpLines } from '../components/ui/Tooltip'
 import { formatDuration, formatPercent } from '../lib/duration'
@@ -122,6 +122,10 @@ export function DashboardPage() {
   const avgTrend = (latency.data?.buckets ?? []).map((bucket) => bucket.avgMs ?? 0)
   const p95Trend = (latency.data?.buckets ?? []).map((bucket) => bucket.p95Ms ?? 0)
   const serviceCount = services.data?.services.length ?? 0
+  const serviceCountText =
+    services.data === undefined
+      ? '—'
+      : serviceCount >= SERVICE_SCAN_LIMIT ? `${SERVICE_SCAN_LIMIT}+` : serviceCount.toLocaleString(lang)
 
   // a panel called Routes shows routes; an install whose events carry no route property has none
   // to show, and then the busiest operations are still the best answer it can give
@@ -131,7 +135,10 @@ export function DashboardPage() {
   const compact = (value: number) =>
     new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 
-  const queryError = summary.error ?? histogram.error
+  // what has no place of its own to fail in; the alarm deck and the strips show nothing when all
+  // is well, so their silence has to be explained as much as a missing number
+  const queryError = [summary, histogram, latency, alerts, findings, rejections, ingestionLag]
+    .find((query) => query.error)?.error
 
   function goToEvents(from: string, to: string) {
     navigate(`/events?${new URLSearchParams({ from, to }).toString()}`)
@@ -202,7 +209,7 @@ export function DashboardPage() {
             cyan, p95 violet. The bars stay neutral — only measured lines are named. */}
         <StatTile
           label={t.nav.events}
-          value={compact(total)}
+          value={summary.data ? compact(total) : '—'}
           icon="events"
           trend={eventTrend}
           trendColor={SERIES.volume}
@@ -220,7 +227,7 @@ export function DashboardPage() {
         />
         <StatTile
           label={t.dashboard.errorRate}
-          value={formatPercent(errorRate, lang)}
+          value={summary.data ? formatPercent(errorRate, lang) : '—'}
           icon="exceptions"
           plate="error"
           trend={errorTrend}
@@ -263,7 +270,7 @@ export function DashboardPage() {
         />
         <StatTile
           label={t.dashboard.activeServices}
-          value={serviceCount >= SERVICE_SCAN_LIMIT ? `${SERVICE_SCAN_LIMIT}+` : serviceCount.toLocaleString(lang)}
+          value={serviceCountText}
           icon="services"
           plate="accent"
           index={4}
@@ -314,10 +321,10 @@ export function DashboardPage() {
         index={2}
       >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <TopErrorsPanel errors={topErrors.data?.errors ?? []} from={range.from} to={range.to} />
-          <ExceptionsPanel exceptions={topExceptions.data?.exceptions ?? []} />
-          <RoutesPanel operations={routeRows} from={range.from} to={range.to} />
-          <SlowOpsPanel result={slow.data} from={range.from} to={range.to} />
+          <TopErrorsPanel query={topErrors} errors={topErrors.data?.errors ?? []} from={range.from} to={range.to} />
+          <ExceptionsPanel query={topExceptions} exceptions={topExceptions.data?.exceptions ?? []} />
+          <RoutesPanel query={operations} operations={routeRows} from={range.from} to={range.to} />
+          <SlowOpsPanel query={slow} result={slow.data} from={range.from} to={range.to} />
         </div>
       </SectionBlock>
 
@@ -325,12 +332,12 @@ export function DashboardPage() {
       <SectionBlock
         icon="services"
         title={t.dashboard.servicesUsers}
-        meta={serviceCount >= SERVICE_SCAN_LIMIT ? `${SERVICE_SCAN_LIMIT}+` : serviceCount.toLocaleString(lang)}
+        meta={serviceCountText}
         index={3}
       >
         <div className="grid gap-3 lg:grid-cols-2">
-          <ServicesPanel services={(services.data?.services ?? []).slice(0, PANEL_LIMIT)} from={range.from} to={range.to} />
-          <UsersPanel users={users.data?.users ?? []} from={range.from} to={range.to} />
+          <ServicesPanel query={services} services={(services.data?.services ?? []).slice(0, PANEL_LIMIT)} from={range.from} to={range.to} />
+          <UsersPanel query={users} users={users.data?.users ?? []} from={range.from} to={range.to} />
         </div>
       </SectionBlock>
 
@@ -338,6 +345,9 @@ export function DashboardPage() {
         <Panel className="p-4">
           {/* the height the grid will take, so the section does not jump when it lands */}
           {heatmap.isLoading && <Skeleton className="h-40 w-full" />}
+          {heatmap.error && !heatmap.data && (
+            <ErrorState message={heatmap.error.message} onRetry={() => void heatmap.refetch()} />
+          )}
           {heatmap.data && (
             <div className={heatmap.isFetching ? 'opacity-60 transition-opacity' : ''}>
               <Heatmap cells={heatmap.data.cells} />

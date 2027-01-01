@@ -4,9 +4,11 @@ import { useI18n } from '../../i18n'
 import { formatFactor } from '../../lib/duration'
 import { quote } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import type { PanelQuery } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
 
 interface SlowOpsPanelProps {
+  query?: PanelQuery
   result: SlowOperationsResult | undefined
   from: string
   to: string
@@ -15,7 +17,7 @@ interface SlowOpsPanelProps {
 // the frontend never overrides the endpoint's `property` default, so the empty message names it
 const SLOW_PROPERTY = 'Elapsed'
 
-export function SlowOpsPanel({ result, from, to }: SlowOpsPanelProps) {
+export function SlowOpsPanel({ query, result, from, to }: SlowOpsPanelProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
   const operations = result?.operations ?? []
@@ -42,7 +44,7 @@ export function SlowOpsPanel({ result, from, to }: SlowOpsPanelProps) {
   }
 
   return (
-    <PulsePanel title={t.dashboard.slowestOps} to="/performance" isEmpty={operations.length === 0} emptyText={emptyText}>
+    <PulsePanel query={query} title={t.dashboard.slowestOps} to="/performance" isEmpty={operations.length === 0} emptyText={emptyText}>
       {operations.map((op) => (
         <PulseRow
           key={op.template}

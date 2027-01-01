@@ -1,9 +1,18 @@
 import type { ReactNode } from 'react'
 import { Panel } from '../ui/Panel'
 import { PillLink } from '../ui/PillLink'
+import { ErrorState, Skeleton } from '../ui/States'
 import { useI18n } from '../../i18n'
 
+/** The request behind a panel: without an answer there is nothing to call empty. */
+export interface PanelQuery {
+  data: unknown
+  error: Error | null
+  refetch: () => unknown
+}
+
 interface PulsePanelProps {
+  query?: PanelQuery
   title: string
   /** Route the "view all" header link opens (the full table for this panel). */
   to: string
@@ -18,7 +27,7 @@ interface PulsePanelProps {
 }
 
 /** A top-N well for the dashboard: an eyebrow with a deep link, an optional lead, then rows. */
-export function PulsePanel({ title, to, isEmpty, emptyText, lead, cards = false, children }: PulsePanelProps) {
+export function PulsePanel({ query, title, to, isEmpty, emptyText, lead, cards = false, children }: PulsePanelProps) {
   const { t } = useI18n()
   return (
     <Panel className="flex flex-col p-4">
@@ -26,7 +35,13 @@ export function PulsePanel({ title, to, isEmpty, emptyText, lead, cards = false,
         <h3 className="truncate text-xs font-semibold tracking-[0.12em] text-fg-subtle uppercase">{title}</h3>
         <PillLink to={to}>{t.dashboard.viewAll}</PillLink>
       </div>
-      {isEmpty ? (
+      {query && query.data === undefined ? (
+        query.error ? (
+          <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
+        ) : (
+          <Skeleton className="h-24 w-full" />
+        )
+      ) : isEmpty ? (
         <p className="py-6 text-sm text-fg-muted">{emptyText}</p>
       ) : (
         <>

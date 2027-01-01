@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n'
 import { METHOD_CLASS, operationFilter } from '../../lib/operations'
 import { formatDuration } from '../../lib/duration'
 import { PulsePanel } from './PulsePanel'
+import type { PanelQuery } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
 
 /** Where a route stops being fast. Not configurable yet: one number the whole panel is read
@@ -17,6 +18,7 @@ function routeOf(op: OperationOverview): { method: string | null; path: string }
 }
 
 interface RoutesPanelProps {
+  query?: PanelQuery
   operations: OperationOverview[]
   from: string
   to: string
@@ -24,7 +26,7 @@ interface RoutesPanelProps {
 
 // "Routes" in the Nightwatch sense: the busiest operations (message templates) with their
 // p95 latency. Operations are already ordered by volume by /api/stats/operations.
-export function RoutesPanel({ operations, from, to }: RoutesPanelProps) {
+export function RoutesPanel({ query, operations, from, to }: RoutesPanelProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
 
@@ -46,6 +48,7 @@ export function RoutesPanel({ operations, from, to }: RoutesPanelProps) {
 
   return (
     <PulsePanel
+      query={query}
       title={t.dashboard.routes}
       to="/performance"
       isEmpty={operations.length === 0}

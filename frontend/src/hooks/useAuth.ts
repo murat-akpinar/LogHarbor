@@ -50,6 +50,8 @@ export function useLogout() {
   return useMutation({
     mutationFn: logout,
     onSuccess: () => queryClient.invalidateQueries(),
+    // the button is a bare icon in the bar on every page: there is no line beside it to fill
+    onError: (error) => window.alert(error.message),
   })
 }
 

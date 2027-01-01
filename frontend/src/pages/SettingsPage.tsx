@@ -114,6 +114,7 @@ function ApiKeysCard() {
       )}
 
       {create.error && <p className="mb-3 text-xs text-level-error">{create.error.message}</p>}
+      {revoke.error && <p className="mb-3 text-xs text-level-error">{revoke.error.message}</p>}
 
       {/* a warning tone, not an info tone: this is the one screen in the app where walking away
           without reading loses data for good */}

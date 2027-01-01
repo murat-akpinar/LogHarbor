@@ -4,15 +4,17 @@ import { useI18n } from '../../i18n'
 import { LevelBadge } from '../LevelBadge'
 import { errorGroupFilter } from '../../lib/filter'
 import { PulsePanel, PulseRow } from './PulsePanel'
+import type { PanelQuery } from './PulsePanel'
 import { visibleLine } from '../../lib/visibleText'
 
 interface TopErrorsPanelProps {
+  query?: PanelQuery
   errors: TopError[]
   from: string
   to: string
 }
 
-export function TopErrorsPanel({ errors, from, to }: TopErrorsPanelProps) {
+export function TopErrorsPanel({ query, errors, from, to }: TopErrorsPanelProps) {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
 
@@ -22,7 +24,7 @@ export function TopErrorsPanel({ errors, from, to }: TopErrorsPanelProps) {
   }
 
   return (
-    <PulsePanel title={t.analysis.topErrors} to="/errors" isEmpty={errors.length === 0} emptyText={t.analysis.noErrors}>
+    <PulsePanel query={query} title={t.analysis.topErrors} to="/errors" isEmpty={errors.length === 0} emptyText={t.analysis.noErrors}>
       {errors.map((row) => (
         <PulseRow
           key={`${row.level}\n${row.template}`}
