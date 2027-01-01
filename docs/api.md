@@ -162,8 +162,10 @@ GET /api/search/suggest
   Query params: prefix (default ""), property (optional)
   Without property: 200 { "suggestions": [propertyName, ...] } — up to 10 distinct
     JSON property keys seen on recent events, matching the prefix.
-  With property: 200 { "suggestions": [value, ...] } — up to 10 distinct values seen
-    for that property, matching the prefix. Built-in fields (@Level etc.) are not covered.
+  With property: 200 { "suggestions": [literal, ...] } — up to 10 distinct values seen
+    for that property, matching the prefix. Each is written as the query language reads it,
+    ready to follow `=`: 42 for a number, '42' for the same digits sent as text, 'O''Brien'.
+    The prefix is matched without the quotes. Built-in fields (@Level etc.) are not covered.
 
 --- SIGNALS ---
 

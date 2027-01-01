@@ -98,12 +98,15 @@ Filter bar (components/FilterBar.tsx): chips, "+ Add filter", and a box that is 
   answer that arrives after the box was replaced is dropped.
   A chip keeps a value as it was written, so `X = true` does not become `X = 'true'`.
 Autocomplete: the field, then the operator, then the value, by where the cursor is
-  (lib/suggestContext.ts). Built-in fields, operators and levels come from
-  lib/suggestions.ts, the rest from /api/search/suggest. Names the query language cannot
-  read are left out: they come from events and could spell a condition of their own. Arrow
+  (lib/suggestContext.ts). Inside an open quoted text only that text is completed: anything
+  else would close it, and an event's value would run as a condition. Built-in fields,
+  operators and levels come from lib/suggestions.ts, the rest from /api/search/suggest. Names
+  the query language cannot   read are left out: they come from events and could spell a condition of their own. Arrow
   keys pick, Enter takes a picked one and otherwise applies the filter, Escape closes the
-  list and keeps the text. Values, earlier filters and chips are shown without control and
-  direction characters (displayName in lib/serviceMap.ts); the filter uses the exact value.
+  list and keeps the text. Values come as literals and go into the filter as such; the quotes
+  are shown only where they tell the text '42' from the number 42. Values, earlier filters
+  and chips are shown without control and direction characters (displayName in
+  lib/serviceMap.ts); the filter uses the exact value.
 Export: JSON/CSV links next to the time range picker build a GET /api/events/export
   URL from the current filter/range; the browser handles the download natively
   via the response's Content-Disposition header, no fetch/blob code needed

@@ -4,7 +4,7 @@ import { validateFilter } from '../api/events'
 import { typedFilter } from '../lib/filterChips'
 import { displayName } from '../lib/serviceMap'
 import { getSuggestContext } from '../lib/suggestContext'
-import { completion, findSuggestions, stillFitting } from '../lib/suggestions'
+import { completion, findSuggestions, stillFitting, suggestionLabel } from '../lib/suggestions'
 import type { Found } from '../lib/suggestions'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { useI18n } from '../i18n'
@@ -182,7 +182,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
                 }`}
               >
                 {/* events' own text: shown clean, put in the filter as stored so that it matches */}
-                {displayName(suggestion)}
+                {displayName(suggestionLabel(context, suggestion))}
               </button>
             </li>
           ))}

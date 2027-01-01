@@ -166,8 +166,40 @@ it('writes a suggested number as a number', async () => {
   expect(box().value).toBe('StatusCode = 500')
 })
 
+it('writes a suggested number sent as text in quotes, and tells the two apart', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['42', "'42'"] })
+  bar()
+
+  type('UserId = 4')
+  await waitFor(() => expect(options()).toEqual(['42', "'42'"]))
+  fireEvent.mouseDown(screen.getByText("'42'"))
+
+  expect(box().value).toBe("UserId = '42'")
+})
+
+it('offers a value once where the quotes are already typed', async () => {
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ['42', "'42'", "'4''s'"] })
+  bar()
+
+  type("UserId contains '4")
+  await waitFor(() => expect(options()).toEqual(["'42'", "4's"]))
+  fireEvent.mouseDown(screen.getByText("4's"))
+
+  expect(box().value).toBe("UserId contains '4''s'")
+})
+
+it.each(["UserId = '42'", 'IsAdmin = true'])('keeps the kind of value when the chip %s is edited', (filter) => {
+  const onCommit = bar(filter)
+
+  fireEvent.click(screen.getByRole('button', { name: / is / }))
+  fireEvent.click(screen.getByRole('button', { name: 'is not' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+  expect(onCommit).toHaveBeenLastCalledWith(filter.replace('=', '<>'))
+})
+
 it('shows a suggested value without characters that reorder text, and filters by the value as stored', async () => {
-  vi.mocked(suggest).mockResolvedValue({ suggestions: ['adm\u202Enimda\u0007'] })
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ["'adm\u202Enimda\u0007'"] })
   const onCommit = bar()
 
   type('User = adm')
@@ -216,7 +248,7 @@ it('suggests only names the query language can read', async () => {
 })
 
 it('takes suggestions away once the text has moved on to another word', async () => {
-  vi.mocked(suggest).mockResolvedValue({ suggestions: ['anna', 'arif'] })
+  vi.mocked(suggest).mockResolvedValue({ suggestions: ["'anna'", "'arif'"] })
   bar()
   type('User = a')
   await waitFor(() => expect(options()).toEqual(['anna', 'arif']))

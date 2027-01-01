@@ -1,6 +1,6 @@
 import { suggest } from '../api/events'
 import { quote } from './filter'
-import { NUMERIC, isFieldName } from './filterChips'
+import { isFieldName, literalLabel, literalText } from './filterChips'
 import { LEVELS } from './levels'
 import type { SuggestContext } from './suggestContext'
 
@@ -20,12 +20,14 @@ async function candidatesFor(context: SuggestContext): Promise<string[]> {
     if (prefix.startsWith('@')) return builtins
     return [...builtins, ...(await suggest({ prefix })).suggestions.filter(isFieldName)]
   }
-  if (context.property.toLowerCase() === '@level') return startingWith(LEVELS, prefix)
+  if (context.property.toLowerCase() === '@level') return startingWith(LEVELS, prefix).map(quote)
   if (context.property.startsWith('@')) return []
-  return (await suggest({ property: context.property, prefix })).suggestions
+  const literals = (await suggest({ property: context.property, prefix })).suggestions
+  // inside quotes that are already typed, 42 and '42' come out the same
+  return context.quoted ? [...new Set(literals.map((literal) => quote(literalText(literal))))] : literals
 }
 
-/** What was found for one word of the text. */
+/** What was found for one word of the text. Values are literals, quotes included. */
 export interface Found {
   context: SuggestContext
   candidates: string[]
@@ -42,14 +44,22 @@ const wordOf = (context: SuggestContext) => JSON.stringify({ ...context, prefix:
 export function stillFitting(found: Found | null, now: SuggestContext | null): string[] {
   if (!found || !now || wordOf(found.context) !== wordOf(now)) return []
   const plain = (word: string) => (now.mode === 'property' ? word.replace(/^@/, '') : word).toLowerCase()
-  return found.candidates.filter(
-    (candidate) => candidate !== now.prefix && plain(candidate).startsWith(plain(now.prefix)))
+  const isValue = now.mode === 'value'
+  return found.candidates.filter((candidate) => {
+    const text = isValue ? literalText(candidate) : candidate
+    const isTyped = (isValue && !now.quoted ? candidate : text) === now.prefix
+    return !isTyped && plain(text).startsWith(plain(now.prefix))
+  })
+}
+
+/** A suggestion as the list shows it. */
+export function suggestionLabel(context: SuggestContext | null, suggestion: string): string {
+  return context?.mode === 'value' ? literalLabel(suggestion) : suggestion
 }
 
 /** A suggestion as it goes into the text, ready for whatever comes after it. */
 export function completion(context: SuggestContext, suggestion: string): string {
   if (context.mode === 'property') return `${suggestion} `
   if (context.mode === 'operator') return /[a-z]/.test(suggestion) ? `${suggestion} '` : `${suggestion} `
-  if (context.quoted) return quote(suggestion).slice(1)
-  return NUMERIC.test(suggestion) ? suggestion : quote(suggestion)
+  return context.quoted ? suggestion.slice(1) : suggestion
 }

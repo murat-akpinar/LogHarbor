@@ -3,13 +3,14 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { LanguageProvider } from '../i18n'
 import { suggest } from '../api/events'
+import { compileChips } from '../lib/filterChips'
 import { FilterEditor } from './FilterEditor'
 
 vi.mock('../api/events', () => ({
   suggest: vi.fn(async () => ({ suggestions: [] })),
 }))
 
-/** Field names first (step 1 asks with no `property`), then that field's values. */
+/** Field names first (step 1 asks with no `property`), then that field's values, as literals. */
 function suggestFields(fields: string[], values: string[]) {
   vi.mocked(suggest).mockImplementation(async ({ property }: { property?: string }) => ({
     suggestions: property ? values : fields,
@@ -56,7 +57,7 @@ it('offers the trace and span id fields and builds an exact-match chip', () => {
 // the value box used to hand its suggestions to a native <datalist>, which the browser draws
 // in its own chrome: a white system list on a dark glass card, and nothing the app can style
 it('draws value suggestions itself, as buttons on the card', async () => {
-  suggestFields(['ChartName'], ['revenue-chart', 'latency-chart'])
+  suggestFields(['ChartName'], ["'revenue-chart'", "'latency-chart'"])
   renderEditor()
   fireEvent.change(screen.getByPlaceholderText('Field…'), { target: { value: 'Chart' } })
   fireEvent.click(await screen.findByText('ChartName'))
@@ -69,7 +70,7 @@ it('draws value suggestions itself, as buttons on the card', async () => {
 })
 
 it('shows a value without characters that reorder text, and picks it as stored', async () => {
-  suggestFields(['ChartName'], ['rev\u202Eenue\u0007'])
+  suggestFields(['ChartName'], ["'rev\u202Eenue\u0007'"])
   renderEditor()
   fireEvent.click(await screen.findByText('ChartName'))
 
@@ -79,7 +80,7 @@ it('shows a value without characters that reorder text, and picks it as stored',
 
 it('walks the value suggestions with the arrow keys, and only then takes Enter', async () => {
   const onSubmit = vi.fn()
-  suggestFields(['ChartName'], ['revenue-chart', 'latency-chart'])
+  suggestFields(['ChartName'], ["'revenue-chart'", "'latency-chart'"])
   renderEditor(onSubmit)
   fireEvent.change(screen.getByPlaceholderText('Field…'), { target: { value: 'Chart' } })
   fireEvent.click(await screen.findByText('ChartName'))
@@ -99,6 +100,28 @@ it('walks the value suggestions with the arrow keys, and only then takes Enter',
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(onSubmit).not.toHaveBeenCalled()
   await waitFor(() => expect((input as HTMLInputElement).value).toBe('latency-chart'))
+})
+
+it('filters by a number sent as text as text, until the value is typed over', async () => {
+  const onSubmit = vi.fn()
+  suggestFields(['UserId'], ['42', "'42'"])
+  renderEditor(onSubmit)
+  fireEvent.click(await screen.findByText('UserId'))
+  const input = await screen.findByPlaceholderText('value…')
+
+  fireEvent.mouseDown(await screen.findByRole('button', { name: "'42'" }))
+  expect((input as HTMLInputElement).value).toBe('42')
+  fireEvent.click(screen.getByText('Add'))
+  expect(compileChips([onSubmit.mock.lastCall![0]])).toBe("UserId = '42'")
+
+  fireEvent.mouseDown(await screen.findByRole('button', { name: '42' }))
+  fireEvent.click(screen.getByText('Add'))
+  expect(compileChips([onSubmit.mock.lastCall![0]])).toBe('UserId = 42')
+
+  fireEvent.mouseDown(await screen.findByRole('button', { name: "'42'" }))
+  fireEvent.change(input, { target: { value: '43' } })
+  fireEvent.click(screen.getByText('Add'))
+  expect(compileChips([onSubmit.mock.lastCall![0]])).toBe('UserId = 43')
 })
 
 // most rows have no trace, so "which of these came from a traced request" is the

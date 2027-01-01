@@ -260,7 +260,10 @@ public interface IEventStore
     Task<IReadOnlyList<string>> SuggestPropertyNamesAsync(
         string prefix, int limit, CancellationToken cancellationToken = default);
 
-    /// <summary>Distinct values of one property in recent events, prefix-filtered.</summary>
+    /// <summary>
+    /// Distinct values of one property in recent events, prefix-filtered, each written as a literal
+    /// of the query language: 42 for a number, '42' for the same digits sent as text.
+    /// </summary>
     Task<IReadOnlyList<string>> SuggestPropertyValuesAsync(
         string property, string prefix, int limit, CancellationToken cancellationToken = default);
 }

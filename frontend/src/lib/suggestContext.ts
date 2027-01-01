@@ -20,8 +20,12 @@ export function getSuggestContext(text: string, cursor: number): SuggestContext 
   const before = text.slice(0, cursor)
   const from = (prefix: string) => ({ prefix, replaceFrom: before.length - prefix.length })
 
-  const quoted = QUOTED_VALUE.exec(before)
-  if (quoted) return { mode: 'value', property: quoted[1], ...from(quoted[2]), quoted: true }
+  // '' inside a text counts twice, so an odd number means the cursor is in an open one. There only
+  // that text can be finished: anything else would close it, and run an event's value as a query
+  if (before.split("'").length % 2 === 0) {
+    const quoted = QUOTED_VALUE.exec(before)
+    return quoted && { mode: 'value', property: quoted[1], ...from(quoted[2]), quoted: true }
+  }
 
   const bare = BARE_VALUE.exec(before)
   if (bare) return { mode: 'value', property: bare[1], ...from(bare[2]), quoted: false }

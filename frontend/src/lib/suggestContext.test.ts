@@ -28,6 +28,18 @@ describe('getSuggestContext', () => {
       { mode: 'value', property: 'Path', prefix: '/a b', replaceFrom: 15, quoted: true })
   })
 
+  // a suggestion put there would close the string, and an event's own text would be read as a condition
+  it.each(["'foo UserId = ", "'foo UserId = an", "'foo UserId ", "'foo Use", "'a and ", "A = 'it''s B = "])(
+    'offers nothing inside a quoted text: %s', (text) => expect(at(text)).toBeNull())
+
+  it('offers nothing right after a quote that closes a text', () => {
+    expect(at("'foo UserId = '")).toBeNull()
+  })
+
+  it('goes on after a quoted text that is closed', () => {
+    expect(at("A = 'it''s' and B = ")).toEqual({ mode: 'value', property: 'B', prefix: '', replaceFrom: 20, quoted: false })
+  })
+
   it('offers nothing where nothing fits', () => {
     expect(at('')).toBeNull()
     expect(at("A = 'x'")).toBeNull()

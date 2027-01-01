@@ -37,6 +37,7 @@ export interface SuggestParams {
   prefix: string
 }
 
+/** Property names, or with `property` its values as literals of the query language: 42, '42'. */
 export function suggest({ property, prefix }: SuggestParams): Promise<{ suggestions: string[] }> {
   const search = new URLSearchParams({ prefix })
   if (property) search.set('property', property)

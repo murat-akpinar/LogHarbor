@@ -36,8 +36,19 @@ function sq(value: string): string {
 }
 
 // = / <> / comparisons keep a numeric literal raw so numeric properties compare as numbers
-function quoteScalar(value: string): string {
+export function quoteScalar(value: string): string {
   return NUMERIC.test(value) ? value : sq(value)
+}
+
+/** The value a literal stands for: O'Brien for 'O''Brien'. */
+export function literalText(literal: string): string {
+  return readValue(literal)?.value ?? literal
+}
+
+/** A literal as a list shows it: without its quotes, unless they tell the text '42' from 42. */
+export function literalLabel(literal: string): string {
+  const text = literalText(literal)
+  return NUMERIC.test(text) ? literal : text
 }
 
 function short(field: string): string {

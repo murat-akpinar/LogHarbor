@@ -3,7 +3,8 @@ import { suggest } from '../api/events'
 import { LEVELS } from '../lib/levels'
 import { displayName } from '../lib/serviceMap'
 import {
-  ID_OPS, LEVEL_OPS, STRING_OPS, isFieldName, nullableBuiltin, type Chip, type FieldOp,
+  ID_OPS, LEVEL_OPS, STRING_OPS, isFieldName, literalLabel, literalText, nullableBuiltin, quoteScalar,
+  type Chip, type FieldOp,
 } from '../lib/filterChips'
 import { useI18n } from '../i18n'
 import { Button } from './ui/Button'
@@ -36,6 +37,8 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
   const [value, setValue] = useState(
     initial && initial.kind === 'field' ? initial.value : initial && initial.kind === 'text' ? initial.text : '',
   )
+  // how the value was written where it came from ('42' is not 42); gone once it is typed over
+  const [literal, setLiteral] = useState(initial?.kind === 'field' ? initial.literal : undefined)
   const [values, setValues] = useState<string[]>([])
   // -1 = nothing picked, which is not SearchBar's default and is deliberate: Enter in this box
   // already means "add the chip", so a suggestion has to be reached for before it can steal it
@@ -68,7 +71,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
 
   // a suggestion identical to what is already typed is not a suggestion, and dropping it is
   // what lets Enter mean "add the chip" again once the value is complete
-  const valueSuggestions = valueListHidden ? [] : values.filter((candidate) => candidate !== value)
+  const valueSuggestions = valueListHidden ? [] : values.filter((candidate) => candidate !== (literal ?? quoteScalar(value)))
 
   // STEP 1 — choose the field
   if (field === null) {
@@ -146,7 +149,13 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
 
   const ops =
     field === '@Level' ? LEVEL_OPS : field === '@TraceId' || field === '@SpanId' ? ID_OPS : STRING_OPS
-  const submitField = () => value.trim() && onSubmit({ kind: 'field', field, op, value: value.trim() })
+  const submitField = () =>
+    value.trim() && onSubmit({ kind: 'field', field, op, value: value.trim(), ...(literal && { literal }) })
+  const pick = (candidate: string) => {
+    setValue(literalText(candidate))
+    setLiteral(candidate)
+    setValueHighlight(-1)
+  }
   // trace/span ids are empty on most rows, so "is set" is as useful here as it is on @Exception —
   // but they still take a value, so the two buttons join the operator row instead of replacing it
   const nullable = nullableBuiltin(field) !== null
@@ -154,7 +163,13 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
   // @Level and structured properties → operator + value
   return (
     <div className={POPOVER}>
-      <Header label={field === '@Level' ? t.filters.level : field} onBack={() => setField(null)} />
+      <Header
+        label={field === '@Level' ? t.filters.level : field}
+        onBack={() => {
+          setField(null)
+          setLiteral(undefined)
+        }}
+      />
       <div className="mb-2 flex flex-wrap gap-1">
         {ops.map((candidate) => (
           <button
@@ -211,6 +226,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
             value={value}
             onChange={(e) => {
               setValue(e.target.value)
+              setLiteral(undefined)
               setValueHighlight(-1)
               setValueListHidden(false)
             }}
@@ -228,8 +244,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
               } else if (e.key === 'Enter') {
                 if (valueHighlight >= 0 && valueSuggestions[valueHighlight] !== undefined) {
                   e.preventDefault()
-                  setValue(valueSuggestions[valueHighlight])
-                  setValueHighlight(-1)
+                  pick(valueSuggestions[valueHighlight])
                 } else {
                   submitField()
                 }
@@ -253,8 +268,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
                     // onMouseDown, not onClick: the input's blur would otherwise close first
                     onMouseDown={(event) => {
                       event.preventDefault()
-                      setValue(candidate)
-                      setValueHighlight(-1)
+                      pick(candidate)
                     }}
                     className={`block w-full truncate px-2 py-1 text-left font-mono text-xs transition-colors duration-150 ${
                       index === valueHighlight
@@ -263,7 +277,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
                     }`}
                   >
                     {/* shown clean, picked as stored so that it matches */}
-                    {displayName(candidate)}
+                    {displayName(literalLabel(candidate))}
                   </button>
                 </li>
               ))}

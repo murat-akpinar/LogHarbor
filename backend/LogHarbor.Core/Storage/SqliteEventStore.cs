@@ -1165,15 +1165,26 @@ public sealed class SqliteEventStore : IEventStore
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT DISTINCT CAST(je.value AS TEXT) FROM (" +
+            // = never equates 42 with '42', so the text alone would not say which one finds the event.
+            // A number the query language cannot write (1.0e+20) stays in quotes: a valid filter
+            "SELECT DISTINCT CAST(je.value AS TEXT) AS text, " +
+            "je.type <> 'text' AND CAST(je.value AS TEXT) NOT GLOB '*[^0-9.-]*' AS is_number FROM (" +
             $"SELECT properties FROM events WHERE properties IS NOT NULL ORDER BY id DESC LIMIT {SuggestionScanRows}" +
             ") recent, json_each(recent.properties) je " +
             "WHERE je.key = @property AND je.value IS NOT NULL " +
-            "AND CAST(je.value AS TEXT) LIKE @prefix || '%' ESCAPE '\\' ORDER BY 1 LIMIT @limit;";
+            "AND CAST(je.value AS TEXT) LIKE @prefix || '%' ESCAPE '\\' ORDER BY text, is_number DESC LIMIT @limit;";
         command.Parameters.AddWithValue("@property", property);
         command.Parameters.AddWithValue("@prefix", SqlLike.Escape(prefix));
         command.Parameters.AddWithValue("@limit", limit);
-        return await ReadStringsAsync(command, cancellationToken);
+
+        var literals = new List<string>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var text = reader.GetString(0);
+            literals.Add(reader.GetBoolean(1) ? text : $"'{text.Replace("'", "''")}'");
+        }
+        return literals;
     }
 
     private static async Task<IReadOnlyList<string>> ReadStringsAsync(
