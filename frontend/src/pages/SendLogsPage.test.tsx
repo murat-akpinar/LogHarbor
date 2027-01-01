@@ -152,6 +152,20 @@ it('leaves no shell syntax from a key name in the snippet', async () => {
   expect(otel?.split('\n')[0]).toBe('# ödeme-prod_1 touch /tmp/a touch /tmp/b touch /tmp/c  sh  x  y')
 })
 
+// # starts a preprocessor directive in C#, so a pasted snippet would not compile
+it('names the key in a comment each snippet language accepts', async () => {
+  renderPage()
+  await screen.findByRole('option', { name: 'checkout-prod' })
+
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'checkout-prod' } })
+
+  expect(snippets().map((text) => text.split('\n')[0])).toEqual([
+    '# checkout-prod',
+    '// checkout-prod',
+    '# checkout-prod',
+  ])
+})
+
 it('tells a viewer to ask an admin instead of offering the create form', async () => {
   authStatus = { ...authStatus, role: 'viewer' }
   renderPage()

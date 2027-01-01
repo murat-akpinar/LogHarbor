@@ -179,7 +179,10 @@ function OptionCard({
   const { t } = useI18n()
   const pickIf = { otel: t.send.otelPickIf, serilog: t.send.serilogPickIf, http: t.send.httpPickIf }[option.id]
   const body = option.snippet(origin, token ?? KEY_PLACEHOLDER)
-  const snippet = pickedTitle && !token ? `# ${displayName(pickedTitle).replace(SHELL_SYNTAX, '')}\n${body}` : body
+  // # starts a preprocessor directive in C#, so there it would not compile
+  const comment = option.id === 'serilog' ? '//' : '#'
+  const snippet =
+    pickedTitle && !token ? `${comment} ${displayName(pickedTitle).replace(SHELL_SYNTAX, '')}\n${body}` : body
 
   return (
     <SectionBlock title={option.name} index={index} className="flex flex-col">
