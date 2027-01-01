@@ -359,15 +359,16 @@ app.UseWhen(
     context => context.Request.Path.StartsWithSegments("/api/events/raw")
         || context.Request.Path.StartsWithSegments("/v1"),
     branch => branch.UseMiddleware<ApiKeyMiddleware>());
-app.UseRateLimiter();
 
-// with or without accounts: an open server's logs are not for the pages of other sites either
+// with or without accounts: an open server's logs are not for the pages of other sites either.
+// Before the rate limiter, so such a page cannot use up the visitor's login attempts
 app.UseWhen(
-    context => context.Request.Path.StartsWithSegments("/hubs") && RequestOrigin.IsForeign(context.Request),
+    context => RequestOrigin.IsGuarded(context.Request.Path) && RequestOrigin.IsForeign(context.Request),
     branch => branch.Run(context =>
         Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Cross-origin request refused",
-            detail: "Live tail answers only LogHarbor's own page. Behind a reverse proxy, pass the Host header on.")
+            detail: "LogHarbor answers only its own page. Behind a reverse proxy, pass the Host header on.")
             .ExecuteAsync(context)));
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -154,8 +154,9 @@ If the proxy runs on the host itself, publish the port to it alone (`127.0.0.1:5
 then sees the proxy as the Docker gateway, and outside clients that reach the port directly can
 arrive from that same address and would be trusted too.
 
-Pass the original `Host` header on as well. Live tail answers only LogHarbor's own page, and
-compares the page's address with `Host` to tell. Caddy passes it by default; nginx needs
+Pass the original `Host` header on as well. LogHarbor answers only its own page, and where
+the browser does not say which page is asking it compares the page's address with `Host`. Without the
+header, sign-in and live tail can answer `403`. Caddy passes it by default; nginx needs
 `proxy_set_header Host $http_host;`.
 
 ## Quick start (from source)

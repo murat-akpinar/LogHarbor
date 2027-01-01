@@ -154,8 +154,9 @@ Proxy doğrudan makinenin kendisinde çalışıyorsa portu yalnızca ona aç (`1
 LogHarbor o zaman proxy'yi Docker ağ geçidinin adresiyle görür; porta dışarıdan doğrudan ulaşan
 istemciler de aynı adresle gelebilir ve onlara da güvenilir.
 
-Özgün `Host` başlığını da ilet. Canlı akış yalnızca LogHarbor'ın kendi sayfasına yanıt verir ve
-bunu sayfanın adresini `Host` ile karşılaştırarak anlar. Caddy bunu kendiliğinden iletir; nginx'te
+Özgün `Host` başlığını da ilet. LogHarbor yalnızca kendi sayfasına yanıt verir;
+tarayıcı isteğin hangi sayfadan geldiğini söylemezse sayfanın adresini `Host` ile karşılaştırır. Bu
+başlık iletilmezse giriş ve canlı akış `403` dönebilir. Caddy bunu kendiliğinden iletir; nginx'te
 `proxy_set_header Host $http_host;` gerekir.
 
 ## Hızlı başlangıç (kaynaktan)

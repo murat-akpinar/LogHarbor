@@ -660,6 +660,16 @@ GET /api/admin/backup    200: application/zip, named logharbor-backup-YYYYMMDD-H
 Unknown paths under /api and /hubs return 404 ProblemDetails, never the SPA shell;
 all other unknown paths fall back to index.html so client-side routes deep link.
 
+--- CROSS-ORIGIN REQUESTS ---
+
+/api (except /api/events/raw, which a key authorizes) and /hubs answer 403 "Cross-origin request
+refused" to a page of another origin, accounts or not: another application on the same host shares
+the site, so its pages would send the session cookie. Sec-Fetch-Site decides where the browser sends
+it, else Origin has to name the same host and port as Host. A client that sends neither is let in.
+Browsers send Sec-Fetch-Site only over HTTPS and to localhost, and no Origin with an <img> or a
+link. So over plain HTTP another application's page can still start GET /api/admin/backup; it
+cannot read the answer.
+
 --- QUERY VALIDATION ---
 
 POST /api/query/validate
@@ -673,9 +683,7 @@ Client -> server: Subscribe(filter?: string)
 Server -> client: EventsArrived(events: Event[])
 Only events matching the subscribed filter are pushed, shortly after the sender got its answer. A
 tail more than 1000 batches behind skips the oldest; they are stored and a search finds them.
-403 to a page of another origin, accounts or not: another application on the same host shares the
-site, so its pages would send the session cookie. Sec-Fetch-Site decides where the browser sends
-it, else Origin has to name the same host and port as Host. A client that sends neither is let in.
+403 to a page of another origin, as on /api (CROSS-ORIGIN REQUESTS).
 The session is checked again before every push. A connection whose account was deleted, whose
 password changed, or that was opened before authentication was turned on is closed and gets
 nothing more; one whose cookie reaches its expiry is closed at that moment. Signing out ends the
