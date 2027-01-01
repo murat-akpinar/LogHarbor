@@ -11,7 +11,6 @@ import { ErrorsPage } from './pages/ErrorsPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ServicesPage } from './pages/ServicesPage'
 import { UsersPage } from './pages/UsersPage'
-import { SignalsPage } from './pages/SignalsPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SendLogsPage } from './pages/SendLogsPage'
@@ -60,7 +59,6 @@ function App() {
                   <Route path="/performance" element={<PerformancePage />} />
                   <Route path="/services" element={<ServicesPage />} />
                   <Route path="/users" element={<UsersPage />} />
-                  <Route path="/signals" element={<SignalsPage />} />
                   <Route path="/alerts" element={<AlertsPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/send" element={<SendLogsPage />} />
@@ -68,6 +66,7 @@ function App() {
                   <Route path="/analysis" element={<MovedTo path="/errors" />} />
                   <Route path="/requests" element={<MovedTo path="/performance" />} />
                   <Route path="/queries" element={<MovedTo path="/performance" tab="queries" />} />
+                  <Route path="/signals" element={<MovedTo path="/alerts" tab="signals" />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </main>

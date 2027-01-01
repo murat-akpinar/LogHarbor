@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import type { AlertRule } from '../types'
@@ -52,13 +53,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderPage() {
+function ShownSearch() {
+  return <output data-testid="search">{useLocation().search}</output>
+}
+
+function renderPage(url = '/alerts') {
   localStorage.setItem('logharbor-lang', 'en')
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <AlertsPage />
+        <MemoryRouter initialEntries={[url]}>
+          <AlertsPage />
+          <ShownSearch />
+        </MemoryRouter>
       </LanguageProvider>
     </QueryClientProvider>,
   )
@@ -127,4 +135,26 @@ it('deletes a rule only after a confirmation that names it', async () => {
   confirmed.mockReturnValue(true)
   fireEvent.click(button)
   await waitFor(() => expect(vi.mocked(deleteAlert)).toHaveBeenCalledWith(1))
+})
+
+it('opens on the alert rules and keeps the open tab in the address', () => {
+  renderPage()
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Alerts')
+  expect(screen.getByRole('heading', { name: 'New rule' })).toBeDefined()
+
+  fireEvent.click(screen.getByRole('tab', { name: 'Signals' }))
+
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Signals')
+  expect(screen.getByRole('heading', { name: 'New signal' })).toBeDefined()
+  expect(screen.queryByRole('heading', { name: 'New rule' })).toBeNull()
+  expect(screen.getByTestId('search').textContent).toBe('?tab=signals')
+})
+
+it('opens the signals from a link to them, and the rules for a tab it does not know', () => {
+  renderPage('/alerts?tab=signals')
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Signals')
+  cleanup()
+
+  renderPage('/alerts?tab=teapot')
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Alerts')
 })

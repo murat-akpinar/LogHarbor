@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { deleteSignal } from '../api/signals'
-import { SignalsPage } from './SignalsPage'
+import { SignalsTab } from './SignalsTab'
 
 vi.mock('../api/signals', () => ({
   getSignals: vi.fn(async () => [{ id: 7, title: 'checkout\u202E\nPress OK', filter: "@Level = 'Error'", createdAt: '' }]),
@@ -33,7 +33,7 @@ it('deletes a signal only after a confirmation that names it', async () => {
   render(
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
-        <SignalsPage />
+        <SignalsTab />
       </LanguageProvider>
     </QueryClientProvider>,
   )

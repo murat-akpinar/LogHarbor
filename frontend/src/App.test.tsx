@@ -127,8 +127,8 @@ describe('App', () => {
     renderApp('/')
     await screen.findByRole('heading', { name: 'Dashboard' })
 
-    fireEvent.click(screen.getByRole('link', { name: /Signals/ }))
-    expect(await screen.findByRole('heading', { name: 'Signals' })).toBeDefined()
+    fireEvent.click(screen.getByRole('link', { name: /Errors/ }))
+    expect(await screen.findByRole('heading', { name: 'Errors', level: 1 })).toBeDefined()
 
     fireEvent.click(screen.getByRole('link', { name: /Alerts/ }))
     expect(await screen.findByRole('heading', { name: 'Alerts' })).toBeDefined()
@@ -140,6 +140,7 @@ describe('App', () => {
     { old: '/analysis', now: '/errors', heading: 'Errors' },
     { old: '/requests', now: '/performance', heading: 'Performance' },
     { old: '/requests?status=server', now: '/performance?status=server', heading: 'Performance' },
+    { old: '/signals', now: '/alerts?tab=signals', heading: 'Alerts' },
     { old: '/queries', now: '/performance?tab=queries', heading: 'Performance' },
   ])('sends the old address $old to $now', async ({ old, now, heading }) => {
     renderApp(old)

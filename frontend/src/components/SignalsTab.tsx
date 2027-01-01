@@ -2,11 +2,11 @@ import { useState } from 'react'
 import type { Signal } from '../types'
 import { useCreateSignal, useDeleteSignal, useSignals, useUpdateSignal } from '../hooks/useSignals'
 import { useIsAdmin } from '../hooks/useAuth'
-import { SignalForm } from '../components/SignalForm'
-import { SectionBlock } from '../components/ui/SectionBlock'
-import { Panel } from '../components/ui/Panel'
-import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
-import { Button } from '../components/ui/Button'
+import { SignalForm } from './SignalForm'
+import { SectionBlock } from './ui/SectionBlock'
+import { Panel } from './ui/Panel'
+import { EmptyState, ErrorState, Skeleton } from './ui/States'
+import { Button } from './ui/Button'
 import { useI18n } from '../i18n'
 import { displayName } from '../lib/serviceMap'
 import { visibleLine } from '../lib/visibleText'
@@ -61,16 +61,14 @@ function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
   )
 }
 
-export function SignalsPage() {
+export function SignalsTab() {
   const { t } = useI18n()
   const { data: signals, isLoading, error, refetch } = useSignals()
   const createSignal = useCreateSignal()
   const isAdmin = useIsAdmin()
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
-      <h1 className="text-lg font-semibold text-fg">{t.signals.title}</h1>
-
+    <div className="flex flex-col gap-4">
       {isAdmin && (
         <SectionBlock icon="signals" title={t.signals.newSignal} index={0}>
           <Panel className="p-4">
@@ -79,7 +77,7 @@ export function SignalsPage() {
         </SectionBlock>
       )}
 
-      {/* headerless: the page's own h1 already names the one list on it */}
+      {/* headerless: the tab already names the one list on it */}
       <SectionBlock index={1}>
         <Panel className="overflow-hidden">
           {isLoading && (

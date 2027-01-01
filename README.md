@@ -374,11 +374,6 @@ The same shape, per user: events, errors, last seen, trend. `UserId` is the defa
 property — type another one (`TenantId`, `AccountId`, …) to regroup. Deep links handle numeric
 and string ids correctly.
 
-### Signals (`/signals`)
-
-Saved filters, validated when you save them. They are toggles on the Events page and the input
-to alert rules — anything you can type in the search bar can become one.
-
 ### Alerts (`/alerts`)
 
 A rule is a signal plus a condition plus a webhook, evaluated once a minute:
@@ -391,6 +386,10 @@ A rule is a signal plus a condition plus a webhook, evaluated once a minute:
 Payload format is Slack, Discord or generic JSON — paste an incoming-webhook URL and pick the
 matching one. After firing, a rule cools down for one window, so a broken webhook is not
 hammered every minute.
+
+The **Signals** tab holds saved filters, validated when you save them. They are toggles on
+the Events page and the input to alert rules — anything you can type in the search bar can
+become one.
 
 ### Settings (`/settings`)
 

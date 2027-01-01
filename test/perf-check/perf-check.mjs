@@ -46,7 +46,6 @@ const PAGES = [
   ['Performance', '/performance'],
   ['Services', '/services'],
   ['Users', '/users'],
-  ['Signals', '/signals'],
   ['Alerts', '/alerts'],
   ['Settings', '/settings'],
   ['Dashboard', '/'],

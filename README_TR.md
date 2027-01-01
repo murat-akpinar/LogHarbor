@@ -377,11 +377,6 @@ Aynı biçim, kullanıcı başına: olay, hata, son görülme, eğilim. Varsayı
 `UserId` — başka bir tane yaz (`TenantId`, `AccountId`, …) ve yeniden gruplansın. Derin
 bağlantılar sayısal ve metin id'leri doğru işler.
 
-### Sinyaller (`/signals`)
-
-Kaydedilmiş filtreler; kaydederken doğrulanır. Olaylar sayfasında birer düğmedir ve uyarı
-kurallarının girdisidir — arama çubuğuna yazabildiğin her şey sinyal olabilir.
-
 ### Uyarılar (`/alerts`)
 
 Bir kural = sinyal + koşul + webhook; dakikada bir değerlendirilir:
@@ -394,6 +389,9 @@ Bir kural = sinyal + koşul + webhook; dakikada bir değerlendirilir:
 Gövde biçimi Slack, Discord veya generic JSON — incoming webhook URL'sini yapıştır ve uygun
 biçimi seç. Tetikledikten sonra kural bir pencere boyunca soğur; bozuk bir webhook her dakika
 dövülmez.
+
+**Sinyaller** sekmesinde kaydedilmiş filtreler durur; kaydederken doğrulanır. Olaylar
+sayfasında birer düğmedir ve uyarı kurallarının girdisidir — arama çubuğuna yazabildiğin her şey sinyal olabilir.
 
 ### Ayarlar (`/settings`)
 

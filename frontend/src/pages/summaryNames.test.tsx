@@ -14,6 +14,7 @@ import { getHistogram } from '../api/stats'
 import { AlertForm } from '../components/AlertForm'
 import { QueriesTab } from '../components/queries/QueriesTab'
 import { RequestsTab } from '../components/requests/RequestsTab'
+import { SignalsTab } from '../components/SignalsTab'
 import { SignalToggles } from '../components/SignalToggles'
 import { AlarmDeck } from '../components/dashboard/AlarmDeck'
 import { ExceptionsPanel } from '../components/dashboard/ExceptionsPanel'
@@ -30,7 +31,6 @@ import type {
 import { AlertsPage } from './AlertsPage'
 import { ErrorsPage } from './ErrorsPage'
 import { ServicesPage } from './ServicesPage'
-import { SignalsPage } from './SignalsPage'
 import { UsersPage } from './UsersPage'
 
 const SEEN = { firstSeen: '2026-07-25T08:00:00.000Z', lastSeen: '2026-07-25T09:30:00.000Z' }
@@ -159,7 +159,7 @@ const SUMMARIES: { name: string; element: ReactElement; clean: string[] }[] = [
     element: <AlertsPage />,
     clean: ['rule', "Service = 'billing'", 'webhook failed', 'billing errors', 'https://example.com/second', 'by admin'],
   },
-  { name: 'Signals', element: <SignalsPage />, clean: ['billing errors', "Service = 'ledger'"] },
+  { name: 'Signals', element: <SignalsTab />, clean: ['billing errors', "Service = 'ledger'"] },
   { name: 'the signal toggles', element: <SignalToggles activeSignalIds={new Set()} onToggle={() => {}} />, clean: ['billing errors'] },
   { name: 'the alert form', element: <AlertForm submitLabel="Save" onSubmit={async () => {}} />, clean: ['billing errors'] },
   { name: 'Errors', element: <ErrorsPage />, clean: ['template', 'Boom', 'Order.cs:42'] },
@@ -221,7 +221,7 @@ it('asks for the trend of an exception and the events of a query by their exact 
 })
 
 it.each([
-  { name: 'signal', element: <SignalsPage />, saved: save.signal, item: SIGNAL },
+  { name: 'signal', element: <SignalsTab />, saved: save.signal, item: SIGNAL },
   { name: 'alert', element: <AlertsPage />, saved: save.alert, item: ALERT },
 ])('saves the filter of an edited $name exactly as it was', async ({ element, saved, item }) => {
   vi.mocked(useIsAdmin).mockReturnValue(true)
@@ -247,7 +247,7 @@ it('keeps a very long name from a one-line row off the page', () => {
 // the server does not limit a title, and everybody who opens Events gets the signal toggles
 it.each([
   { name: 'Alerts', element: <AlertsPage /> },
-  { name: 'Signals', element: <SignalsPage /> },
+  { name: 'Signals', element: <SignalsTab /> },
   { name: 'the signal toggles', element: <SignalToggles activeSignalIds={new Set()} onToggle={() => {}} /> },
   { name: 'the alert form', element: <AlertForm submitLabel="Save" onSubmit={async () => {}} /> },
 ])('$name keeps a very long title off the page', ({ element }) => {

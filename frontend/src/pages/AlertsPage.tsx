@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import type { AlertRule } from '../types'
 import { useAcknowledgeAlert, useAlerts, useCreateAlert, useDeleteAlert, useUpdateAlert } from '../hooks/useAlerts'
 import { useSignals } from '../hooks/useSignals'
@@ -7,10 +8,12 @@ import { formatTimestamp } from '../lib/dates'
 import { ACKNOWLEDGE_DURATIONS } from '../lib/alertDurations'
 import { isAcknowledged } from '../lib/alerts'
 import { AlertForm } from '../components/AlertForm'
+import { SignalsTab } from '../components/SignalsTab'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import { Button } from '../components/ui/Button'
+import { Tabs } from '../components/ui/Tabs'
 import { useI18n } from '../i18n'
 import { displayName } from '../lib/serviceMap'
 import { visibleLine, visibleText } from '../lib/visibleText'
@@ -128,7 +131,7 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
   )
 }
 
-export function AlertsPage() {
+function RulesTab() {
   const { t } = useI18n()
   const { data: alerts, isLoading, error, refetch } = useAlerts()
   const { data: signals } = useSignals()
@@ -143,11 +146,8 @@ export function AlertsPage() {
       : (signals?.find((signal) => signal.id === alert.signalId)?.title ?? `#${alert.signalId}`)
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
-      <div>
-        <h1 className="text-lg font-semibold text-fg">{t.alerts.title}</h1>
-        <p className="mt-1 max-w-3xl text-xs leading-relaxed text-fg-muted">{t.alerts.description}</p>
-      </div>
+    <div className="flex flex-col gap-4">
+      <p className="max-w-3xl text-xs leading-relaxed text-fg-muted">{t.alerts.description}</p>
 
       {isAdmin && (
         <SectionBlock icon="alerts" title={t.alerts.newRule} index={0}>
@@ -157,7 +157,7 @@ export function AlertsPage() {
         </SectionBlock>
       )}
 
-      {/* headerless: the page's own h1 already names the one list on it */}
+      {/* headerless: the tab already names the one list on it */}
       <SectionBlock index={1}>
         <Panel className="overflow-hidden">
           {isLoading && (
@@ -174,6 +174,36 @@ export function AlertsPage() {
           ))}
         </Panel>
       </SectionBlock>
+    </div>
+  )
+}
+
+const TAB_PARAM = 'tab'
+const SIGNALS = 'signals'
+
+export function AlertsPage() {
+  const { t } = useI18n()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const active = searchParams.get(TAB_PARAM) === SIGNALS ? SIGNALS : 'rules'
+
+  return (
+    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+      <h1 className="text-lg font-semibold text-fg">{t.alerts.title}</h1>
+
+      <Tabs
+        name="alerts"
+        tabs={[
+          { id: 'rules', label: t.alerts.title },
+          { id: SIGNALS, label: t.signals.title },
+        ]}
+        active={active}
+        // replace, not push: flipping through tabs should not fill the back button
+        onChange={(id) => setSearchParams({ [TAB_PARAM]: id }, { replace: true })}
+      />
+
+      <div role="tabpanel" id={`alerts-panel-${active}`} aria-labelledby={`alerts-tab-${active}`}>
+        {active === SIGNALS ? <SignalsTab /> : <RulesTab />}
+      </div>
     </div>
   )
 }

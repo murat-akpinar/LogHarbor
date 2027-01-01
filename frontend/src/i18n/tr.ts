@@ -7,7 +7,6 @@ export const tr: Messages = {
     dashboard: 'Panel',
     services: 'Servisler',
     users: 'Kullanıcılar',
-    signals: 'Sinyaller',
     alerts: 'Uyarılar',
     settings: 'Ayarlar',
     switchLanguage: 'Dili İngilizce olarak değiştir',

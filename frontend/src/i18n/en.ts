@@ -5,7 +5,6 @@ export const en = {
     dashboard: 'Dashboard',
     services: 'Services',
     users: 'Users',
-    signals: 'Signals',
     alerts: 'Alerts',
     settings: 'Settings',
     switchLanguage: 'Switch language to Turkish',

@@ -26,21 +26,22 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
 /services    The live map of all traced requests, then the host status board and the
              per-service RED table (event rate, error %, p95 Elapsed)
 /users       Per-user activity (events, error %, last seen) for a chosen property
-/signals     List, create, edit, delete signals
-/alerts      List, create, edit, delete alert rules (filter or signal + threshold -> webhook)
+/alerts      Two tabs (?tab=). Alerts, the default: list, create, edit, delete alert rules
+             (filter or signal + threshold -> webhook). Signals (?tab=signals): list, create,
+             edit, delete signals
 /settings    API key management, archive/retention settings, backup download
              (admin only), user management (admin only), directory sign-in
              (LDAP, admin only), health status, sign out
 
-The nav bar scrolls itself horizontally when nine links do not fit; the page below
+The nav bar scrolls itself horizontally when eight links do not fit; the page below
 never scrolls sideways with it.
-From 1280 to 1680px the links are set smaller and closer, so all nine show on a 1366 or
-1440px laptop in both languages; at full size they need about 1660px.
+From 1024 to 1300px the links are set smaller and closer; at full size they need about 1300px
+in Turkish, the wider language.
 An address the menu no longer has redirects, with its query, to the page that took it over
 (MovedTo in App.tsx): /exceptions and /analysis -> /errors, /requests -> /performance,
-/queries -> /performance?tab=queries.
+/queries -> /performance?tab=queries, /signals -> /alerts?tab=signals.
 Nav order: Dashboard (home, /), Events, Errors, Performance, Services,
-Users, Signals, Alerts, Settings — every link carries a small inline
+Users, Alerts, Settings — every link carries a small inline
 line icon (components/icons.tsx). (A grouped left sidebar shipped 2026-07-25 and
 was reverted the same day by user preference — the classic top bar stays; the
 lens pages it introduced remain.)
@@ -70,8 +71,8 @@ frontend/src/
   api/          typed API client (fetch wrappers per resource: events.ts, signals.ts, ...). client.ts
                 gives up on a request after 30 seconds and says so; a timed-out query is not retried
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
-  pages/        EventsPage, DashboardPage, ErrorsPage, PerformancePage, SignalsPage,
-                AlertsPage, SettingsPage
+  pages/        EventsPage, DashboardPage, ErrorsPage, PerformancePage, AlertsPage,
+                SettingsPage, ...
   hooks/        useLiveTail (SignalR), useEventSearch (React Query), useLiveRange
   i18n/         typed TR/EN dictionaries (en.ts source of truth, tr.ts typed as Messages) + LanguageProvider/useI18n
   lib/          formatting helpers (dates, levels, status classes, colors, suggestContext)
@@ -744,7 +745,9 @@ Events filtered by @TraceId (which renders the trace waterfall).
 
 --- ALERTS PAGE ---
 
-List, create, edit, delete alert rules: title, what it watches, threshold count, window
+Two tabs (ui/Tabs, kept in ?tab=): Alerts, the default, and Signals (components/SignalsTab.tsx).
+
+The Alerts tab: list, create, edit, delete alert rules: title, what it watches, threshold count, window
 (minutes), webhook URL, payload format (generic / Slack / Discord), enabled toggle.
 Shows last-fired time and last error inline.
 What it watches is one select: "Filter" (the default) or a saved signal, grouped under

@@ -97,8 +97,7 @@ pages/          one file per route, composes components, owns no styling of its 
                   /performance               PerformancePage  tabs: requests, slow/frequent queries
                   /services                  ServicesPage     up/down board, live traffic map
                   /users                     UsersPage        user activity
-                  /signals                   SignalsPage
-                  /alerts                    AlertsPage
+                  /alerts                    AlertsPage       tabs: alert rules, signals
                   /settings                  SettingsPage
                   /send                      SendLogsPage     onboarding snippets
 api/            one module per backend area (events, stats, signals, alerts, archive, settings,
