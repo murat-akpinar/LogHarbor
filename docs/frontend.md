@@ -175,7 +175,9 @@ Keyboard shortcuts: / focuses search, j/k move the selection, Esc closes the
   detail panel, ? toggles a shortcut help overlay
 Search term highlight: quoted free-text terms and contains values from the active
   filter are wrapped in <mark> (amber background) inside message and exception text;
-  terms extracted client-side from the filter string, no backend involvement
+  terms extracted client-side from the filter string, no backend involvement. A term over
+  1000 characters is searched for but not marked, and only the first 1000 matches in one
+  text are: more of either could freeze the tab
 Row click: expands EventDetail with a syntax-highlighted property tree (nested
   objects/arrays collapse via native details/summary; React text nodes only,
   log content is untrusted) + raw JSON. It is a 28rem drawer down the whole right
