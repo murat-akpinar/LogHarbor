@@ -114,7 +114,11 @@ it('draws busy calls thicker and failed ones in red', async () => {
   expect(line('payments stripe').getAttribute('stroke-width')).toBe('2.625')
   expect(line('gateway payments').getAttribute('data-failed')).toBe('false')
   expect(line('payments stripe').getAttribute('stroke')).toBe('var(--color-level-error)')
-  expect(screen.getByRole('button', { name: 'stripe: 10 calls, 3 failed' }).textContent).toContain('✕ stripe')
+  const label = screen.getByRole('button', { name: 'stripe: 10 calls, 3 failed' }).querySelector('text')!
+  expect(label.textContent).toBe('✕ stripe')
+  expect(label.querySelector('tspan')!.getAttribute('fill')).toBe('var(--color-level-error)')
+  // nothing failed here, so there is nothing to mark
+  expect(screen.getByRole('button', { name: /^gateway:/ }).querySelector('text')!.textContent).toBe('gateway')
 })
 
 it('shows what failed earlier and works again in its own colour, with a mark and words', async () => {
@@ -126,7 +130,8 @@ it('shows what failed earlier and works again in its own colour, with a mark and
   const { container } = open()
 
   const box = await screen.findByRole('button', { name: 'stripe: 10 calls, 3 failed, working again' })
-  expect(box.querySelector('text')!.textContent).toBe('↺ stripe')
+  expect(box.querySelector('text')!.textContent).toBe('✓ stripe')
+  expect(box.querySelector('tspan')!.getAttribute('fill')).toBe('var(--color-accent)')
   expect(box.querySelector('rect')!.getAttribute('stroke')).not.toBe('var(--color-level-error)')
   const line = container.querySelector('[data-link="payments stripe"]')!
   expect(line.getAttribute('stroke')).not.toBe('var(--color-level-error)')
@@ -252,8 +257,8 @@ it('says what the colours and lines of the map mean', async () => {
 
   const legend = await screen.findByRole('list', { name: 'What the map shows' })
   expect([...legend.children].map((item) => item.textContent)).toEqual([
-    'Red: calls are failing',
-    '↺: failed earlier in this range, works again',
+    '✕ Red: calls are failing now',
+    '✓ Green: failed earlier in this range, works again',
     'Other colours: tell applications apart',
     'Thicker line: more calls',
     'Dashed box: outside system, sends no traces',

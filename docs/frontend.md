@@ -553,10 +553,10 @@ superpowers/specs/2026-12-31-traffic-view-design.md.
     answered for, which is shorter than the one asked for when `truncated`.
   * TrafficMap draws with the trace map's layout and boxes (lib/serviceMapLayout.ts,
     StopFrame). Thickness is calls relative to the busiest link; red means calls are
-    failing. What failed earlier and has `recovered` (docs/api.md) keeps its own colour; its box is
-    marked ↺ and the tooltips say so.
+    failing now, and the box has a red ✕. What failed earlier and has `recovered` (docs/api.md)
+    keeps its own colour; its box has a green ✓ and the tooltips say so.
     Colours go by the application list, so they differ from the ones inside a single trace.
-    MapLegend under it says so in words: only red is a judgement.
+    MapLegend under it says so in words: only red and the green ✓ are a judgement.
   * While Live is on, a request that was not in the previous answer travels its hops as a dot
     (hooks/useArrivals.ts, .traffic-dot). On a hop whose call failed it is red and stops short
     (.traffic-dot-failed), whether or not the request recovered; its other hops stay plain. Changing application, range or Live starts over

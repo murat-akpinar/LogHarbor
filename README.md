@@ -349,9 +349,9 @@ Click one to read that service's whole up/down timeline in Events. No probe, no 
 
 The **Traffic** tab shows every request that sends OpenTelemetry traces on one live map: requests
 per minute, failed share and p95 above it, the latest requests below. Busy calls are thick, failing
-ones red until they have worked for five minutes (then marked ↺), and new requests travel the lines, stopping short in red where a call failed. Pick an application, or click its box, to see only the
+ones red until they have worked for five minutes (then marked with a green ✓), and new requests travel the lines, stopping short in red where a call failed. Pick an application, or click its box, to see only the
 requests that pass through it; click a request to replay it. A legend under the map explains the
-colours: only red means trouble, the others tell applications apart.
+colours: only red means trouble, a green ✓ means it works again, the others tell applications apart.
 
 With several projects on one server, give each application its project and the tab lists projects
 before applications: `OTEL_RESOURCE_ATTRIBUTES=service.namespace=my-project`. Applications that set

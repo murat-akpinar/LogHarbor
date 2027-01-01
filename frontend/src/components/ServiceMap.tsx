@@ -9,6 +9,7 @@ import { useI18n } from '../i18n'
 const MAX_LABEL = 14
 
 const FAILED = 'var(--color-level-error)'
+const WORKING = 'var(--color-accent)'
 
 interface ServiceMapProps {
   map: Map_
@@ -69,7 +70,6 @@ export function StopFrame({ name, external, color, failed, recovered = false, st
 }) {
   const stroke = failed ? FAILED : color
   const label = name.length > MAX_LABEL ? `${name.slice(0, MAX_LABEL - 1)}…` : name
-  const mark = failed ? '✕ ' : recovered ? '↺ ' : ''
   return (
     <>
       <rect
@@ -91,7 +91,9 @@ export function StopFrame({ name, external, color, failed, recovered = false, st
         dominantBaseline="central"
         className="fill-fg font-mono text-[11px]"
       >
-        {mark + label}
+        {failed && <tspan fill={FAILED}>✕ </tspan>}
+        {!failed && recovered && <tspan fill={WORKING}>✓ </tspan>}
+        {label}
       </text>
     </>
   )
