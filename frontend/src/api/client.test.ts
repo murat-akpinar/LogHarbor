@@ -118,3 +118,41 @@ it.each([
   expect(failure).toMatchObject({ message: `Request failed: ${status}` })
   expect(shouldRetry(0, failure as Error)).toBe(retried)
 })
+
+const answerOf = (body: unknown, status = 502) =>
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })))
+
+// what answers may be a proxy in between, and its text is as foreign as a log line
+it('removes characters that hide or turn text from the reason', async () => {
+  answerOf({ detail: 'Bad \u202egateway\u0000\u200b' })
+  expect(await failureOf(api.get('/api/events'))).toMatchObject({ message: 'Bad gateway' })
+
+  answerOf({ errors: { host: ['Out of\u202e range.'] } }, 400)
+  expect(await failureOf(api.get('/api/events'))).toMatchObject({ message: 'Out of range.' })
+})
+
+it('cuts a reason that would fill the page, and shows that it did', async () => {
+  answerOf({ title: 'x'.repeat(50_000) })
+  const { message } = await failureOf(api.get('/api/events')) as Error
+
+  expect(message.length).toBe(1001)
+  expect(message.endsWith('x…')).toBe(true)
+})
+
+it.each([
+  ['a detail with nothing to see in it', { detail: '\u200b', title: 'Bad gateway' }, 'Bad gateway'],
+  ['a detail that is not text', { detail: [{ msg: 'no' }], title: 'Bad gateway' }, 'Bad gateway'],
+  ['no readable reason at all', { detail: 7, errors: { a: [null] }, title: '' }, 'Request failed: 502'],
+])('still says something for %s', async (_case, body, message) => {
+  answerOf(body)
+  expect(await failureOf(api.get('/api/events'))).toMatchObject({ message })
+})
+
+// a browser quotes the start of the body when it cannot parse it
+it('cleans what it says of an answer that is not JSON', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('\u202e<!DOCTYPE html>', { status: 200 })))
+  const { message } = await failureOf(api.get('/api/events')) as Error
+
+  expect(message).toContain('<!DOCTYPE')
+  expect(message).not.toContain('\u202e')
+})

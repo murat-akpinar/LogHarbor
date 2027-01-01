@@ -16,6 +16,14 @@ export function visibleLine(text: string): string {
   return visibleText(text.slice(0, MAX_LINE))
 }
 
+/** Why a request failed, as it is safe to show. The server or a proxy in between wrote it, and JSON
+ * of a proxy's own may hold anything there; empty when it is not text or has nothing to see. */
+export function visibleReason(reason: unknown): string {
+  if (typeof reason !== 'string') return ''
+  const line = visibleLine(reason).trim()
+  return line && reason.length > MAX_LINE ? `${line}…` : line
+}
+
 /** The same characters spelled out (U+202E as \u202e), for the raw view that shows what arrived. */
 export function escapeInvisible(text: string): string {
   return text.replace(INVISIBLE, (char) =>

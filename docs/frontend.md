@@ -810,6 +810,10 @@ retry, or a skeleton until the first answer; tiles without an answer show a dash
 nothing when all is well (alarm deck, findings, rejections, lag) reports its failure in the banner
 on top. A failed sign-out is an alert(), since its button has no room for a message.
 
+The reason shown is the server's or a proxy's own text. It is cleaned of control and direction
+characters and cut to 1000 (visibleReason in lib/visibleText.ts) where it enters: api/client.ts for
+every request, hooks/useLiveTail.ts for the live tail. What shows an error does not clean it again.
+
 --- NUMBERS ---
 
 One measurement reads the same on every page, in the reader's language: durations, shares and

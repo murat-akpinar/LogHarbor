@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr'
 import type { HubConnection } from '@microsoft/signalr'
+import { visibleReason } from '../lib/visibleText'
 import type { Event } from '../types'
 
 const BUFFER_CAP = 500
@@ -120,7 +121,7 @@ export function useLiveTail({ filter, enabled, paused }: UseLiveTailParams): Use
       } catch (startError) {
         if (!disposed) {
           setStatus('disconnected')
-          setError(startError instanceof Error ? startError.message : 'Live tail connection failed.')
+          setError(startError instanceof Error ? visibleReason(startError.message) : 'Live tail connection failed.')
         }
       }
     }

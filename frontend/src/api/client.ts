@@ -1,6 +1,7 @@
 import { detectLang } from '../i18n/context'
 import { en } from '../i18n/en'
 import { tr } from '../i18n/tr'
+import { visibleReason } from '../lib/visibleText'
 
 // Longer than the slowest answer that is still one: an LDAP test waits up to 10 s per step.
 const TIMEOUT_SECONDS = 30
@@ -35,17 +36,18 @@ export function shouldRetry(failureCount: number, error: Error): boolean {
   return !isFinal && failureCount < MAX_RETRIES
 }
 
+/** Unknown, not string: a proxy in between may answer with JSON of its own. */
 interface ProblemDetails {
-  title?: string
-  detail?: string
+  title?: unknown
+  detail?: unknown
   /** What is wrong with each field of a refused request. Comes without a detail. */
-  errors?: Record<string, string[]>
+  errors?: Record<string, unknown>
 }
 
-function problemMessage(problem: ProblemDetails | null): string | undefined {
+function problemMessage(problem: ProblemDetails | null): string {
   // one reason may be given for two fields
-  const reasons = [...new Set(Object.values(problem?.errors ?? {}).flat())]
-  return problem?.detail ?? (reasons.join(' ') || problem?.title)
+  const reasons = new Set(Object.values(problem?.errors ?? {}).flat().map(visibleReason).filter(Boolean))
+  return visibleReason(problem?.detail) || visibleReason([...reasons].join(' ')) || visibleReason(problem?.title)
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -68,7 +70,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     const problem: ProblemDetails | null = await response.json().catch(() => null)
-    const message = problemMessage(problem) ?? `Request failed: ${response.status}`
+    const message = problemMessage(problem) || `Request failed: ${response.status}`
     if (response.status !== 401) {
       const isRefusal = response.status < 500 && !PASSING_REFUSALS.includes(response.status)
       throw isRefusal ? new RefusedError(message) : new Error(message)
@@ -80,7 +82,10 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   if (response.status === 204) {
     return undefined as T
   }
-  return response.json() as Promise<T>
+  return response.json().catch((cause: Error) => {
+    // a browser quotes the body it could not parse
+    throw new Error(visibleReason(cause.message), { cause })
+  }) as Promise<T>
 }
 
 export const api = {
