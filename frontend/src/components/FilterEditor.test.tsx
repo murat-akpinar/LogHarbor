@@ -78,6 +78,24 @@ it('shows a value without characters that reorder text, and picks it as stored',
   expect((screen.getByPlaceholderText('value…') as HTMLInputElement).value).toBe('rev\u202Eenue\u0007')
 })
 
+// a sender chooses the name, and everybody who adds a filter is offered it
+it('shortens a very long field name, and filters by the whole of it', async () => {
+  const name = 'x'.repeat(200_000)
+  const onSubmit = vi.fn()
+  suggestFields([name], [])
+  renderEditor(onSubmit)
+
+  const option = await waitFor(() => screen.getByText(/^x+$/))
+  expect(option.textContent!.length).toBe(100)
+
+  fireEvent.click(option)
+  expect(screen.getByText(/^x+$/).textContent!.length).toBe(100)
+
+  fireEvent.change(screen.getByPlaceholderText('value…'), { target: { value: 'a' } })
+  fireEvent.click(screen.getByText('Add'))
+  expect(onSubmit.mock.lastCall![0].field === name).toBe(true)
+})
+
 it('walks the value suggestions with the arrow keys, and only then takes Enter', async () => {
   const onSubmit = vi.fn()
   suggestFields(['ChartName'], ["'revenue-chart'", "'latency-chart'"])

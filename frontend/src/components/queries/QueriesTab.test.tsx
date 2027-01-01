@@ -161,3 +161,31 @@ it('finds the events of a numeric value whether it was sent as a number or as te
     expect(vi.mocked(getHistogram)).toHaveBeenCalledWith(expect.objectContaining({ filter }))
   })
 })
+
+// whoever holds an ingestion key chooses the text, and fifty of these are on the page
+it.each(['1', '3', 'all'])('cuts a very long query in the list (%s), and keeps it whole in the detail', async (lines) => {
+  localStorage.setItem('logharbor-query-lines', JSON.stringify(lines))
+  const value = `SELECT ${'x'.repeat(200_000)}`
+  vi.mocked(getQueries).mockResolvedValueOnce({
+    queries: [{
+      value, connection: 'c'.repeat(200_000), calls: 2, errorCount: 0, totalMs: null, avgMs: null, p95Ms: null,
+      lastSeen: '2026-07-25T10:00:00.000Z',
+    }],
+  })
+  renderPage()
+  const cell = await waitFor(() => {
+    const found = document.querySelector<HTMLTableCellElement>('td[title^="SELECT xxx"]')
+    expect(found).not.toBeNull()
+    return found!
+  })
+
+  // 1000 characters and the sign that there is more, in the row and in its tooltip
+  expect(cell.textContent!.length).toBe(1001)
+  expect(cell.textContent!.endsWith('x…')).toBe(true)
+  expect(cell.title).toBe(cell.textContent)
+
+  expect(document.querySelector('pre')!.textContent === value).toBe(true)
+  expect(screen.getByText(/^c{100}/).textContent!.length).toBe(1000)
+  const href = screen.getByText('Open in Events →').getAttribute('href')!
+  expect(new URLSearchParams(href.split('?')[1]).get('filter') === `commandText = '${value}'`).toBe(true)
+})

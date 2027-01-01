@@ -9,7 +9,7 @@ export function visibleText(text: string): string {
 }
 
 // wider than any screen shows of one line
-const MAX_LINE = 1000
+export const MAX_LINE = 1000
 
 /** visibleText for a truncated single line: a message may be 256 KB, and a list redraws on scroll. */
 export function visibleLine(text: string): string {

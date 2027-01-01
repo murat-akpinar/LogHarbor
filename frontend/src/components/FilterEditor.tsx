@@ -92,8 +92,8 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
           </button>
         ))}
         {fieldNames.map((name) => (
-          <button key={name} type="button" className={`${ROW} font-mono`} onClick={() => setField(name)}>
-            {name}
+          <button key={name} type="button" className={`${ROW} truncate font-mono`} onClick={() => setField(name)}>
+            {displayName(name)}
           </button>
         ))}
         <Footer onCancel={onCancel} />
@@ -309,7 +309,7 @@ function Header({ label, onBack }: { label: string; onBack: () => void }) {
       <button type="button" onClick={onBack} className="text-fg-muted hover:text-fg" aria-label={t.common.back}>
         ←
       </button>
-      <span className="truncate font-mono text-xs text-fg">{label}</span>
+      <span className="truncate font-mono text-xs text-fg">{displayName(label)}</span>
     </div>
   )
 }
