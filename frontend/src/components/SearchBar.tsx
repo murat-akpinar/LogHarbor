@@ -31,7 +31,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
   // -1 = nothing picked: Enter applies the filter until a suggestion has been reached for
   const [highlightIndex, setHighlightIndex] = useState(-1)
   const [history, setHistory] = useLocalStorage<string[]>('logharbor.searchHistory', [])
-  const [isFocused, setIsFocused] = useState(false)
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   // the answer to a check belongs to the box that asked: opening a trace or switching to the
   // query puts another one here, and what was typed in this one is no longer wanted
@@ -51,6 +51,8 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
     setHistory((current) => [filter, ...current.filter((entry) => entry !== filter)].slice(0, HISTORY_MAX))
     setError(null)
     setText(clearOnCommit ? '' : filter)
+    // the box keeps the focus, and the list would cover the level chips that are often clicked next
+    setIsHistoryOpen(false)
     onCommit(filter)
   }
 
@@ -147,13 +149,16 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
         value={text}
         onChange={(event) => {
           edit(event.target.value, event.target.selectionStart ?? event.target.value.length)
+          setIsHistoryOpen(true)
         }}
         onKeyDown={handleKeyDown}
-        onFocus={() => setIsFocused(true)}
+        onFocus={() => setIsHistoryOpen(true)}
+        // already focused after a filter was applied: a click is how the list is asked for again
+        onClick={() => setIsHistoryOpen(true)}
         onBlur={() =>
           setTimeout(() => {
             closeSuggestions()
-            setIsFocused(false)
+            setIsHistoryOpen(false)
           }, 100)
         }
         placeholder={t.filters.typePlaceholder}
@@ -190,7 +195,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
           ))}
         </ul>
       )}
-      {isFocused && text.trim() === '' && history.length > 0 && (
+      {isHistoryOpen && text.trim() === '' && history.length > 0 && (
         <ul className="absolute z-10 mt-1 max-h-48 w-full max-w-sm overflow-y-auto glass rounded-lg border border-border bg-surface-float text-sm shadow-pop">
           {history.map((entry) => (
             <li key={entry}>

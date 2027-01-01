@@ -87,6 +87,34 @@ it('turns what is typed into a chip beside the ones already there', async () => 
   expect(box().value).toBe('')
 })
 
+// the list hangs over the level chips, so one that opens by itself takes the click meant for them
+it('keeps the last searches closed after a filter is applied, until the box is used again', async () => {
+  const onCommit = bar()
+  fireEvent.focus(box())
+  type('StatusCode = 500')
+  enter()
+  await waitFor(() => expect(onCommit).toHaveBeenCalledWith('StatusCode = 500'))
+
+  const lastSearch = () => screen.queryByRole('button', { name: 'StatusCode = 500' })
+  expect(lastSearch()).toBeNull()
+
+  fireEvent.click(box())
+  expect(lastSearch()).not.toBeNull()
+})
+
+it('offers the last searches again once typed text is removed', async () => {
+  const onCommit = bar()
+  fireEvent.focus(box())
+  type('StatusCode = 500')
+  enter()
+  await waitFor(() => expect(onCommit).toHaveBeenCalled())
+
+  type('x')
+  type('')
+
+  expect(screen.queryByRole('button', { name: 'StatusCode = 500' })).not.toBeNull()
+})
+
 it('looks for plain words in the message', async () => {
   const onCommit = bar()
 

@@ -128,7 +128,9 @@ Level chips: quick toggles appended to the filter (@Level = 'Error'). They share
   not a control. The dot takes the level's own hue, not the chart neutral — a chip
   that says "Information" names a level rather than drawing it.
 Search history: last 10 committed filters (localStorage) shown as a dropdown when
-  the bar is focused and empty; clicking one re-applies it without re-validation
+  the bar is focused and empty; clicking one re-applies it without re-validation.
+  Applying a filter closes it, or it would cover the level chips, until the bar is
+  clicked or typed in again
 Volume chart (2026-07-31): a Histogram over the page's OWN filter, in a well between
   the chips and the stream. The stream says what happened, the chart says when — and
   it carries the filter, so narrowing the search reshapes it, which is why it belongs
