@@ -86,8 +86,8 @@ yapabilir — yönetici mi izleyici mi olduklarına grup üyelikleri karar verir
 
 ### Düz HTTP üzerinde test (ev / yerel ağ)
 
-Canlıda LogHarbor bir HTTPS reverse proxy arkasında çalışır; bu yüzden geliştirme dışında
-oturum çerezi `Secure` olarak verilir. Siteye düz HTTP ile **yerel ağ adresinden** —
+Canlıda LogHarbor'a HTTPS ile erişilir; bunu [kendisi](#reverse-proxy-olmadan-https) ya da bir
+reverse proxy sunar. Bu yüzden geliştirme dışında oturum çerezi `Secure` olarak verilir. Siteye düz HTTP ile **yerel ağ adresinden** —
 `http://192.168.1.50:5000` gibi — eriştiğinde giriş bozulur: istemci `Secure` çerezi saklamaz,
 giriş "tutmaz" ve parola doğru olsa bile tekrar giriş ekranına düşersin. Sıfırdan bir kurulumda ölçüldü: giriş çağrısı `200` dönüyor, çerez
 hiç saklanmıyor, sonraki istek kimliksiz kalıyor.
@@ -113,9 +113,65 @@ Ya da `docker-compose.yml` içindeki `environment:` bloğuna ekle, sonra `docker
 ```
 
 Artık düz HTTP üzerinden giriş yapabilirsin.
-Önünde TLS sonlandıran bir reverse proxy varsa bunu **kapalı bırak** (varsayılan) — orada çerez
+LogHarbor'a HTTPS ile erişiliyorsa bunu **kapalı bırak** (varsayılan) — orada çerez
 `Secure` kalmalı. Bu yalnızca bir test kolaylığıdır; güvendiğin yerel ağ dışına açılan hiçbir
 kurulumda kullanma.
+
+### Reverse proxy olmadan HTTPS
+
+LogHarbor HTTPS'i kendisi de sunabilir; bunun için PEM biçiminde bir sertifika ve anahtarı gerekir.
+Bir CA'dan aldıysan dosyaları `tls.crt` (varsa ara sertifikalar sunucununkinden sonra) ve `tls.key`
+diye adlandırıp ikinci adıma geç.
+
+**1. Sertifika üret.** OpenSSL 3 gerekir. Kullanıcıların yazdığı adresi `subjectAltName` içine `IP:`
+ya da `DNS:` olarak yaz; istemciler `CN` içindeki ada bakmaz.
+
+```bash
+openssl req -x509 -newkey rsa:3072 -nodes -days 800 -subj "/CN=LogHarbor CA" \
+  -addext "keyUsage=critical,keyCertSign" -keyout ca.key -out ca.crt
+openssl req -newkey rsa:3072 -nodes -subj "/CN=logharbor" \
+  -addext "subjectAltName=IP:192.168.1.50,DNS:logs.example.lan" \
+  -addext "extendedKeyUsage=serverAuth" -keyout tls.key -out tls.csr
+openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 800 \
+  -copy_extensions copy -out tls.crt
+rm ca.key tls.csr
+```
+
+`ca.crt` dosyasını LogHarbor'ı açan ve ona log gönderen her makineye güvenilir CA olarak ekle.
+`ca.key` bilerek siliniyor: onu ele geçiren, o makinelerin kabul edeceği sertifikayı istediği site
+için üretebilir. Karşılığında 800 gün sonra bu adımı yineleyip yeni `ca.crt` dosyasını eklersin.
+
+**2. Dosyaları container'ın okuyabileceği yere koy.** Container root değil, uid 999 ile çalışır:
+
+```bash
+sudo install -d /etc/logharbor-tls
+sudo install -m 644 tls.crt /etc/logharbor-tls/
+sudo install -m 400 -o 999 tls.key /etc/logharbor-tls/
+```
+
+**3. `docker-compose.yml` dosyasını değiştir**, `environment:` altındaki öbür satırlar kalsın; sonra
+`docker compose up -d` çalıştır:
+
+```yaml
+    ports:
+      - "443:5443"                               # 5000:5000 yerine
+    volumes:
+      - logharbor-data:/data
+      - /etc/logharbor-tls:/tls:ro
+    environment:
+      ASPNETCORE_URLS: http://+:5000;https://+:5443   # 5000 sağlık kontrolü için
+      Kestrel__Certificates__Default__Path: /tls/tls.crt
+      Kestrel__Certificates__Default__KeyPath: /tls/tls.key
+```
+
+`https://192.168.1.50` adresini aç. `LogHarbor__AllowInsecureCookie` ayarlıysa kaldır,
+`LogHarbor__KnownProxies__0` ayarsız kalsın. Container sürekli yeniden başlıyor ve logunda
+`Access to the path '/tls/tls.key' is denied` yazıyorsa anahtarın sahibi uid 999 değildir.
+
+5000 portu container'ın içinde kalır. HTTPS'e henüz geçemeyen log göndericiler için onu da dışarı
+açarsan, oradan geçen her şey, parolalar ve API key'ler dahil, ağda okunabilir.
+
+Sertifikayı değiştirdikten sonra `docker compose restart` çalıştır.
 
 ### Reverse proxy arkasında: proxy'nin adresini yaz
 
@@ -547,7 +603,8 @@ Ortam değişkenleri (ya da `appsettings.json` içinde `LogHarbor:` altında):
 | `LogHarbor__Archive__MaxDatabaseBytes` | 0 (kapalı) | Veritabanı dosyası için sert tavan; aşılınca veritabanındaki en eski günler yaşlarına bakılmadan silinir; sıkıştırılmış arşiv dosyaları kalır. Pozitif bir değer en az 64 MB olmalı |
 | `LogHarbor__ArchivePath` | veritabanının yanında `archive/` | Sıkıştırılmış günlük parçaların yazıldığı yer |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Kullanıcı tablosu boşsa admin hesabını oluştur. `false` iken boş bir sunucu, hesap açılana ya da LDAP etkinleşene kadar **herkese açıktır** |
-| `LogHarbor__AllowInsecureCookie` | `false` | Oturum çerezini `Secure` olmadan ver, böylece düz HTTP üzerinde giriş çalışır (yalnızca test/yerel ağ; HTTPS proxy arkasında `false` bırak) |
+| `LogHarbor__AllowInsecureCookie` | `false` | Oturum çerezini `Secure` olmadan ver, böylece düz HTTP üzerinde giriş çalışır (yalnızca test/yerel ağ; HTTPS varsa `false` bırak) |
+| `ASPNETCORE_URLS`, `Kestrel__Certificates__Default__Path`, `…__KeyPath` | `http://+:5000`, *(boş)* | Dinlenecek adresler ve `https://` olanlar için PEM sertifika ile anahtarı (bkz. [Reverse proxy olmadan HTTPS](#reverse-proxy-olmadan-https)) |
 | `LogHarbor__KnownProxies__0`, `__1`, … | *(boş)* | `X-Forwarded-For` başlığına güvenilecek her reverse proxy'nin IP adresi. Boş değer ayarsız sayılır; IP adresi olmayan başka her değer açılışı durdurur (bkz. [Reverse proxy arkasında](#reverse-proxy-arkasında-proxynin-adresini-yaz)) |
 | `LDAPTLS_REQCERT`, `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`, `LDAPKEEPALIVE_IDLE`, `_INTERVAL`, `_PROBES` | açılışta ayarlanır | Dizin ile giriş için libldap'ın kendi ayarları; senin verdiğin değer korunur (bkz. [docs/ldap.md](docs/ldap.md)) |
 | `LOGHARBOR_ADMIN_PASSWORD` | *(boş)* | İlk yönetici hesabının parolası. En az 8 karakter, boş veritabanında zorunlu: verilmezse sunucu başlamaz. Hesap oluştuktan sonra okunmaz |

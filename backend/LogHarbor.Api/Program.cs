@@ -118,7 +118,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.Name = "logharbor_session";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Strict;
-        // production runs behind an HTTPS reverse proxy; serving over plain HTTP needs an
+        // production is reached over HTTPS (README); serving over plain HTTP needs an
         // explicit opt-out (LogHarbor__AllowInsecureCookie=true), otherwise browsers drop the
         // Secure cookie and nobody can log in
         options.Cookie.SecurePolicy =
@@ -315,9 +315,9 @@ app.UseStatusCodePages();
 // Swagger UI ships inline script and style, so a strict policy blanks it. Swagger is admin-only
 // and its own document, so it gets its own line rather than a hole in everyone else's.
 //
-// Not set here: HSTS. The supported deployment terminates TLS at a reverse proxy (README), which
-// is where a header that pins every browser to https for a month belongs — guessing at it from
-// inside the container is how a sibling app on the same hostname stops answering.
+// Not set here: HSTS. Behind a reverse proxy, that is where a header that pins every browser to
+// https for a month belongs; without one (README), sending it from inside the container is how a
+// sibling app on the same hostname stops answering.
 const string StrictCsp =
     "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; " +
     "form-action 'self'; img-src 'self' data:";

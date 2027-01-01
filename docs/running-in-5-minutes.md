@@ -18,8 +18,9 @@ Put your own password in place of the `...`, at least 8 characters: it becomes t
 account's, and a new server does not start without one.
 
 `AllowInsecureCookie` lets the login cookie work over plain `http://` — right
-for trying it out on localhost or a LAN box. Remove it when LogHarbor sits
-behind an HTTPS reverse proxy (README "Testing over plain HTTP").
+for trying it out on localhost or a LAN box. Remove it once LogHarbor is
+reached over HTTPS (README "HTTPS without a reverse proxy" or "Behind a reverse
+proxy").
 
 ## 2. Sign in (30 s)
 

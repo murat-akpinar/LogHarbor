@@ -85,8 +85,8 @@ see [docs/ldap.md](docs/ldap.md).
 
 ### Testing over plain HTTP (home / LAN)
 
-In production LogHarbor runs behind an HTTPS reverse proxy, so outside development the session
-cookie is issued with `Secure`. Reaching it over plain HTTP at **a LAN address** like
+In production LogHarbor is reached over HTTPS, [served by itself](#https-without-a-reverse-proxy) or
+by a reverse proxy, so outside development the session cookie is issued with `Secure`. Reaching it over plain HTTP at **a LAN address** like
 `http://192.168.1.50:5000` then breaks login: the client drops the `Secure` cookie, the
 sign-in never sticks, and you land back on the login screen even though the password is
 correct. Measured on a fresh install — the login call
@@ -113,8 +113,64 @@ the password in front, as above, if this is the first start):
 ```
 
 Now log in over HTTP. Leave this off
-(the default) whenever a reverse proxy terminates TLS in front of LogHarbor — the cookie must
+(the default) whenever LogHarbor is reached over HTTPS — the cookie must
 stay `Secure` there. It is a testing convenience, not for anything exposed beyond a trusted LAN.
+
+### HTTPS without a reverse proxy
+
+LogHarbor can serve HTTPS itself; it needs a certificate and its key as PEM files. If you have them
+from a CA, name them `tls.crt` (with any intermediate certificates after the server's own) and
+`tls.key`, and skip to the second step.
+
+**1. Make a certificate.** This needs OpenSSL 3. Put the address people type in `subjectAltName`, as
+`IP:` or `DNS:`; clients ignore the name in `CN`.
+
+```bash
+openssl req -x509 -newkey rsa:3072 -nodes -days 800 -subj "/CN=LogHarbor CA" \
+  -addext "keyUsage=critical,keyCertSign" -keyout ca.key -out ca.crt
+openssl req -newkey rsa:3072 -nodes -subj "/CN=logharbor" \
+  -addext "subjectAltName=IP:192.168.1.50,DNS:logs.example.lan" \
+  -addext "extendedKeyUsage=serverAuth" -keyout tls.key -out tls.csr
+openssl x509 -req -in tls.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 800 \
+  -copy_extensions copy -out tls.crt
+rm ca.key tls.csr
+```
+
+Import `ca.crt` on every machine that opens LogHarbor or sends logs to it. `ca.key` is deleted on
+purpose: whoever holds it can make a certificate for any site those machines would accept. The
+price is that after 800 days you repeat this step and import the new `ca.crt`.
+
+**2. Put the files where the container can read them.** It runs as uid 999, not as root:
+
+```bash
+sudo install -d /etc/logharbor-tls
+sudo install -m 644 tls.crt /etc/logharbor-tls/
+sudo install -m 400 -o 999 tls.key /etc/logharbor-tls/
+```
+
+**3. Change `docker-compose.yml`**, keeping the other lines under `environment:`, then run
+`docker compose up -d`:
+
+```yaml
+    ports:
+      - "443:5443"                               # instead of 5000:5000
+    volumes:
+      - logharbor-data:/data
+      - /etc/logharbor-tls:/tls:ro
+    environment:
+      ASPNETCORE_URLS: http://+:5000;https://+:5443   # 5000 is for the health check
+      Kestrel__Certificates__Default__Path: /tls/tls.crt
+      Kestrel__Certificates__Default__KeyPath: /tls/tls.key
+```
+
+Open `https://192.168.1.50`. Remove `LogHarbor__AllowInsecureCookie` if you had set it, and leave
+`LogHarbor__KnownProxies__0` unset. If the container keeps restarting and its log says
+`Access to the path '/tls/tls.key' is denied`, the key does not belong to uid 999.
+
+Port 5000 stays inside the container. If you also publish it for log senders that cannot use HTTPS
+yet, whatever goes through it, passwords and API keys included, is still readable on the network.
+
+After replacing the certificate, run `docker compose restart`.
 
 ### Behind a reverse proxy: name the proxy
 
@@ -542,7 +598,8 @@ Environment variables (or `appsettings.json` under `LogHarbor:`):
 | `LogHarbor__Archive__MaxDatabaseBytes` | 0 (off) | Hard ceiling on the database file; over it the oldest days in the database are dropped whatever their age; compressed archive files stay. Any positive value must be at least 64 MB |
 | `LogHarbor__ArchivePath` | `archive/` next to the database | Where compressed daily segments are written |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Seed the admin account on an empty user table. With `false`, an empty server is **open to anyone** until an account is created or LDAP is turned on |
-| `LogHarbor__AllowInsecureCookie` | `false` | Issue the session cookie without `Secure` so login works over plain HTTP (testing/LAN only; leave `false` behind an HTTPS proxy) |
+| `LogHarbor__AllowInsecureCookie` | `false` | Issue the session cookie without `Secure` so login works over plain HTTP (testing/LAN only; leave `false` with HTTPS) |
+| `ASPNETCORE_URLS`, `Kestrel__Certificates__Default__Path`, `…__KeyPath` | `http://+:5000`, *(unset)* | Addresses to listen on and the PEM certificate and key for `https://` ones (see [HTTPS without a reverse proxy](#https-without-a-reverse-proxy)) |
 | `LogHarbor__KnownProxies__0`, `__1`, … | *(unset)* | IP address of each reverse proxy whose `X-Forwarded-For` is believed. Blank counts as unset; anything else that is not an IP address stops startup (see [Behind a reverse proxy](#behind-a-reverse-proxy-name-the-proxy)) |
 | `LDAPTLS_REQCERT`, `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`, `LDAPKEEPALIVE_IDLE`, `_INTERVAL`, `_PROBES` | set at startup | libldap's own settings for directory sign-in; a value you set is kept (see [docs/ldap.md](docs/ldap.md)) |
 | `LOGHARBOR_ADMIN_PASSWORD` | *(unset)* | Password of the first admin account. At least 8 characters, required on an empty database: without it the server does not start. Not read once an account exists |
