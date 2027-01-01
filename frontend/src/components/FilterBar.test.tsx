@@ -10,7 +10,11 @@ vi.mock('../api/events', () => ({
   validateFilter: vi.fn(),
 }))
 
+let username = 'murat'
+vi.mock('../hooks/useAuth', () => ({ useAuthStatus: () => ({ data: { username } }) }))
+
 beforeEach(() => {
+  username = 'murat'
   localStorage.setItem('logharbor-lang', 'en')
   vi.mocked(suggest).mockResolvedValue({ suggestions: [] })
   vi.mocked(validateFilter).mockResolvedValue({ valid: true })
@@ -349,4 +353,37 @@ it.each(['Edit as query', 'remount'])('drops an answer that comes after the box 
   await act(async () => answer({ valid: true }))
 
   expect(onCommit).not.toHaveBeenCalled()
+})
+
+// one browser, two accounts: a filter can hold a name or an id the next one was not meant to see
+it('offers an account its own last searches, not those of another', async () => {
+  const typed = "UserId = 'u-42'"
+  const open = () => {
+    bar()
+    fireEvent.focus(screen.getByLabelText('Type a filter'))
+  }
+  open()
+  fireEvent.change(screen.getByLabelText('Type a filter'), { target: { value: typed } })
+  fireEvent.submit(screen.getByLabelText('Type a filter').closest('form')!)
+  await waitFor(() => expect(JSON.stringify(localStorage)).toContain('u-42'))
+  cleanup()
+
+  username = 'admin'
+  open()
+  expect(screen.queryByText(typed)).toBeNull()
+  cleanup()
+
+  username = 'murat'
+  open()
+  expect(screen.getByText(typed)).toBeDefined()
+})
+
+// what every account shared before is no longer anyone's
+it('drops the searches kept before they belonged to an account', () => {
+  localStorage.setItem('logharbor.searchHistory', JSON.stringify(["UserId = 'old'"]))
+  bar()
+  fireEvent.focus(screen.getByLabelText('Type a filter'))
+
+  expect(screen.queryByText("UserId = 'old'")).toBeNull()
+  expect(localStorage.getItem('logharbor.searchHistory')).toBeNull()
 })

@@ -6,12 +6,14 @@ import { displayName } from '../lib/serviceMap'
 import { getSuggestContext } from '../lib/suggestContext'
 import { completion, findSuggestions, stillFitting, suggestionLabel } from '../lib/suggestions'
 import type { Found } from '../lib/suggestions'
+import { useAuthStatus } from '../hooks/useAuth'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { useI18n } from '../i18n'
 import { Input } from './ui/Input'
 
 const SUGGEST_DEBOUNCE_MS = 150
 const HISTORY_MAX = 10
+const HISTORY_KEY = 'logharbor.searchHistory'
 
 interface SearchBarProps {
   initialText?: string
@@ -30,12 +32,19 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
   const [found, setFound] = useState<Found | null>(null)
   // -1 = nothing picked: Enter applies the filter until a suggestion has been reached for
   const [highlightIndex, setHighlightIndex] = useState(-1)
-  const [history, setHistory] = useLocalStorage<string[]>('logharbor.searchHistory', [])
+  // by account: a filter can hold a name the next one on this browser was not meant to see. The
+  // gate takes this box down when the account changes, so the name is fixed while it is here
+  const { data: account } = useAuthStatus()
+  const [history, setHistory] = useLocalStorage<string[]>(`${HISTORY_KEY}.${account?.username ?? ''}`, [])
   const [isHistoryOpen, setIsHistoryOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   // the answer to a check belongs to the box that asked: opening a trace or switching to the
   // query puts another one here, and what was typed in this one is no longer wanted
   const isGone = useRef(false)
+  useEffect(() => {
+    // kept for every account together until 2027-01: nobody's to show any more
+    localStorage.removeItem(HISTORY_KEY)
+  }, [])
   useEffect(() => {
     isGone.current = false
     return () => {
