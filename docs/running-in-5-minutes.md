@@ -19,8 +19,7 @@ account's, and a new server does not start without one.
 
 `AllowInsecureCookie` lets the login cookie work over plain `http://` — right
 for trying it out on localhost or a LAN box. Remove it once LogHarbor is
-reached over HTTPS (README "HTTPS without a reverse proxy" or "Behind a reverse
-proxy").
+reached over HTTPS ([deployment.md](deployment.md)).
 
 ## 2. Sign in (30 s)
 
@@ -78,4 +77,4 @@ That's the loop: ingest → search → watch → chart. From here:
 | Send logs via OpenTelemetry (any language, Collector) | [ingestion-otlp.md](ingestion-otlp.md) |
 | Collect logs from existing Docker containers | [ingestion-docker.md](ingestion-docker.md) |
 | Saved filters (Signals) and webhook Alerts (Slack/Discord) | [api.md](api.md) ALERTS |
-| Backups | README "Backup & restore" |
+| HTTPS, reverse proxy, settings, backups, upgrades | [deployment.md](deployment.md) |

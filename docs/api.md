@@ -682,7 +682,7 @@ GET /api/admin/backup    200: application/zip, named logharbor-backup-YYYYMMDD-H
                          logharbor-snapshot-<32 hex digits>.db and
                          logharbor-backup-<32 hex digits>.zip: delete those once by hand.
                          Everything under /api/admin is admin-only even for GET
-                         (AuthPolicy.RequiresAdmin). Restore steps: README "Backup & restore".
+                         (AuthPolicy.RequiresAdmin). Restore steps: docs/deployment.md "Backup & restore".
 
 --- NOT FOUND ---
 

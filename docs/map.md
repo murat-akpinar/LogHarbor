@@ -140,6 +140,8 @@ UI/, images/             screenshots and the video used by README
 --- WHICH DOC ANSWERS WHICH QUESTION ---
 
 running-in-5-minutes.md  I just want a first log line
+deployment.md            HTTPS, reverse proxy, every setting, backup, restore, upgrade
+web-ui.md                what each page shows (for users). Both have a _TR.md twin that changes with it
 architecture.md          how the pieces fit, config keys, data flow
 data-model.md            tables, event schema, what a migration must respect
 api.md                   request/response shape of every endpoint
@@ -161,6 +163,6 @@ New/changed endpoint      Endpoints/*.cs -> docs/api.md -> frontend/src/api/*.ts
 New table or column       Migrations/NNN_*.sql -> Core/Storage -> docs/data-model.md
 New filter syntax         Core/Query -> docs/query-language.md + filter-guide.md -> frontend/src/lib/filter.ts
 New page                  pages/ -> App.tsx route -> NavBar -> i18n en.ts + tr.ts -> docs/frontend.md
-New config key            appsettings.json -> docs/architecture.md CONFIGURATION
+New config key            appsettings.json -> docs/architecture.md CONFIGURATION + docs/deployment.md, deployment_TR.md
 New user-visible string   i18n/en.ts and i18n/tr.ts, both, always
 Any of the above          todo.md item marked ✔ only after dotnet test + npm run test pass
