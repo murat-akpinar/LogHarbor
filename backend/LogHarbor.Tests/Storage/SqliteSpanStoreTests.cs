@@ -40,7 +40,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             MakeSpan("other", "2026-07-18T10:00:00.1500000Z", traceId: "bbbb"),
         ]);
 
-        var spans = await _store.GetTraceAsync("aaaa");
+        var spans = (await _store.GetTraceAsync("aaaa")).Spans;
 
         Assert.Equal(2, spans.Count);
         Assert.Equal(["s1", "s2"], spans.Select(s => s.SpanId));
@@ -75,7 +75,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
         var removed = await _store.DeleteSpansOlderThanAsync("2026-07-15T00:00:00.0000000Z");
 
         Assert.Equal(1, removed);
-        Assert.Equal(["new"], (await _store.GetTraceAsync("aaaa")).Select(s => s.SpanId));
+        Assert.Equal(["new"], (await _store.GetTraceAsync("aaaa")).Spans.Select(s => s.SpanId));
     }
 
     private static readonly DateTimeOffset Ten = new(2026, 7, 18, 10, 0, 0, TimeSpan.Zero);
@@ -163,7 +163,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             },
         ]);
 
-        var span = Assert.Single(await _store.GetTraceAsync("aaaa"));
+        var span = Assert.Single((await _store.GetTraceAsync("aaaa")).Spans);
         Assert.Equal(new string('n', 999), span.Name);
         Assert.Equal(1000, span.Service!.Length);
         Assert.Equal(2000, span.StatusMessage!.Length);
@@ -185,7 +185,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             },
         ]);
 
-        var spans = await _store.GetTraceAsync("aaaa");
+        var spans = (await _store.GetTraceAsync("aaaa")).Spans;
         // a line break or tab parted two words, so it leaves a space
         Assert.Equal(("SELECT  id morf", "checkout", "shop", "first line second line"),
             (spans[0].Name, spans[0].Service, spans[0].Project, spans[0].StatusMessage));
@@ -207,7 +207,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             MakeSpan("s", "2026-07-18T10:00:00.0000000Z") with { Name = padded, Service = padded, StatusMessage = padded },
         ]);
 
-        var span = Assert.Single(await _store.GetTraceAsync("aaaa"));
+        var span = Assert.Single((await _store.GetTraceAsync("aaaa")).Spans);
         Assert.Equal(("", null, null), (span.Name, span.Service, span.StatusMessage));
     }
 
@@ -224,7 +224,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             Assert.Equal(1, command.ExecuteNonQuery());
         }
 
-        var span = Assert.Single(await _store.GetTraceAsync("aaaa"));
+        var span = Assert.Single((await _store.GetTraceAsync("aaaa")).Spans);
         Assert.Equal(("shop", "shop", "shop", "shop"), (span.Name, span.Service, span.StatusMessage, span.Project));
     }
 
@@ -322,7 +322,7 @@ public sealed class SqliteSpanStoreTests : IDisposable
             MakeSpan("c", "2026-07-18T10:00:03.0000000Z"),
         ]);
 
-        Assert.Equal(["shop", new string('p', 1000), null], (await _store.GetTraceAsync("aaaa")).Select(s => s.Project));
+        Assert.Equal(["shop", new string('p', 1000), null], (await _store.GetTraceAsync("aaaa")).Spans.Select(s => s.Project));
         var read = await _store.GetTrafficAsync(Ten, Ten.AddMinutes(1), maxSpans: 10);
         Assert.Equal(["shop", new string('p', 200), null], read.Spans.OrderBy(s => s.SpanId).Select(s => s.Project));
     }

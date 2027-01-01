@@ -12,14 +12,17 @@ public sealed record TrafficSpan(
 public sealed record TrafficSpans(IReadOnlyList<TrafficSpan> Spans, DateTimeOffset From, bool Truncated,
     IReadOnlyList<string> Projects);
 
+/// <summary>The first spans of one trace. HasMore says later ones were left out.</summary>
+public sealed record TraceSpanPage(IReadOnlyList<Span> Spans, bool HasMore);
+
 public interface ISpanStore
 {
     /// <summary>Writes all spans in one transaction; all or nothing.</summary>
     Task WriteBatchAsync(IReadOnlyList<Span> spans, CancellationToken cancellationToken = default);
 
-    /// <summary>The spans of a trace, ordered by start_timestamp then id. Past a total size the largest
+    /// <summary>The first 5000 spans of a trace, ordered by start_timestamp then id. Past a total size the largest
     /// attributes are left out, and those spans say so (AttributesOmitted).</summary>
-    Task<IReadOnlyList<Span>> GetTraceAsync(string traceId, CancellationToken cancellationToken = default);
+    Task<TraceSpanPage> GetTraceAsync(string traceId, CancellationToken cancellationToken = default);
 
     /// <summary>The traces with a span in [from, to). Past maxSpans spans the window is shortened
     /// from its old end, so what is returned is complete rather than sampled. At most maxSpans more

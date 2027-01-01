@@ -10,10 +10,7 @@ public static class TraceEndpoints
     {
         app.MapGet("/api/traces/{traceId}", async (
             string traceId, ISpanStore spanStore, CancellationToken cancellationToken) =>
-        {
-            var spans = await spanStore.GetTraceAsync(traceId, cancellationToken);
-            return Results.Ok(new { spans });
-        });
+            Results.Ok(await spanStore.GetTraceAsync(traceId, cancellationToken)));
 
         app.MapGet("/api/traces/{traceId}/events", async (
             string traceId, IEventStore eventStore, CancellationToken cancellationToken) =>

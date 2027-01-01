@@ -73,6 +73,7 @@ export function TracePanel({ traceId, onSelectEvent }: TracePanelProps) {
         notes={
           <>
             {loadErrors}
+            {spanQuery.data?.hasMore && <p className="mb-2 text-xs text-fg-muted">{t.trace.spansTruncated}</p>}
             {traceEvents.data?.hasMore && <p className="mb-2 text-xs text-fg-muted">{t.trace.truncated}</p>}
           </>
         }

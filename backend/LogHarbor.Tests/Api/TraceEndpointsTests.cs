@@ -74,6 +74,26 @@ public sealed class TraceEndpointsTests : IDisposable
         Assert.Null(Attributes(spans[71]));
     }
 
+    [Theory]
+    [InlineData(5000, false)]
+    [InlineData(5001, true)]
+    public async Task GetTrace_ReturnsTheFirstFiveThousand_AndSaysWhetherThereAreMore(int stored, bool more)
+    {
+        // written newest first, so that the order of arrival cannot pass for the order in time
+        await _factory.Services.GetRequiredService<ISpanStore>().WriteBatchAsync(
+            [.. Enumerable.Range(0, stored).Reverse().Select(i => new Span(0, "abcd", $"s{i}", null, "op", "server",
+                "web", $"2026-07-24T10:00:00.{i:0000000}Z", 5, "ok", null, null, "2026-07-24T10:00:01.0000000Z"))]);
+
+        var page = await _client.GetFromJsonAsync<JsonElement>("/api/traces/abcd");
+
+        var ids = page.GetProperty("spans").EnumerateArray()
+            .Select(span => span.GetProperty("spanId").GetString()).ToList();
+        Assert.Equal(5000, ids.Count);
+        Assert.Equal("s0", ids[0]);
+        Assert.Equal("s4999", ids[^1]);
+        Assert.Equal(more, page.TryGetProperty("hasMore", out var hasMore) && hasMore.GetBoolean());
+    }
+
     private static Event Log(string trace, string message, string? properties = null, string? spanId = null) =>
         new(0, "2026-07-23T10:00:00.0000000Z", "Error", message, null, properties, null,
             "2026-07-23T10:00:01.0000000Z", trace, spanId);

@@ -62,8 +62,8 @@ public sealed class OtlpTraceEndpointsTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(message)).StatusCode);
 
-        var spans = await _factory.Services
-            .GetRequiredService<LogHarbor.Core.Storage.ISpanStore>().GetTraceAsync(HexTrace);
+        var spans = (await _factory.Services
+            .GetRequiredService<LogHarbor.Core.Storage.ISpanStore>().GetTraceAsync(HexTrace)).Spans;
         Assert.Equal("GET /cart", Assert.Single(spans).Name);
     }
 
@@ -88,8 +88,8 @@ public sealed class OtlpTraceEndpointsTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(message)).StatusCode);
         }
 
-        var spans = await _factory.Services
-            .GetRequiredService<LogHarbor.Core.Storage.ISpanStore>().GetTraceAsync(HexTrace);
+        var spans = (await _factory.Services
+            .GetRequiredService<LogHarbor.Core.Storage.ISpanStore>().GetTraceAsync(HexTrace)).Spans;
         Assert.Equal("GET /cart", Assert.Single(spans).Name);
     }
 
@@ -109,8 +109,8 @@ public sealed class OtlpTraceEndpointsTests : IDisposable
         message.Headers.Add("X-LogHarbor-ApiKey", token);
 
         Assert.Equal(HttpStatusCode.OK, (await _client.SendAsync(message)).StatusCode);
-        var spans = await _factory.Services
-            .GetRequiredService<LogHarbor.Core.Storage.ISpanStore>().GetTraceAsync(HexTrace);
+        var spans = (await _factory.Services
+            .GetRequiredService<LogHarbor.Core.Storage.ISpanStore>().GetTraceAsync(HexTrace)).Spans;
         Assert.Equal("json-span", Assert.Single(spans).Name);
     }
 

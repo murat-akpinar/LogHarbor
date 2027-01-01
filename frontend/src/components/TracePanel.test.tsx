@@ -10,7 +10,7 @@ import { DURATION_W, LABEL_W } from './SpanTimeline'
 
 vi.mock('../api/traces', () => ({
   getTraceEvents: vi.fn(async () => ({ events: [], hasMore: false })),
-  getTrace: vi.fn(async () => ({ spans: [] })),
+  getTrace: vi.fn(async () => ({ spans: [], hasMore: false })),
 }))
 
 const TRACE = '0af7651916cd43dd8448eb211c80319c'
@@ -133,6 +133,7 @@ it('renders the real waterfall when the trace has spans', async () => {
         statusCode: 'error', statusMessage: 'boom', attributes: null,
       },
     ],
+    hasMore: false,
   })
   vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
   renderPanel()
@@ -152,7 +153,7 @@ it('renders the real waterfall when the trace has spans', async () => {
 // spans that finish in a millisecond are a single pixel at fit width; zoom is the only way to
 // see the order they ran in
 it('stretches the timeline on zoom and snaps back to fit', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()], hasMore: false })
   renderPanel()
 
   await screen.findByRole('button', { name: /GET \/cart/ })
@@ -170,7 +171,7 @@ it('stretches the timeline on zoom and snaps back to fit', async () => {
 })
 
 it('reads the offset under the pointer off the time axis', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()], hasMore: false })
   renderPanel()
 
   await screen.findByRole('button', { name: /GET \/cart/ })
@@ -191,7 +192,7 @@ it('reads the offset under the pointer off the time axis', async () => {
 })
 
 it('falls back to the inferred layout when the trace has no spans', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: [] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [], hasMore: false })
   vi.mocked(getTraceEvents).mockResolvedValue({
     events: [makeEvent({ id: 1, spanId: 'b7ad6b7169203331', messageTemplate: 'inferred-op' })],
     hasMore: false,
@@ -216,7 +217,7 @@ function journey() {
 }
 
 it('draws the stops of the request and names the slowest step', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey(), hasMore: false })
   renderPanel()
 
   const map = await screen.findByRole('img', { name: 'Request path: gateway, cart, postgresql' })
@@ -228,7 +229,7 @@ it('draws the stops of the request and names the slowest step', async () => {
 })
 
 it('draws no map for a trace that never left one service', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()], hasMore: false })
   renderPanel()
 
   await screen.findByRole('button', { name: /GET \/cart/ })
@@ -236,7 +237,7 @@ it('draws no map for a trace that never left one service', async () => {
 })
 
 it('shows only what had happened by the point the slider is moved to', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey(), hasMore: false })
   renderPanel()
 
   const slider = await screen.findByRole('slider', { name: 'Position in the trace' })
@@ -254,7 +255,7 @@ it('plays the request to its end, then offers to play it again', async () => {
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frame = callback; return 1 })
   vi.stubGlobal('cancelAnimationFrame', () => { frame = null })
   try {
-    vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+    vi.mocked(getTrace).mockResolvedValue({ spans: journey(), hasMore: false })
     renderPanel()
     const tick = (now: number) => act(() => frame?.(now))
 
@@ -280,7 +281,7 @@ it('plays the request to its end, then offers to play it again', async () => {
 
 it('starts over when another trace is opened', async () => {
   localStorage.setItem('logharbor-lang', 'en')
-  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey(), hasMore: false })
   vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const panel = (traceId: string) => (
@@ -292,7 +293,7 @@ it('starts over when another trace is opened', async () => {
   )
   // both answers cached, so the second trace replaces the first without a loading gap between
   const other = 'f'.repeat(32)
-  queryClient.setQueryData(['trace-spans', other], { spans: journey() })
+  queryClient.setQueryData(['trace-spans', other], { spans: journey(), hasMore: false })
   const { rerender } = render(panel(TRACE))
   fireEvent.change(await screen.findByRole('slider'), { target: { value: '55' } })
   fireEvent.click(screen.getByRole('button', { name: /cart\.load/ }))
@@ -305,7 +306,7 @@ it('starts over when another trace is opened', async () => {
 })
 
 it('keeps the zoom when a span is opened', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: journey() })
+  vi.mocked(getTrace).mockResolvedValue({ spans: journey(), hasMore: false })
   renderPanel()
 
   fireEvent.click(await screen.findByLabelText('Zoom in'))
@@ -320,6 +321,7 @@ it('says so when the attributes of a span were too large to send, and only then'
       { ...span(), attributesOmitted: true },
       { ...span(), spanId: 'child', parentSpanId: 'root', name: 'SELECT', attributesOmitted: false },
     ],
+    hasMore: false,
   })
   renderPanel()
 
@@ -336,6 +338,7 @@ it('says so when a trace is too large for the map, and still draws its bars', as
     spans: [root, ...Array.from({ length: 41 }, (_, index) => ({
       ...root, spanId: `s${index}`, parentSpanId: 'root', name: `op-${index}`, service: `svc-${index}`,
     }))],
+    hasMore: false,
   })
   renderPanel()
 
@@ -346,7 +349,7 @@ it('says so when a trace is too large for the map, and still draws its bars', as
 
 it('keeps a hostile step name from turning the figures beside it around', async () => {
   const [root, load] = journey()
-  vi.mocked(getTrace).mockResolvedValue({ spans: [{ ...root, durationMs: 140 }, { ...load, startTimestamp: root.startTimestamp, name: 'cart\u202E.load' }] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [{ ...root, durationMs: 140 }, { ...load, startTimestamp: root.startTimestamp, name: 'cart\u202E.load' }], hasMore: false })
   renderPanel()
 
   const line = (await screen.findByText(/100% of the trace/)).closest('p')!
@@ -360,6 +363,7 @@ it('stops indenting a deep trace before the names leave their column', async () 
     spans: Array.from({ length: 60 }, (_, index) => ({
       ...root, spanId: `s${index}`, parentSpanId: index === 0 ? null : `s${index - 1}`, name: `op-${index}`,
     })),
+    hasMore: false,
   })
   renderPanel()
 
@@ -387,7 +391,7 @@ it('shows a trace built from hostile logs without their invisible characters', a
 })
 
 it('says the logs could not be loaded instead of looking like a trace without any', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: [] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [], hasMore: false })
   vi.mocked(getTraceEvents).mockRejectedValueOnce(new Error('database is locked'))
   vi.mocked(getTraceEvents).mockResolvedValue({
     events: [makeEvent({ id: 1, spanId: 'b7ad6b7169203331', messageTemplate: 'inferred-op' })],
@@ -405,7 +409,7 @@ it('says the logs could not be loaded instead of looking like a trace without an
 })
 
 it('keeps the spans on screen when only the logs could not be loaded', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()], hasMore: false })
   vi.mocked(getTraceEvents).mockRejectedValue(new Error('database is locked'))
   renderPanel()
 
@@ -428,7 +432,7 @@ it('says the spans could not be loaded when it falls back to the logs for that r
 })
 
 it('notes truncation on a trace with real spans too', async () => {
-  vi.mocked(getTrace).mockResolvedValue({ spans: [span()] })
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()], hasMore: false })
   vi.mocked(getTraceEvents).mockResolvedValue({ events: [makeEvent({ id: 1, spanId: 'root' })], hasMore: true })
   renderPanel()
 
@@ -438,4 +442,14 @@ it('notes truncation on a trace with real spans too', async () => {
   ).toBeDefined()
   // that note is about logs without span ids, which a real waterfall does not depend on
   expect(screen.queryByText(/carries no span ids/)).toBeNull()
+})
+
+it.each([true, false])('notes that later spans are missing only when they are (%s)', async (hasMore) => {
+  vi.mocked(getTrace).mockResolvedValue({ spans: [span()], hasMore })
+  vi.mocked(getTraceEvents).mockResolvedValue({ events: [], hasMore: false })
+  renderPanel()
+
+  expect(await screen.findByRole('button', { name: /GET \/cart/ })).toBeDefined()
+  const note = screen.queryByText('Showing the first 5000 spans of this trace; later ones are not counted.')
+  expect(note !== null).toBe(hasMore)
 })

@@ -34,7 +34,7 @@ vi.mock('../hooks/useSignals', () => ({
   useSignals: () => ({ data: signals }),
 }))
 vi.mock('../api/traces', () => ({
-  getTrace: vi.fn(async () => ({ spans: [] })),
+  getTrace: vi.fn(async () => ({ spans: [], hasMore: false })),
   getTraceEvents: vi.fn(async () => ({ events: [], hasMore: false })),
 }))
 vi.mock('../api/archive', () => ({

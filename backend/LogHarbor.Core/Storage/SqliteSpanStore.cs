@@ -108,14 +108,15 @@ public sealed class SqliteSpanStore : ISpanStore
         $"s.ingested_at, substr(s.project, 1, {MaxNameLength * 2}), p.size > 0 AND NOT p.fits " +
         "FROM sized p JOIN spans s ON s.id = p.id ORDER BY s.start_timestamp, s.id;";
 
-    public async Task<IReadOnlyList<Span>> GetTraceAsync(
+    public async Task<TraceSpanPage> GetTraceAsync(
         string traceId, CancellationToken cancellationToken = default)
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = TraceQuery;
         command.Parameters.AddWithValue("@traceId", traceId);
-        command.Parameters.AddWithValue("@limit", MaxTraceSpans);
+        // the extra row tells whether there are more
+        command.Parameters.AddWithValue("@limit", MaxTraceSpans + 1);
         command.Parameters.AddWithValue("@maxBytes", MaxTraceAttributeBytes);
 
         var spans = new List<Span>();
@@ -140,7 +141,7 @@ public sealed class SqliteSpanStore : ISpanStore
                 CleanOrNull(reader.IsDBNull(13) ? null : reader.GetString(13), MaxNameLength),
                 AttributesOmitted: reader.GetBoolean(14)));
         }
-        return spans;
+        return new TraceSpanPage(spans.Take(MaxTraceSpans).ToList(), spans.Count > MaxTraceSpans);
     }
 
     /// <summary>OTel's names for the far end of a call, the most specific first; the same list as

@@ -590,14 +590,16 @@ GET /api/stats/queries
 --- TRACES ---
 
 GET /api/traces/{traceId}
-  All spans of a trace, ordered by startTimestamp then id, for the waterfall on the
+  The spans of a trace, ordered by startTimestamp then id, for the waterfall on the
   trace page. Session-gated, read-only; an unknown id returns an empty list, not 404.
   Spans are ingested via POST /v1/traces, retained by RetentionDays, and never archived.
   200: { "spans": [ { traceId, spanId, parentSpanId, name, kind, service, startTimestamp,
                       durationMs, statusCode, statusMessage, attributes, project,
-                      attributesOmitted } ] }
-  At most the first 5000 spans, with 16 MB of attributes between them. Past that the largest
-  attributes are left out: attributes is null and attributesOmitted true on those spans.
+                      attributesOmitted } ],
+         "hasMore": bool }
+  At most the first 5000 spans, and hasMore says when later ones were left out. They share 16 MB
+  of attributes; past that the largest are left out: attributes is null and attributesOmitted
+  true on those spans.
 
 GET /api/traces/{traceId}/events
   The trace's logs as the timeline draws them: the newest 1000, by id descending, hot and
