@@ -31,18 +31,18 @@ export function quote(value: string): string {
  * Equality clause for a value read from an event. SQLite never equates 1 with 'true' or 42 with
  * '42', so the literal keeps the type the value was sent with.
  */
-export function propertyEquals(property: string, value: string | number | boolean): string {
+export function propertyEquals(property: string, value: string | number | bigint | boolean): string {
   return `${property} = ${typeof value === 'string' ? quote(value) : bareLiteral(value)}`
 }
 
 /** False for a number too large for JSON.parse: it arrives as Infinity, and the query language
  *  would read that word as the name of a property. */
-export function hasLiteral(value: string | number | boolean): boolean {
+export function hasLiteral(value: string | number | bigint | boolean): boolean {
   return typeof value !== 'number' || Number.isFinite(value)
 }
 
 // the query language has no exponent, so 1e-7 is written out as 0.0000001
-function bareLiteral(value: number | boolean): string {
+function bareLiteral(value: number | bigint | boolean): string {
   const text = String(value)
   return typeof value === 'number' && text.includes('e')
     ? value.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 17 })

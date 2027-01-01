@@ -43,3 +43,12 @@ it('draws only the start of a very long message and column', () => {
   expect(container.innerHTML.length).toBeLessThan(10_000)
   expect(container.textContent).toContain('m'.repeat(1000))
 })
+
+it.each([
+  ['9007199254740993', '9007199254740993'],
+  ['{"Id":9007199254740993,"Name":"ada"}', '{"Id":9007199254740993,"Name":"ada"}'],
+])('shows the column value %s with every digit', (json, shown) => {
+  const container = renderRow('signed in', `{"User":${json}}`)
+
+  expect(container.querySelector(`[title='${shown}']`)?.textContent).toBe(shown)
+})

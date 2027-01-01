@@ -79,6 +79,8 @@ public sealed class EventEndpointsTests : IAsyncLifetime
     [InlineData("Value = '42'", "number as text")]
     [InlineData("Value = 0.0000001", "tiny number")]
     [InlineData("Value = 1000000000000000000000", "huge number")]
+    [InlineData("Value = 9007199254740993", "odd above 2^53")]
+    [InlineData("Value = 18446744073709551615", "above 2^63")]
     public async Task Query_LiteralMatchesOnlyItsOwnType(string filter, string expected)
     {
         var store = _factory.Services.GetRequiredService<IEventStore>();
@@ -90,6 +92,9 @@ public sealed class EventEndpointsTests : IAsyncLifetime
             Seed("2026-07-10T15:00:03.0000000Z", "Information", "number as text", """{"Value":"42"}""", null),
             Seed("2026-07-10T15:00:04.0000000Z", "Information", "tiny number", """{"Value":1e-7}""", null),
             Seed("2026-07-10T15:00:05.0000000Z", "Information", "huge number", """{"Value":1e21}""", null),
+            Seed("2026-07-10T15:00:06.0000000Z", "Information", "even above 2^53", """{"Value":9007199254740992}""", null),
+            Seed("2026-07-10T15:00:07.0000000Z", "Information", "odd above 2^53", """{"Value":9007199254740993}""", null),
+            Seed("2026-07-10T15:00:08.0000000Z", "Information", "above 2^63", """{"Value":18446744073709551615}""", null),
         ]);
 
         var page = await GetPage("/api/events?filter=" + Uri.EscapeDataString(filter));

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { LanguageProvider } from '../i18n'
 import { EventDetail } from './EventDetail'
 import type { Event } from '../types'
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   localStorage.clear()
 })
 
@@ -100,6 +101,28 @@ it.each([
   screen.getByRole('button', { name: 'Filter by UserId' }).click()
   expect(onFilter.mock.calls).toEqual([[filter], [filter]])
 })
+
+// a double holds no odd integer above 2^53, so JSON.parse turns this id into somebody else's
+it.each(['9007199254740993', '-9007199254740993', '9223372036854775807', '18446744073709551615'])(
+  'shows, copies and filters by the integer %s with every digit',
+  (digits) => {
+    const onFilter = vi.fn()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    renderDetail({ ...base, properties: `{"UserId":${digits},"Order":{"Ids":[${digits}]}}` }, { onFilter })
+
+    screen.getByRole('button', { name: `UserId: ${digits}` }).click()
+    const filterButton = screen.getByRole('button', { name: 'Filter by UserId' })
+    filterButton.click()
+    expect(onFilter.mock.calls).toEqual([[`UserId = ${digits}`], [`UserId = ${digits}`]])
+
+    within(filterButton.parentElement!).getByRole('button', { name: /copy/i }).click()
+    expect(writeText).toHaveBeenCalledWith(digits)
+
+    // the chip, the row and the nested value
+    expect(screen.getAllByText(digits)).toHaveLength(3)
+  },
+)
 
 // JSON.parse reads 1e400 as Infinity, which in a filter is the name of a property the sender may
 // have added as well

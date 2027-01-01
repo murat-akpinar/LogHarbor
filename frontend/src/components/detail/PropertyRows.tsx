@@ -11,7 +11,7 @@ interface PropertyRowsProps {
   onFilter?: (filter: string) => void
 }
 
-type Scalar = string | number | boolean | null
+type Scalar = string | number | bigint | boolean | null
 
 function isScalar(entry: [string, Json]): entry is [string, Scalar] {
   return entry[1] === null || typeof entry[1] !== 'object'

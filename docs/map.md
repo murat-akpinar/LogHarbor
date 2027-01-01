@@ -108,7 +108,8 @@ api/            one module per backend area (events, stats, signals, alerts, arc
 hooks/          React Query wrappers + UI state (useEventSearch, useLiveTail, useLiveRange,
                 useStats, useAuth, useAlerts, useSignals, useTrace, useUsers, useHealth, ...)
 lib/            pure functions, all unit-testable: filter/filterChips, dates/timeRange/timeAxis,
-                series/plotScale, levels, status, alerts/alertDurations, findings,
+                json (integers above 2^53), series/plotScale, levels, status,
+                alerts/alertDurations, findings,
                 stackTrace/exceptionLocation, operations, trace, bytes, duration, highlight,
                 archive, sendSnippets, suggestContext, serviceMap/serviceMapLayout
 components/           shared widgets (NavBar, FilterBar, EventRow, EventDetail, Histogram,

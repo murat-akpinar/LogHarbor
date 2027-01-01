@@ -1,13 +1,13 @@
 import { visibleText } from '../lib/visibleText'
 
-export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
+export type Json = string | number | bigint | boolean | null | Json[] | { [key: string]: Json }
 
 const KEY_CLASS = 'text-fg-muted'
 
 /** What the server writes where a property matched the redaction list (backend EventRedactor). */
 export const REDACTED = '[redacted]'
 
-function Primitive({ value }: { value: string | number | boolean | null }) {
+function Primitive({ value }: { value: string | number | bigint | boolean | null }) {
   if (value === null) {
     return <span className="text-fg-subtle">null</span>
   }

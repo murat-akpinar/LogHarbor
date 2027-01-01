@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { Event } from '../types'
 import { formatRelative, formatTimestamp } from '../lib/dates'
 import { exceptionLocation } from '../lib/exceptionLocation'
+import { parseJson } from '../lib/json'
 import { parseStackTrace } from '../lib/stackTrace'
 import { hasLiteral, propertyEquals } from '../lib/filter'
 import { escapeInvisible, visibleText } from '../lib/visibleText'
@@ -32,7 +33,7 @@ const LOOK_AROUND_MS = 2 * 60 * 1000
 function parseProperties(properties: string | null): Record<string, Json> {
   if (!properties) return {}
   try {
-    return JSON.parse(properties) as Record<string, Json>
+    return parseJson(properties) as Record<string, Json>
   } catch {
     return {}
   }
