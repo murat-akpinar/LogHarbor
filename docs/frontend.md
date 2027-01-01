@@ -545,8 +545,9 @@ exception rows don't (no @ExceptionType builtin). A route row the server folded
 (operation.folded — the {id} in it is the server's, not the app's) deep-links with
 `Path like '/api/orders/%' and not Path like '%/%/%/%/%'` instead of `=`, because no event
 carries the folded text and % alone runs on into /api/orders/7/items. A sibling such as
-/api/orders/new still matches. A route logged without a verb asks for `Method = null`;
-lib/operations.ts builds both forms.
+/api/orders/new still matches. A route logged without a verb asks for
+`Method = null and StatusCode >= 400`, because without a verb the server counts only failures
+as the route's traffic; lib/operations.ts builds both forms.
 Section "Services & users": Service health (per-service error %, -> Services) and
 Users (top UserId values by event count, -> Users); rows deep-link to filtered Events.
 Heatmap: hour-of-day x day-of-week density grid (/api/stats/heatmap, UTC),

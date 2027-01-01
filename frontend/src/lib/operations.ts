@@ -1,5 +1,6 @@
 import type { OperationOverview } from '../types'
 import { quote } from './filter'
+import { STATUS_PROPERTY } from './status'
 
 /** What the server groups routes by unless a page overrides it. Serilog's ASP.NET middleware
  *  writes RequestPath/RequestMethod and OTel writes http.route, so this is only a default. */
@@ -40,6 +41,8 @@ export function operationFilter(
   ]
   // null and not Has(): a verb sent as null was counted here too, and Has() calls that present
   clauses.push(`${methodProperty} = ${operation.method == null ? 'null' : quote(operation.method)}`)
+  // without a verb only a failure is the route's traffic; the server leaves the rest to its template
+  if (operation.method == null) clauses.push(`${STATUS_PROPERTY} >= 400`)
   return clauses.join(' and ')
 }
 

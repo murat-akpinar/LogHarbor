@@ -14,7 +14,7 @@ public class FindingFiltersTests
 
     [Theory]
     [InlineData("/articles", "GET", false, "Path = '/articles' and Method = 'GET'")]
-    [InlineData("/articles", null, false, "Path = '/articles' and Method = null")]
+    [InlineData("/articles", null, false, "Path = '/articles' and Method = null and StatusCode >= 400")]
     [InlineData("/api/orders/{id}", "GET", true,
         "Path like '/api/orders/%' and not Path like '%/%/%/%/%' and Method = 'GET'")]
     public void ARouteIsNotTheDeeperPathsNorTheOtherVerbs(string route, string? method, bool folded, string expected) =>

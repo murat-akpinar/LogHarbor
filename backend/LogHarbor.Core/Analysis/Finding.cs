@@ -62,6 +62,10 @@ public sealed record Finding(
 /// duplication moves here so a finding's deep link cannot drift from the row it came from.</summary>
 public static class FindingFilters
 {
+    /// <summary>What the route grouping reads a failed request's code from, matching the stats
+    /// endpoints' own default.</summary>
+    internal const string StatusProperty = "StatusCode";
+
     /// <summary>Quotes a value as a filter string literal, doubling embedded quotes.</summary>
     public static string Quote(string value) => $"'{value.Replace("'", "''")}'";
 
@@ -96,7 +100,10 @@ public static class FindingFilters
                 + $" and not {routeProperty} like {Quote(DeeperThan(route))}"
             : $"{routeProperty} = {Quote(route)}";
         // null and not Has(): a verb sent as null was counted here too, and Has() calls that present
-        return $"{clause} and {methodProperty} = {(method is null ? "null" : Quote(method))}";
+        // without a verb only a failure is the route's traffic; the grouping leaves the rest to its template
+        return method is null
+            ? $"{clause} and {methodProperty} = null and {StatusProperty} >= 400"
+            : $"{clause} and {methodProperty} = {Quote(method)}";
     }
 
     /// <summary>Matches any path with more slashes than this one.</summary>

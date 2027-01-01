@@ -22,7 +22,9 @@ it('filters a route row by the properties it was grouped on', () => {
 })
 
 it('asks for no verb when the events did not carry one, or GET and POST of the route come along', () => {
-  expect(operationFilter(op({ method: null }))).toBe("Path = '/articles' and Method = null")
+  expect(operationFilter(op({ method: null }))).toBe(
+    "Path = '/articles' and Method = null and StatusCode >= 400",
+  )
 })
 
 it('falls back to the template for a group that is not a route', () => {

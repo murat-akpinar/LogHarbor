@@ -291,6 +291,40 @@ public sealed class StatsEndpointsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // a line with a path and no verb is the route's traffic only when it failed; the remarks about
+    // the same path stay with their template, so the row's filter must leave them out as well
+    [Fact]
+    public async Task Operations_ARouteWithoutAVerb_OpensAsManyEventsAsItCounts()
+    {
+        // 2026-07-06: a day the shared seeds never touch
+        var store = _factory.Services.GetRequiredService<IEventStore>();
+        Event At(int second, string properties) => new(
+            0, $"2026-07-06T10:00:0{second}.0000000Z", "Information", "m", "Line {Path}", properties, null,
+            $"2026-07-06T10:00:0{second}.0000000Z");
+        await store.WriteBatchAsync(
+        [
+            At(0, """{"Path":"/verbless/7","StatusCode":502}"""),
+            At(1, """{"Path":"/verbless/8","StatusCode":404}"""),
+            At(2, """{"Path":"/verbless/7","StatusCode":200}"""),
+            At(3, """{"Path":"/verbless/7"}"""),
+            At(4, """{"Path":"/verbless/7","Method":"GET","StatusCode":500}"""),
+        ]);
+        const string range = "from=2026-07-06T10:00:00Z&to=2026-07-06T11:00:00Z";
+
+        var page = await _client.GetFromJsonAsync<JsonElement>($"/api/stats/operations?{range}");
+        var row = page.GetProperty("operations").EnumerateArray()
+            .Single(r => r.GetProperty("route").GetString() == "/verbless/{id}"
+                && r.GetProperty("method").ValueKind == JsonValueKind.Null);
+        Assert.Equal(2, row.GetProperty("total").GetInt64());
+
+        var filter = LogHarbor.Core.Analysis.FindingFilters.Operation(
+            "Line {Path}", "/verbless/{id}", null, folded: true, "Path", "Method");
+        var opened = await _client.GetFromJsonAsync<JsonElement>(
+            $"/api/events?{range}&filter={Uri.EscapeDataString(filter)}");
+
+        Assert.Equal(2, opened.GetProperty("events").GetArrayLength());
+    }
+
     [Fact]
     public async Task Queries_GroupsBySqlText_WithDurations()
     {

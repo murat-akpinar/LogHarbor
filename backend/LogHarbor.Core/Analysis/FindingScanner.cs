@@ -186,7 +186,7 @@ public sealed class FindingScanner
         CancellationToken cancellationToken)
     {
         var window = await _events.GetOperationOverviewAsync(
-            null, fromUtc, toUtc, routeProperty, methodProperty, StatusProperty, GroupLimit,
+            null, fromUtc, toUtc, routeProperty, methodProperty, FindingFilters.StatusProperty, GroupLimit,
             cancellationToken: cancellationToken);
         var candidates = window.Where(op => op.Total >= RouteMinRequests && op.ErrorCount > 0).ToList();
         if (candidates.Count == 0)
@@ -195,7 +195,7 @@ public sealed class FindingScanner
         }
 
         var baseline = (await _events.GetOperationOverviewAsync(
-                null, baselineFromUtc, baselineToUtc, routeProperty, methodProperty, StatusProperty, GroupLimit,
+                null, baselineFromUtc, baselineToUtc, routeProperty, methodProperty, FindingFilters.StatusProperty, GroupLimit,
                 cancellationToken: cancellationToken))
             .ToDictionary(op => op.Template);
 
@@ -269,8 +269,4 @@ public sealed class FindingScanner
             Baseline: Math.Round(op.BaselineP95),
             Count: op.Count));
     }
-
-    /// <summary>What the route grouping reads a failed request's code from, matching the stats
-    /// endpoints' own default.</summary>
-    private const string StatusProperty = "StatusCode";
 }
