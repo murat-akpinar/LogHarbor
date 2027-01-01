@@ -7,10 +7,12 @@ public sealed record TrafficTotals(long Total, long Failed, double? P95Ms);
 
 public sealed record TrafficBucket(string Start, long Total, long Failed, double? P95Ms);
 
-/// <summary>External: seen only from the caller's side. Column: steps from the entry.</summary>
-public sealed record TrafficStop(string Name, bool External, int Column, long Calls, long Failed);
+/// <summary>External: seen only from the caller's side. Column: steps from the entry. Recovered: some
+/// of the calls failed, but not lately, and they have worked since.</summary>
+public sealed record TrafficStop(
+    string Name, bool External, int Column, long Calls, long Failed, bool Recovered = false);
 
-public sealed record TrafficLink(string From, string To, long Calls, long Failed);
+public sealed record TrafficLink(string From, string To, long Calls, long Failed, bool Recovered = false);
 
 /// <summary>Failed when any call of the request over this link did, as on the map.</summary>
 public sealed record TrafficHop(string From, string To, bool Failed);
@@ -53,6 +55,10 @@ public static class TrafficSummarizer
     private const int MaxRecent = 20;
     private const int MaxHops = 20;
 
+    /// <summary>How long calls have to go without a failure before they count as recovered: one
+    /// success between two failures is not the end of an outage. As long as the service board waits.</summary>
+    private static readonly TimeSpan RecoveredAfter = TimeSpan.FromMinutes(5);
+
     /// <summary>One arrival at a stop. From is null where the request entered.</summary>
     private sealed record Call(string? From, string To, bool External, int Column, string Start, bool Failed);
 
@@ -77,7 +83,10 @@ public static class TrafficSummarizer
             .ToList();
         var inProject = project is null ? requests : requests.Where(request => request.Touched(project)).ToList();
         var shown = stop is null ? inProject : inProject.Where(request => request.PassedThrough(stop)).ToList();
-        var map = BuildMap(shown);
+        // judged against the end of the window, like the service board, so an old window reads as
+        // things stood then; in one shorter than the wait no failure is old
+        var lately = to - read.From > RecoveredAfter ? to - RecoveredAfter : read.From;
+        var map = BuildMap(shown, ClefParser.FormatTimestamp(lately));
 
         return new TrafficSummary(
             ClefParser.FormatTimestamp(read.From),
@@ -177,11 +186,12 @@ public static class TrafficSummarizer
             .Order(StringComparer.Ordinal)
             .ToList();
 
-    private static (List<TrafficStop> Stops, List<TrafficLink> Links)? BuildMap(List<Request> requests)
+    private static (List<TrafficStop> Stops, List<TrafficLink> Links)? BuildMap(List<Request> requests, string lately)
     {
         var stops = new Dictionary<string, TrafficStop>();
         var links = new Dictionary<(string From, string To), TrafficLink>();
-        foreach (var call in requests.SelectMany(request => request.Calls))
+        var calls = requests.SelectMany(request => request.Calls).ToList();
+        foreach (var call in calls)
         {
             var failed = call.Failed ? 1 : 0;
             var stop = stops.GetValueOrDefault(call.To) ?? new TrafficStop(call.To, true, 0, 0, 0);
@@ -202,7 +212,21 @@ public static class TrafficSummarizer
                 return null;
             }
         }
-        return (stops.Values.ToList(), links.Values.ToList());
+
+        var arrivals = calls.ToLookup(call => call.To);
+        var crossings = calls.ToLookup(call => (call.From, call.To));
+        return (
+            stops.Values.Select(stop => stop with { Recovered = HasRecovered(arrivals[stop.Name], lately) }).ToList(),
+            links.Values.Select(link => link with { Recovered = HasRecovered(crossings[(link.From, link.To)], lately) })
+                .ToList());
+    }
+
+    private static bool HasRecovered(IEnumerable<Call> calls, string lately)
+    {
+        var lastFailure = calls.Where(call => call.Failed).Select(call => call.Start).Max(StringComparer.Ordinal);
+        return lastFailure is not null
+            && string.CompareOrdinal(lastFailure, lately) < 0
+            && calls.Any(call => !call.Failed && string.CompareOrdinal(call.Start, lastFailure) > 0);
     }
 
     private static TrafficTotals Total(List<Request> requests) =>

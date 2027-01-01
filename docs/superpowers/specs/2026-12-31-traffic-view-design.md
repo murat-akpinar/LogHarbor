@@ -22,7 +22,10 @@ range and Live are the app's shared ones, not a second pair with its own default
 
 - A **request** is one trace. It belongs to the window its entry span started in, and its
   duration, name and failure are the entry span's. A failed call the request recovered from
-  is red on the map and does not make the request failed.
+  counts on the map and does not make the request failed.
+- **Red means failing now**, as of the end of the window: a call failed in its last 5 minutes, or
+  nothing has worked since the last failure. Otherwise an outage that ended half an hour ago
+  looked like one still going on. What recovered is marked ↺ and keeps its count of failures.
 - A **stop** follows the trace map's rules (`frontend/src/lib/serviceMap.ts`): a service that
   reported a span, or the far end of an outgoing call nothing answered.
 - A stop's and a link's calls are arrivals: a service's internal spans are not calls to it.

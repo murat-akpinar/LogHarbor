@@ -195,6 +195,8 @@ export interface TrafficStop {
   column: number
   calls: number
   failed: number
+  /** Some calls failed, but not lately, and they have worked since. */
+  recovered: boolean
 }
 
 export interface TrafficLink {
@@ -202,6 +204,7 @@ export interface TrafficLink {
   to: string
   calls: number
   failed: number
+  recovered: boolean
 }
 
 /** One traced request; hops are the links it went over, in the order it reached them. */

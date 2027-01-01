@@ -348,8 +348,8 @@ service: green up, red down, amber unhealthy or no heartbeat, grey "the probe co
 Click one to read that service's whole up/down timeline in Events. No probe, no board.
 
 The **Traffic** tab shows every request that sends OpenTelemetry traces on one live map: requests
-per minute, failed share and p95 above it, the latest requests below. Busy calls are thick, failed
-ones red, and new requests travel the lines, stopping short in red where a call failed. Pick an application, or click its box, to see only the
+per minute, failed share and p95 above it, the latest requests below. Busy calls are thick, failing
+ones red until they have worked for five minutes (then marked ↺), and new requests travel the lines, stopping short in red where a call failed. Pick an application, or click its box, to see only the
 requests that pass through it; click a request to replay it. A legend under the map explains the
 colours: only red means trouble, the others tell applications apart.
 

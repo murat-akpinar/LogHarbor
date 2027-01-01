@@ -354,6 +354,9 @@ GET /api/stats/traffic
   Two projects with a service of the same name share one stop until one of them is chosen.
   calls are arrivals at a stop; a service's internal spans are not counted. external: named
   only by its caller (peer.service, db.system.name, db.system, messaging.system).
+  recovered: some calls failed, the last of them more than 5 minutes before `to`, and a call has
+  worked since. False while none failed, and while nothing has worked since the last failure.
+  In a window of 5 minutes or less it is always false.
   Limits: the newest 20,000 spans are read, those of the project alone when one is chosen, so
   a busy project does not shorten a quiet one's window. Past that truncated is true and `from` is later
   than asked for; requests before it are left out whole, so a rate must divide by from..to
@@ -364,8 +367,8 @@ GET /api/stats/traffic
   200: { "from", "to", "truncated", "projects": [ string ], "applications": [ string ],
          "requests": { total, failed, p95Ms },
          "buckets": [ { start, total, failed, p95Ms } ],
-         "stops": [ { name, external, column, calls, failed } ],
-         "links": [ { from, to, calls, failed } ], "mapTooLarge",
+         "stops": [ { name, external, column, calls, failed, recovered } ],
+         "links": [ { from, to, calls, failed, recovered } ], "mapTooLarge",
          "recent": [ { traceId, start, name, service, durationMs, failed,
                        hops: [ { from, to, failed } ] } ] }
 

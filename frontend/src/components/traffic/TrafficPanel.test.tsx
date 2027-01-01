@@ -30,13 +30,13 @@ const traffic = (over: Partial<Traffic> = {}): Traffic => ({
   requests: { total: 40, failed: 1, p95Ms: 387 },
   buckets: [{ start: '2026-07-24T00:00:00.0000000Z', total: 40, failed: 1, p95Ms: 387 }],
   stops: [
-    { name: 'gateway', external: false, column: 0, calls: 40, failed: 0 },
-    { name: 'payments', external: false, column: 1, calls: 40, failed: 0 },
-    { name: 'stripe', external: true, column: 2, calls: 10, failed: 3 },
+    { name: 'gateway', external: false, column: 0, calls: 40, failed: 0, recovered: false },
+    { name: 'payments', external: false, column: 1, calls: 40, failed: 0, recovered: false },
+    { name: 'stripe', external: true, column: 2, calls: 10, failed: 3, recovered: false },
   ],
   links: [
-    { from: 'gateway', to: 'payments', calls: 40, failed: 0 },
-    { from: 'payments', to: 'stripe', calls: 10, failed: 3 },
+    { from: 'gateway', to: 'payments', calls: 40, failed: 0, recovered: false },
+    { from: 'payments', to: 'stripe', calls: 10, failed: 3, recovered: false },
   ],
   mapTooLarge: false,
   recent: [request('aa')],
@@ -115,6 +115,23 @@ it('draws busy calls thicker and failed ones in red', async () => {
   expect(line('gateway payments').getAttribute('data-failed')).toBe('false')
   expect(line('payments stripe').getAttribute('stroke')).toBe('var(--color-level-error)')
   expect(screen.getByRole('button', { name: 'stripe: 10 calls, 3 failed' }).textContent).toContain('✕ stripe')
+})
+
+it('shows what failed earlier and works again in its own colour, with a mark and words', async () => {
+  const { stops, links } = traffic()
+  vi.mocked(getTraffic).mockResolvedValue(traffic({
+    stops: stops.map((stop) => ({ ...stop, recovered: stop.name === 'stripe' })),
+    links: links.map((link) => ({ ...link, recovered: link.to === 'stripe' })),
+  }))
+  const { container } = open()
+
+  const box = await screen.findByRole('button', { name: 'stripe: 10 calls, 3 failed, working again' })
+  expect(box.querySelector('text')!.textContent).toBe('↺ stripe')
+  expect(box.querySelector('rect')!.getAttribute('stroke')).not.toBe('var(--color-level-error)')
+  const line = container.querySelector('[data-link="payments stripe"]')!
+  expect(line.getAttribute('stroke')).not.toBe('var(--color-level-error)')
+  expect(line.getAttribute('data-failed')).toBe('false')
+  expect(line.textContent).toBe('payments → stripe: 10 calls, 3 failed, working again')
 })
 
 it('chooses an application from its box, by mouse or keyboard, and lets it go again', async () => {
@@ -235,7 +252,8 @@ it('says what the colours and lines of the map mean', async () => {
 
   const legend = await screen.findByRole('list', { name: 'What the map shows' })
   expect([...legend.children].map((item) => item.textContent)).toEqual([
-    'Red: at least one call failed',
+    'Red: calls are failing',
+    '↺: failed earlier in this range, works again',
     'Other colours: tell applications apart',
     'Thicker line: more calls',
     'Dashed box: outside system, sends no traces',

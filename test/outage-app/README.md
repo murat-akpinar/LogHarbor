@@ -10,6 +10,8 @@ postgres. Both are stopped in turn, by the clock, for 45 seconds each:
 | :00, :10, :20 … | redis | goes on without its cache, answers 200 | Warning; `shop-redis` red on the map, the request itself not failed |
 | :05, :15, :25 … | postgres | answers 500 | Error with an exception; `shop` and `shop-db` red, failed share up |
 
+Red turns into ↺ once calls have worked for five minutes, about when the other one goes down.
+
 Look at Services → Traffic with the application `shop`, or at Events with `Service = 'shop'`.
 Every event also carries `Source = 'outage-app'`.
 

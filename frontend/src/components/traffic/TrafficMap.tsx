@@ -50,6 +50,8 @@ function Arrivals({ requests, routes }: { requests: TrafficRequest[]; routes: Ro
   )
 }
 
+const isFailing = ({ failed, recovered }: { failed: number; recovered: boolean }) => failed > 0 && !recovered
+
 function StopButton({ stop, label, color, point, chosen, onToggle }: {
   stop: TrafficStop
   label: string
@@ -74,7 +76,15 @@ function StopButton({ stop, label, color, point, chosen, onToggle }: {
       className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-fg"
     >
       <title>{label}</title>
-      <StopFrame name={stop.name} external={stop.external} color={color} failed={stop.failed > 0} strong={chosen} point={point} />
+      <StopFrame
+        name={stop.name}
+        external={stop.external}
+        color={color}
+        failed={isFailing(stop)}
+        recovered={stop.recovered}
+        strong={chosen}
+        point={point}
+      />
     </g>
   )
 }
@@ -84,8 +94,8 @@ export function TrafficMap({ stops, links, arrived, colorOf, chosen, onChoose }:
   const { t, lang } = useI18n()
   const { at, routes, width, height } = useMemo(() => layoutServiceMap({ stops, links }), [stops, links])
   const busiest = Math.max(1, ...links.map((link) => link.calls))
-  const describe = (name: string, { calls, failed }: { calls: number; failed: number }) =>
-    t.traffic.calls(name, calls.toLocaleString(lang), failed.toLocaleString(lang))
+  const describe = (name: string, { calls, failed, recovered }: { calls: number; failed: number; recovered: boolean }) =>
+    t.traffic.calls(name, calls.toLocaleString(lang), failed.toLocaleString(lang), recovered)
 
   return (
     <div className="overflow-x-auto rounded-well bg-surface-inset">
@@ -100,10 +110,10 @@ export function TrafficMap({ stops, links, arrived, colorOf, chosen, onChoose }:
           <path
             key={linkKey(link)}
             data-link={`${link.from} ${link.to}`}
-            data-failed={link.failed > 0}
+            data-failed={isFailing(link)}
             d={routePath(routes.get(linkKey(link))!)}
             fill="none"
-            stroke={link.failed > 0 ? FAILED : colorOf(link.from)}
+            stroke={isFailing(link) ? FAILED : colorOf(link.from)}
             strokeWidth={MIN_WIDTH + (MAX_WIDTH - MIN_WIDTH) * (link.calls / busiest)}
             strokeLinecap="round"
             opacity={0.7}

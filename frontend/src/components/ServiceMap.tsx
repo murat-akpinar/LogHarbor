@@ -56,17 +56,20 @@ function LinkLine({ link, color, route, atMs }: {
 }
 
 /** The box itself, the same on the map of one trace and on the map of all traffic. */
-export function StopFrame({ name, external, color, failed, strong, point }: {
+export function StopFrame({ name, external, color, failed, recovered = false, strong, point }: {
   name: string
   external: boolean
   color: string
   failed: boolean
+  /** Failed earlier and works again. */
+  recovered?: boolean
   /** The one being visited, or the one chosen. */
   strong: boolean
   point: Point
 }) {
   const stroke = failed ? FAILED : color
   const label = name.length > MAX_LABEL ? `${name.slice(0, MAX_LABEL - 1)}…` : name
+  const mark = failed ? '✕ ' : recovered ? '↺ ' : ''
   return (
     <>
       <rect
@@ -88,7 +91,7 @@ export function StopFrame({ name, external, color, failed, strong, point }: {
         dominantBaseline="central"
         className="fill-fg font-mono text-[11px]"
       >
-        {failed ? `✕ ${label}` : label}
+        {mark + label}
       </text>
     </>
   )

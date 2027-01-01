@@ -549,7 +549,9 @@ superpowers/specs/2026-12-31-traffic-view-design.md.
   * Three StatTiles: requests/min, failed %, p95. The rate divides by the window the server
     answered for, which is shorter than the one asked for when `truncated`.
   * TrafficMap draws with the trace map's layout and boxes (lib/serviceMapLayout.ts,
-    StopFrame). Thickness is calls relative to the busiest link; red means any call failed.
+    StopFrame). Thickness is calls relative to the busiest link; red means calls are
+    failing. What failed earlier and has `recovered` (docs/api.md) keeps its own colour; its box is
+    marked ↺ and the tooltips say so.
     Colours go by the application list, so they differ from the ones inside a single trace.
     MapLegend under it says so in words: only red is a judgement.
   * While Live is on, a request that was not in the previous answer travels its hops as a dot

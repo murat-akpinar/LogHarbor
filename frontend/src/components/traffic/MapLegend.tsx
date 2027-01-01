@@ -27,6 +27,8 @@ export function MapLegend() {
   return (
     <ul aria-label={t.traffic.legend} className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-muted">
       <Item sample={box(1, 22, FAILED)}>{t.traffic.legendFailed}</Item>
+      {/* the mark is text on the map too, so it needs no drawn sample */}
+      <li>{t.traffic.legendRecovered}</li>
       <Item sample={<>{box(1, 9, STOP_COLORS[0])}{box(14, 9, STOP_COLORS[1])}</>}>{t.traffic.legendColors}</Item>
       <Item sample={<path d="M1 6H23" stroke={NEUTRAL} strokeWidth={5} strokeLinecap="round" />}>
         {t.traffic.legendThick}

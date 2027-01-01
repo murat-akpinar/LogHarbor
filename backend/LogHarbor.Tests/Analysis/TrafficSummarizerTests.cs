@@ -76,6 +76,63 @@ public sealed class TrafficSummarizerTests
         Assert.Equal(new TrafficLink("gateway", "stripe", 2, 1), Assert.Single(summary.Links));
     }
 
+    /// <summary>One call to the directory per given second of the ten minutes; a minus sign fails it.</summary>
+    private static TrafficSummary DirectoryCalls(params int[] seconds) => Summarize(null,
+        [.. seconds.SelectMany((at, i) => new[]
+        {
+            Call($"t{i}", "1", null, "api", Math.Abs(at)),
+            Call($"t{i}", "2", "1", "directory", Math.Abs(at), failed: at < 0),
+        })]);
+
+    [Theory]
+    // the window ends at 600 s, so a failure is old once it started before 300 s
+    [InlineData(true, -60, 120, 590)]
+    [InlineData(true, -299, 301)]
+    [InlineData(false, -300, 301, 590)]
+    [InlineData(false, 10, -500, 590)]
+    // nothing has worked since, however long ago that was
+    [InlineData(false, 10, -60)]
+    [InlineData(false, -60, 120, -130)]
+    // never failed, so there is nothing to recover from
+    [InlineData(false, 10, 590)]
+    public void AStopAndItsLink_HaveRecovered_OnceCallsWorkAndTheLastFailureIsOld(bool recovered, params int[] seconds)
+    {
+        var summary = DirectoryCalls(seconds);
+
+        Assert.Equal(recovered, Assert.Single(summary.Links).Recovered);
+        Assert.Equal(recovered, summary.Stops.Single(stop => stop.Name == "directory").Recovered);
+        Assert.False(summary.Stops.Single(stop => stop.Name == "api").Recovered);
+    }
+
+    [Fact]
+    public void ALinkStillFailing_IsNotHiddenByAnotherCallersSuccess()
+    {
+        var summary = Summarize(null,
+            Call("a", "1", null, "web", at: 60), Call("a", "2", "1", "directory", at: 60, failed: true),
+            Call("b", "1", null, "api", at: 60), Call("b", "2", "1", "directory", at: 60, failed: true),
+            Call("c", "1", null, "api", at: 400), Call("c", "2", "1", "directory", at: 400));
+
+        Assert.False(summary.Links.Single(link => link.From == "web").Recovered);
+        Assert.True(summary.Links.Single(link => link.From == "api").Recovered);
+        Assert.True(summary.Stops.Single(stop => stop.Name == "directory").Recovered);
+    }
+
+    [Fact]
+    public void AWindowShorterThanTheWait_KeepsEveryFailureRed_EvenAtTheStartOfTime()
+    {
+        var from = DateTimeOffset.MinValue;
+        static string At(int second) => $"0001-01-01T00:00:{second:00}.0000000Z";
+        TrafficSpan[] spans =
+        [
+            new("a", "1", null, "op", "api", null, At(1), 1, true, null),
+            new("b", "1", null, "op", "api", null, At(2), 1, false, null),
+        ];
+
+        var summary = TrafficSummarizer.Summarize(new TrafficSpans(spans, from, false, []), from.AddMinutes(1), null, null, 10);
+
+        Assert.False(Assert.Single(summary.Stops).Recovered);
+    }
+
     [Fact]
     public void CountsRequestsPerBucket_AndRanksTheirDurations()
     {
