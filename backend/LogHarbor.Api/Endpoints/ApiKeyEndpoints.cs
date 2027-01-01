@@ -15,14 +15,11 @@ public static class ApiKeyEndpoints
 
         group.MapPost("/", async (CreateApiKeyRequest request, IApiKeyStore store, CancellationToken cancellationToken) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Title))
+            if (Titles.Validate(request.Title, out var title) is { } titleError)
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]>
-                {
-                    ["title"] = ["Title is required."],
-                });
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = [titleError] });
             }
-            var created = await store.CreateAsync(request.Title.Trim(), cancellationToken);
+            var created = await store.CreateAsync(title, cancellationToken);
             return Results.Created($"/api/apikeys/{created.Id}", created);
         });
 

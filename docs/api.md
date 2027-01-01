@@ -167,6 +167,12 @@ GET /api/search/suggest
 
 --- SIGNALS ---
 
+The title of a signal, an alert rule and an API key follows one rule: control and format
+characters (zero-width and direction marks among them) and line and paragraph separators are
+removed before it is stored, and what is left must be 1 to 200 characters, otherwise 400 on
+`title`. Most emoji count as two, since the length is in UTF-16 units. Titles stored before this rule stay as they are until
+their row is next saved.
+
 GET    /api/signals              200: [Signal]
 POST   /api/signals              body { title, filter }  201: Signal | 400 invalid filter
 PUT    /api/signals/{id}         body { title, filter }  200: Signal | 404

@@ -49,7 +49,7 @@ public static class AlertEndpoints
 
         group.MapPost("/", async (AlertRequest request, IAlertStore store, CancellationToken cancellationToken) =>
         {
-            var validationError = Validate(request);
+            var validationError = Validate(request, out var title);
             if (validationError is not null)
             {
                 return validationError;
@@ -57,7 +57,7 @@ public static class AlertEndpoints
             try
             {
                 var created = await store.CreateAsync(
-                    request.Title!.Trim(), request.SignalId, Trimmed(request.Filter), request.ThresholdCount ?? 0,
+                    title, request.SignalId, Trimmed(request.Filter), request.ThresholdCount ?? 0,
                     request.WindowMinutes!.Value, request.WebhookUrl!, request.IsEnabled ?? true,
                     request.PayloadFormat ?? "generic", request.Condition ?? "at-least", cancellationToken);
                 return Results.Created($"/api/alerts/{created.Id}", created);
@@ -75,7 +75,7 @@ public static class AlertEndpoints
         group.MapPut("/{id:long}", async (
             long id, AlertRequest request, IAlertStore store, CancellationToken cancellationToken) =>
         {
-            var validationError = Validate(request);
+            var validationError = Validate(request, out var title);
             if (validationError is not null)
             {
                 return validationError;
@@ -83,7 +83,7 @@ public static class AlertEndpoints
             try
             {
                 var updated = await store.UpdateAsync(
-                    id, request.Title!.Trim(), request.SignalId, Trimmed(request.Filter), request.ThresholdCount ?? 0,
+                    id, title, request.SignalId, Trimmed(request.Filter), request.ThresholdCount ?? 0,
                     request.WindowMinutes!.Value, request.WebhookUrl!, request.IsEnabled ?? true,
                     request.PayloadFormat ?? "generic", request.Condition ?? "at-least", cancellationToken);
                 return updated is not null
@@ -155,12 +155,12 @@ public static class AlertEndpoints
             ? $"{parsed.Scheme}://{parsed.Authority}/…"
             : "…";
 
-    private static IResult? Validate(AlertRequest request)
+    private static IResult? Validate(AlertRequest request, out string title)
     {
         var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(request.Title))
+        if (Titles.Validate(request.Title, out title) is { } titleError)
         {
-            errors["title"] = ["Title is required."];
+            errors["title"] = [titleError];
         }
         ValidateCondition(request, errors);
         var condition = request.Condition ?? "at-least";

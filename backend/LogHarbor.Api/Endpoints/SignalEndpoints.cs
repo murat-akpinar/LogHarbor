@@ -69,12 +69,12 @@ public static class SignalEndpoints
 
     private static IResult? Validate(SignalRequest request, out string title, out string filter)
     {
-        title = request.Title?.Trim() ?? "";
+        var titleError = Titles.Validate(request.Title, out title);
         filter = request.Filter?.Trim() ?? "";
 
-        if (title.Length == 0)
+        if (titleError is not null)
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = ["Title is required."] });
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["title"] = [titleError] });
         }
         if (filter.Length == 0)
         {
