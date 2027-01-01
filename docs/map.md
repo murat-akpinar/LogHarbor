@@ -135,7 +135,7 @@ test/                    test tooling, not shipped: traffic-sim, outage-app, ano
                          db-query-sim, perf-check, readme-tour (gif), ldap_test, scripts
 docker-compose.yml       single service, one volume at data/
 Dockerfile               frontend build + backend publish into one image
-UI/, images/             screenshots used by README
+UI/, images/             screenshots and the video used by README
 
 --- WHICH DOC ANSWERS WHICH QUESTION ---
 

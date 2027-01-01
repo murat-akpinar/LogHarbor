@@ -1,6 +1,7 @@
 # readme-tour
 
-Records `images/logharbor-tour.gif`, the animation at the top of the README: Dashboard →
+Records `images/logharbor-tour.gif`, a short screen recording. The README shows
+`images/logharbor-promo.mp4` instead, so the gif is not committed. It covers Dashboard →
 Events → Errors → Performance, driven through the real nav links.
 
 It borrows Playwright and the event seeder from [`../perf-check`](../perf-check), so install
@@ -18,7 +19,7 @@ node tour.mjs --url http://192.168.1.131:5000 --pass '...'    # a running instan
 node tour.mjs --keep-video                        # leave the webm in .work/ to inspect
 ```
 
-Either way it overwrites `images/logharbor-tour.gif` in place. Encoding needs **ffmpeg** on
+Either way it writes `images/logharbor-tour.gif` in place. Encoding needs **ffmpeg** on
 PATH and **npx** (for gifsicle); with neither, the webm is kept and the path printed.
 
 ## What it does that is not obvious

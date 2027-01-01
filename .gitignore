@@ -24,6 +24,9 @@ rules.md
 todo.md
 .superpowers
 
+# promo video workspace (screenshots, Remotion project, renders)
+logharbor-promo/
+
 # anomaly test harness runtime files
 test/anomaly-test/.state
 test/anomaly-test/webhook.log
