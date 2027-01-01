@@ -4,6 +4,8 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { LanguageProvider } from '../i18n'
 import { EventDetail } from './EventDetail'
 import type { Event } from '../types'
+import { en } from '../i18n/en'
+import { tr } from '../i18n/tr'
 
 afterEach(() => {
   cleanup()
@@ -245,4 +247,25 @@ it('shows a hostile event without its invisible characters, and filters by the e
 
   screen.getByRole('button', { name: 'Service: checkout' }).click()
   expect(onFilter).toHaveBeenCalledWith("Service = 'che\u202Eckout'")
+})
+
+it.each([
+  ['{"StatusCode":402}', 'Payment required'],
+  ['{"StatusCode":"503"}', 'Service unavailable'],
+])('says what a failing status code means: %s', (properties, meaning) => {
+  renderDetail({ ...base, properties })
+  expect(screen.getByText(meaning)).toBeDefined()
+})
+
+it.each(['{"StatusCode":200}', '{"StatusCode":477}', '{"StatusCode":"toString"}', '{"StatusCode":"[redacted]"}'])(
+  'adds no meaning to a status code that did not fail or is not known: %s',
+  (properties) => {
+    renderDetail({ ...base, properties })
+    const chip = screen.getByRole('button', { name: /^StatusCode: / })
+    expect(chip.parentElement!.textContent).toBe(chip.textContent)
+  },
+)
+
+it('explains the same status codes in both languages', () => {
+  expect(Object.keys(tr.detail.statusMeaning)).toEqual(Object.keys(en.detail.statusMeaning))
 })

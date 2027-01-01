@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import type { Event } from '../types'
 import { formatRelative, formatTimestamp } from '../lib/dates'
@@ -7,6 +8,7 @@ import { parseStackTrace } from '../lib/stackTrace'
 import { hasLiteral, propertyEquals } from '../lib/filter'
 import { escapeInvisible, visibleText } from '../lib/visibleText'
 import { LEVEL_HEX } from '../lib/levels'
+import { STATUS_PROPERTY } from '../lib/status'
 import { useI18n } from '../i18n'
 import { Button } from './ui/Button'
 import { Panel } from './ui/Panel'
@@ -210,20 +212,24 @@ export function EventDetail({
         </Panel>
 
         {chips.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
             {chips.map(({ key, value, text, redacted, filterable }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => onFilter?.(propertyEquals(key, value))}
-                disabled={!onFilter || !filterable}
-                aria-label={`${key}: ${visibleText(text)}`}
-                title={onFilter && filterable ? t.detail.filterBy(key) : undefined}
-                className="rounded-full border border-border bg-surface-inset px-2 py-0.5 font-mono text-xs transition-all duration-200 enabled:hover:border-accent/40 enabled:hover:bg-accent/10 enabled:hover:text-accent"
-              >
-                <span className="text-fg-subtle">{key}: </span>
-                <span className={redacted ? 'text-level-warning' : 'text-fg'}>{visibleText(text)}</span>
-              </button>
+              <Fragment key={key}>
+                <button
+                  type="button"
+                  onClick={() => onFilter?.(propertyEquals(key, value))}
+                  disabled={!onFilter || !filterable}
+                  aria-label={`${key}: ${visibleText(text)}`}
+                  title={onFilter && filterable ? t.detail.filterBy(key) : undefined}
+                  className="rounded-full border border-border bg-surface-inset px-2 py-0.5 font-mono text-xs transition-all duration-200 enabled:hover:border-accent/40 enabled:hover:bg-accent/10 enabled:hover:text-accent"
+                >
+                  <span className="text-fg-subtle">{key}: </span>
+                  <span className={redacted ? 'text-level-warning' : 'text-fg'}>{visibleText(text)}</span>
+                </button>
+                {key === STATUS_PROPERTY && t.detail.statusMeaning[Number(text)] && (
+                  <span className="mr-1 text-xs text-fg-muted">{t.detail.statusMeaning[Number(text)]}</span>
+                )}
+              </Fragment>
             ))}
           </div>
         )}

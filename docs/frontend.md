@@ -169,6 +169,8 @@ Row click: expands EventDetail with a syntax-highlighted property tree (nested
   the 6%-alpha plate surface it used while it was part of the row: the moment it
   floats over the histogram, a plate you can read the chart through is a plate you
   cannot read.
+Beside the StatusCode chip stands what a known 4xx or 5xx means (statusMeaning in i18n); an
+  unknown code and one that did not fail get nothing.
 When the event carries a trace id, EventDetail shows it with a "View trace" button
   that replaces the search filter with @TraceId = '<id>' (all events of that request).
 Trace timeline: when the search text is exactly @TraceId = '...' (what "View trace"
