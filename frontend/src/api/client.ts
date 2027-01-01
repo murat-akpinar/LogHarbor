@@ -9,8 +9,14 @@ const MAX_RETRIES = 3
 /** The server took the request and never finished answering it. */
 class RequestTimeoutError extends Error {}
 
+/** The server read the request and will not serve it. Asked again, it says the same. */
+class RefusedError extends Error {}
+
 /** The session is gone: it ran out, or the account or its password changed. */
-export class UnauthorizedError extends Error {}
+export class UnauthorizedError extends RefusedError {}
+
+/** The two refusals that pass by themselves: too slow this time, too many for now. */
+const PASSING_REFUSALS = [408, 429]
 
 const AUTH_STATUS = '/api/auth/status'
 let sessionEnded = () => {}
@@ -22,10 +28,10 @@ export function onSessionEnded(tell: () => void) {
 }
 
 /** React Query's default of three retries, except after a timeout, where each one would add
- * another full wait before the page could say that anything is wrong, and without a session,
- * where each one only keeps the sign-in form away. */
+ * another full wait before the page could say that anything is wrong, and after a refusal, where
+ * each one only keeps the reason, or the sign-in form, away. */
 export function shouldRetry(failureCount: number, error: Error): boolean {
-  const isFinal = error instanceof RequestTimeoutError || error instanceof UnauthorizedError
+  const isFinal = error instanceof RequestTimeoutError || error instanceof RefusedError
   return !isFinal && failureCount < MAX_RETRIES
 }
 
@@ -63,7 +69,10 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   if (!response.ok) {
     const problem: ProblemDetails | null = await response.json().catch(() => null)
     const message = problemMessage(problem) ?? `Request failed: ${response.status}`
-    if (response.status !== 401) throw new Error(message)
+    if (response.status !== 401) {
+      const isRefusal = response.status < 500 && !PASSING_REFUSALS.includes(response.status)
+      throw isRefusal ? new RefusedError(message) : new Error(message)
+    }
     // not for the question itself: refused, it would be asked again without end
     if (path !== AUTH_STATUS) sessionEnded()
     throw new UnauthorizedError(message)

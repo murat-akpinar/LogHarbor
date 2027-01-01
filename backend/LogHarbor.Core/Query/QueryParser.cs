@@ -42,7 +42,7 @@ public sealed class QueryParser
     // from a read-only account used to end the whole process. Nesting bounds the parser, the number
     // of and/or bounds the tree the translator walks. Together they also stay under SQLite's own
     // expression depth limit of 1000.
-    private const int MaxLength = 10_000;
+    public const int MaxLength = 10_000;
     private const int MaxNesting = 32;
     private const int MaxConditions = 200;
 

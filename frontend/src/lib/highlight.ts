@@ -1,4 +1,16 @@
 const COMPARISON_OPERATORS = new Set(['=', '<>', '<', '<=', '>', '>=', 'like'])
+const LONGEST_OPERATOR = 4
+const SEPARATOR = /[\s()]/
+
+/** The word that ends before `index`, cut once it is longer than any operator: read whole for every
+ * text, the time grows with the square of the filter, and a link can carry one that freezes the tab. */
+function wordBefore(filter: string, index: number): string {
+  let end = index
+  while (end > 0 && SEPARATOR.test(filter[end - 1])) end--
+  let start = end
+  while (start > 0 && end - start <= LONGEST_OPERATOR && !SEPARATOR.test(filter[start - 1])) start--
+  return filter.slice(start, end)
+}
 
 /**
  * Extracts quoted string literals from a filter expression that represent free-text
@@ -12,9 +24,7 @@ export function extractHighlightTerms(filter: string): string[] {
   const stringLiteral = /'((?:[^']|'')*)'/g
   let match: RegExpExecArray | null
   while ((match = stringLiteral.exec(filter)) !== null) {
-    const before = filter.slice(0, match.index).trimEnd()
-    const precedingWord = before.split(/[\s()]+/).filter(Boolean).pop()?.toLowerCase()
-    if (precedingWord === undefined || !COMPARISON_OPERATORS.has(precedingWord)) {
+    if (!COMPARISON_OPERATORS.has(wordBefore(filter, match.index).toLowerCase())) {
       terms.push(match[1].replace(/''/g, "'"))
     }
   }

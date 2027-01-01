@@ -393,7 +393,7 @@ function EventsView() {
             </div>
           ) : isFirstRun && !filter && !search.error && events.length === 0 && archivedDays.length === 0 ? (
             <OnboardingPanel />
-          ) : (
+          ) : search.error && events.length === 0 ? null : ( // the reason is above; "nothing matches" would be a guess
             <VirtualizedEventList
               ref={listRef}
               events={events}

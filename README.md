@@ -216,6 +216,9 @@ the browser does not say which page is asking it compares the page's address wit
 header, sign-in and live tail can answer `403`. Caddy passes it by default; nginx needs
 `proxy_set_header Host $http_host;`.
 
+A filter is part of the address and can make it about 100 KB long. nginx refuses an address over 8 KB
+with `414`; `large_client_header_buffers 4 128k;` lets every filter LogHarbor accepts through.
+
 ## Quick start (from source)
 
 Requires .NET 10 SDK and Node 22.13+ (the Docker image builds on Node 26).

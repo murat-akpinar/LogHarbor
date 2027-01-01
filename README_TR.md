@@ -215,6 +215,9 @@ tarayıcı isteğin hangi sayfadan geldiğini söylemezse sayfanın adresini `Ho
 başlık iletilmezse giriş ve canlı akış `403` dönebilir. Caddy bunu kendiliğinden iletir; nginx'te
 `proxy_set_header Host $http_host;` gerekir.
 
+Filtre adresin içinde gider ve adresi yaklaşık 100 KB'a çıkarabilir. nginx 8 KB'tan uzun adrese `414`
+döner; `large_client_header_buffers 4 128k;` LogHarbor'ın kabul ettiği her filtreyi geçirir.
+
 ## Hızlı başlangıç (kaynaktan)
 
 .NET 10 SDK ve Node 22.13+ gerekir (Docker imajı Node 26 ile derlenir).

@@ -17,6 +17,7 @@ using LogHarbor.Core.Alerting;
 using LogHarbor.Core.Analysis;
 using LogHarbor.Core.Archiving;
 using LogHarbor.Core.Auth;
+using LogHarbor.Core.Query;
 using LogHarbor.Core.Storage;
 using LogHarbor.Core.Telemetry;
 using OpenTelemetry.Metrics;
@@ -24,8 +25,22 @@ using OpenTelemetry.Resources;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// A filter travels in the address, of the API and of the page itself. At Kestrel's 8 KB a filter the
+// parser accepts was cut off before any endpoint could answer: 414, or on HTTP/2 a dropped
+// connection. One character takes at most nine bytes there: three in UTF-8, each written as %XX.
+const int bytesPerCharacter = 9;
+const int restOfAddress = 8 * 1024;
+const int addressBytes = QueryParser.MaxLength * bytesPerCharacter + restOfAddress;
+
 // "Server: Kestrel" on every response names the stack to anyone scanning and buys nothing back
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestLineSize = addressBytes;
+    // HTTP/2 has no request line: there the address is one more header
+    options.Limits.Http2.MaxRequestHeaderFieldSize = addressBytes;
+    options.Limits.MaxRequestHeadersTotalSize += addressBytes;
+});
 
 builder.Services.AddSingleton(new LogHarborDb(
     builder.Configuration["LogHarbor:DatabasePath"] ?? "data/logharbor.db"));
@@ -359,6 +374,14 @@ if (knownProxies.Length > 0)
     app.UseForwardedHeaders(forwardedOptions);
 }
 
+// the room made above is for a filter, which the parser limits. Nothing else in an address has needed
+// a limit of its own so far, and a name or a list of 98 KB costs far more than one of 8
+app.UseWhen(
+    context => LengthWithoutFilter(context.Request) > restOfAddress,
+    branch => branch.Run(context =>
+        Results.Problem(statusCode: StatusCodes.Status414UriTooLong, title: "Address too long",
+            detail: $"Only the filter may be longer than {restOfAddress} characters.")
+            .ExecuteAsync(context)));
 
 app.UseWhen(
     context => context.Request.Path.StartsWithSegments("/api/events/raw")
@@ -484,5 +507,11 @@ app.MapFallback(async context =>
 });
 
 app.Run();
+
+static long LengthWithoutFilter(HttpRequest request) =>
+    (request.Path.Value?.Length ?? 0) + request.Query
+        .Where(parameter => !parameter.Key.Equals("filter", StringComparison.OrdinalIgnoreCase))
+        // the two are the = and the & around each value
+        .Sum(parameter => parameter.Value.Sum(value => (long)parameter.Key.Length + (value?.Length ?? 0) + 2));
 
 public partial class Program;

@@ -101,3 +101,20 @@ it('does not ask again when the session has ended', async () => {
   expect(failure).toMatchObject({ message: 'Authentication required' })
   expect(shouldRetry(0, failure as Error)).toBe(false)
 })
+
+// Events asks again every 10 seconds with a new window; three retries of the same refusal took
+// seven of them, so the reason was on screen for a moment and then gone
+it.each([
+  [400, false],
+  [404, false],
+  [414, false],
+  [408, true],
+  [429, true],
+  [500, true],
+])('a %i answer is asked for again: %s', async (status, retried) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status })))
+  const failure = await failureOf(api.get('/api/events'))
+
+  expect(failure).toMatchObject({ message: `Request failed: ${status}` })
+  expect(shouldRetry(0, failure as Error)).toBe(retried)
+})

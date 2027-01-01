@@ -106,3 +106,6 @@ filter; /api/query/validate answers 200 with { valid: false, error, position }.
 
 A filter is also refused past these limits, which keep one filter from exhausting the server:
   10,000 characters, 32 levels of nested parentheses, 200 conditions joined with and/or
+The server takes an address long enough for any filter within them; the rest of an address may
+have 8 KB, and more is a 414. A reverse proxy may take less and then answers 414 itself
+(README "Behind a reverse proxy").

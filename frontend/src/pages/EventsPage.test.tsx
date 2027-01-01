@@ -134,6 +134,14 @@ it('keeps the normal empty state when a filter is active', async () => {
   expect(screen.queryByText('Send your first log')).toBeNull()
 })
 
+it('does not say that nothing matches when the search failed', async () => {
+  vi.mocked(getEvents).mockRejectedValue(new Error('Request failed: 414'))
+  renderPage('/?filter=' + encodeURIComponent("@Level = 'Error'"))
+
+  expect(await screen.findByText('Request failed: 414')).toBeDefined()
+  expect(screen.queryByText('No events match this filter.')).toBeNull()
+})
+
 // regression: the API reports which days of the range are in cold storage and the page
 // dropped the field, rendering an empty list with no explanation
 it('shows the archived-day banner instead of an unexplained empty list', async () => {
