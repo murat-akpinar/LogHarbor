@@ -3,12 +3,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using LogHarbor.Api.Endpoints;
 using LogHarbor.Core.Archiving;
 using LogHarbor.Core.Events;
 using LogHarbor.Core.Storage;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LogHarbor.Tests.Api;
 
@@ -186,6 +188,143 @@ public sealed class BackupEndpointsTests : IDisposable
         File.Delete(broken);
 
         await AssertBackupBecomesAvailableAsync(client);
+    }
+
+    /// <summary>A killed process cleans nothing up, and each file left behind is as large as the
+    /// database, so the next start has to.</summary>
+    [Fact]
+    public async Task Start_DeletesWhatAKilledBackupLeftBehind()
+    {
+        var zip = await PathOfARunningBackupAsync(_factory);
+        var snapshot = SnapshotPathFor(zip);
+        _factory.Dispose();
+        try
+        {
+            await File.WriteAllTextAsync(zip, "half a zip");
+            await File.WriteAllTextAsync(snapshot, "half a database");
+
+            using var restarted = new LogHarborApiFactory(databasePath: _factory.DatabasePath);
+            restarted.CreateClient();
+
+            Assert.False(File.Exists(zip), "the zip is still there after a restart");
+            Assert.False(File.Exists(snapshot), "the snapshot is still there after a restart");
+        }
+        finally
+        {
+            File.Delete(zip);
+            File.Delete(snapshot);
+        }
+    }
+
+    /// <summary>The temp directory can be the data volume or shared by two servers: a backup the
+    /// admin downloaded and another server's running one have to survive a start.</summary>
+    [Fact]
+    public async Task Start_KeepsDownloadedBackups_AndThoseOfAnotherServer()
+    {
+        var anotherServers = await PathOfARunningBackupAsync(_factory);
+        var anotherServersSnapshot = SnapshotPathFor(anotherServers);
+        _factory.Dispose();
+        var downloaded = Path.Combine(Path.GetTempPath(), $"logharbor-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip");
+        try
+        {
+            await File.WriteAllTextAsync(anotherServers, "in use");
+            await File.WriteAllTextAsync(anotherServersSnapshot, "in use");
+            await File.WriteAllTextAsync(downloaded, "precious");
+
+            using var started = new LogHarborApiFactory();
+            started.CreateClient();
+
+            Assert.True(File.Exists(anotherServers), "deleted a backup of another server");
+            Assert.True(File.Exists(anotherServersSnapshot), "deleted a snapshot of another server");
+            Assert.True(File.Exists(downloaded), "deleted a backup the admin had downloaded");
+        }
+        finally
+        {
+            File.Delete(anotherServers);
+            File.Delete(anotherServersSnapshot);
+            File.Delete(downloaded);
+        }
+    }
+
+    /// <summary>Before, a missing temp directory only broke the backup itself.</summary>
+    [Fact]
+    public void Cleanup_DoesNotStopTheStart_WhenTheTempDirectoryCannotBeListed()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"logharbor-missing-{Guid.NewGuid():N}");
+        var db = _factory.Services.GetRequiredService<LogHarborDb>();
+
+        var failure = Record.Exception(() => BackupEndpoints.DeleteLeftovers(db, missing, NullLogger.Instance));
+
+        Assert.Null(failure);
+    }
+
+    /// <summary>In a shared temp directory anyone can name a file, and the name goes to the log: only
+    /// names this server could have made are handled, so no escape sequence gets there.</summary>
+    [Fact]
+    public async Task Cleanup_IgnoresANameThisServerWouldNotGive()
+    {
+        var zip = Path.GetFileName(await PathOfARunningBackupAsync(_factory));
+        var db = _factory.Services.GetRequiredService<LogHarborDb>();
+        var directory = Directory.CreateTempSubdirectory("logharbor-cleanup-");
+        try
+        {
+            var own = Path.Combine(directory.FullName, zip);
+            var forged = Path.Combine(directory.FullName, zip[..^"0.zip".Length] + "\u001b[2J.zip");
+            await File.WriteAllTextAsync(own, "left behind");
+            await File.WriteAllTextAsync(forged, "forged");
+
+            BackupEndpoints.DeleteLeftovers(db, directory.FullName, NullLogger.Instance);
+
+            Assert.False(File.Exists(own), "did not delete this server's own leftover");
+            Assert.True(File.Exists(forged), "handled a file with a forged name");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Where this server keeps its zip during a download. Other tests share the temp
+    /// directory, so the zip is recognised by a segment only this server has.</summary>
+    private static async Task<string> PathOfARunningBackupAsync(LogHarborApiFactory factory)
+    {
+        var client = factory.CreateClient();
+        var segment = $"events-{Guid.NewGuid():N}.jsonl.br";
+        Directory.CreateDirectory(factory.ArchivePath);
+        // too large for the test server's response buffer, so the download stays open
+        await File.WriteAllBytesAsync(Path.Combine(factory.ArchivePath, segment), new byte[8 * 1024 * 1024]);
+
+        using var download = await client.GetAsync("/api/admin/backup", HttpCompletionOption.ResponseHeadersRead);
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        var zip = Assert.Single(
+            Directory.GetFiles(Path.GetTempPath(), "logharbor-backup-*.zip"), path => HasEntry(path, $"archive/{segment}"));
+
+        // the server deletes it just after the download is abandoned; a caller that puts a file
+        // there sooner would lose it to that, not to the cleanup under test
+        download.Dispose();
+        for (var attempt = 0; attempt < 100 && File.Exists(zip); attempt++)
+        {
+            await Task.Delay(50);
+        }
+        Assert.False(File.Exists(zip), "the abandoned download kept its zip");
+        return zip;
+    }
+
+    private static string SnapshotPathFor(string zipPath) =>
+        Path.ChangeExtension(zipPath.Replace("logharbor-backup-", "logharbor-snapshot-"), ".db");
+
+    private static bool HasEntry(string zipPath, string entryName)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(zipPath);
+            return zip.GetEntry(entryName) is not null;
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException)
+        {
+            // another test's zip: still being written, or gone since the listing
+            return false;
+        }
     }
 
     /// <summary>Larger than the test server's response buffer, so the download stays open until it is read.</summary>

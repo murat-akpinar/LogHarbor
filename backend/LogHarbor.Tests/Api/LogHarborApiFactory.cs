@@ -17,8 +17,9 @@ public sealed class LogHarborApiFactory : WebApplicationFactory<Program>
     private readonly string? _environment;
     private readonly string? _otlpMetricsEndpoint;
 
-    private readonly string _dbPath =
-        Path.Combine(Path.GetTempPath(), $"logharbor-test-{Guid.NewGuid():N}.db");
+    private readonly string _dbPath;
+
+    public string DatabasePath => _dbPath;
 
     public string ArchivePath => _dbPath + "-archive";
 
@@ -27,9 +28,13 @@ public sealed class LogHarborApiFactory : WebApplicationFactory<Program>
     /// production-only behavior (Swagger availability) pass "Production".</param>
     /// <param name="otlpMetricsEndpoint">When set, plays the OTEL_EXPORTER_OTLP_ENDPOINT env var
     /// so the app registers its OpenTelemetry metrics pipeline (off by default, like production).</param>
+    /// <param name="databasePath">The path of an earlier factory's database, to play a restart of
+    /// that server. A path of its own by default.</param>
     public LogHarborApiFactory(
-        string? adminPassword = null, string? environment = null, string? otlpMetricsEndpoint = null)
+        string? adminPassword = null, string? environment = null, string? otlpMetricsEndpoint = null,
+        string? databasePath = null)
     {
+        _dbPath = databasePath ?? Path.Combine(Path.GetTempPath(), $"logharbor-test-{Guid.NewGuid():N}.db");
         _adminPassword = adminPassword;
         _environment = environment;
         _otlpMetricsEndpoint = otlpMetricsEndpoint;

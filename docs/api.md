@@ -652,6 +652,11 @@ GET /api/admin/backup    200: application/zip, named logharbor-backup-YYYYMMDD-H
                          stored in the zip without deflating them again.
                          409: another backup is being prepared or downloaded. One at a time,
                          because each is a full copy of the data on disk until its download ends.
+                         Copies left in the temp directory by a killed process are deleted at the
+                         next start; a downloaded zip kept there is not touched. Neither are
+                         copies left by versions that did not do this yet, named
+                         logharbor-snapshot-<32 hex digits>.db and
+                         logharbor-backup-<32 hex digits>.zip: delete those once by hand.
                          Everything under /api/admin is admin-only even for GET
                          (AuthPolicy.RequiresAdmin). Restore steps: README "Backup & restore".
 

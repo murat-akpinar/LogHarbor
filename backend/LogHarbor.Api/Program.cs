@@ -250,6 +250,11 @@ if (appliedMigrations > 0)
     migrationLogger.LogInformation("Schema upgraded: {Count} migration(s) applied", appliedMigrations);
 }
 
+BackupEndpoints.DeleteLeftovers(
+    app.Services.GetRequiredService<LogHarborDb>(),
+    Path.GetTempPath(),
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LogHarbor.Backup"));
+
 // Has to happen here, before anything opens an LDAP connection: on Linux the underlying libldap
 // reads this once, the first time it initialises, so a per-connection setting is ignored. The
 // consequence is the one thing about this feature that needs a restart — see docs/ldap.md.

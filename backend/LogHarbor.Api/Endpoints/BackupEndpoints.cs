@@ -1,4 +1,7 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using LogHarbor.Core.Archiving;
 using LogHarbor.Core.Storage;
 
@@ -43,11 +46,58 @@ public static class BackupEndpoints
         });
     }
 
+    /// <summary>Called once at startup, before any backup can run: a process killed during one leaves
+    /// copies as large as the database, and with TMPDIR on the data volume no restart clears them.</summary>
+    public static void DeleteLeftovers(LogHarborDb db, string tempDirectory, ILogger logger)
+    {
+        // anyone can name a file in a shared temp directory, and the name goes to the log
+        var ownName = new Regex(
+            $"^({SnapshotPrefix(db)}|{ZipPrefix(db)})[0-9a-f]{{32}}\\.(db|db-journal|zip)\\z", RegexOptions.CultureInvariant);
+        try
+        {
+            foreach (var path in Directory.GetFiles(tempDirectory, "logharbor-*"))
+            {
+                if (ownName.IsMatch(Path.GetFileName(path)))
+                {
+                    DeleteLeftover(path, logger);
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // wasted disk space is no reason to refuse to start
+            logger.LogWarning(exception, "Could not look for files left by an interrupted backup");
+        }
+    }
+
+    private static void DeleteLeftover(string path, ILogger logger)
+    {
+        try
+        {
+            File.Delete(path);
+            logger.LogInformation("Deleted {File}, left by an interrupted backup", path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // the others may still be deletable
+            logger.LogWarning(exception, "Could not delete {File}, left by an interrupted backup", path);
+        }
+    }
+
+    private static string SnapshotPrefix(LogHarborDb db) => $"logharbor-snapshot-{DatabaseId(db)}-";
+
+    private static string ZipPrefix(LogHarborDb db) => $"logharbor-backup-{DatabaseId(db)}-";
+
+    /// <summary>Marks a temp file as this server's own. The temp directory may hold another server's
+    /// running backup, or a downloaded one waiting to be restored, and those are not ours to delete.</summary>
+    private static string DatabaseId(LogHarborDb db) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(db.DatabasePath)))[..16];
+
     private static async Task<IResult> CreateBackupAsync(
         LogHarborDb db, Archiver archiver, CancellationToken cancellationToken)
     {
-        var snapshotPath = Path.Combine(Path.GetTempPath(), $"logharbor-snapshot-{Guid.NewGuid():N}.db");
-        var zipPath = Path.Combine(Path.GetTempPath(), $"logharbor-backup-{Guid.NewGuid():N}.zip");
+        var snapshotPath = Path.Combine(Path.GetTempPath(), $"{SnapshotPrefix(db)}{Guid.NewGuid():N}.db");
+        var zipPath = Path.Combine(Path.GetTempPath(), $"{ZipPrefix(db)}{Guid.NewGuid():N}.zip");
         try
         {
             await SnapshotDatabaseAsync(db, snapshotPath, cancellationToken);
