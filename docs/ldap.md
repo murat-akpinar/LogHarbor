@@ -212,10 +212,9 @@ floods the login page can use up those places while the directory is silent, whe
 through it anyway, or while it is slow (5 seconds a sign-in, say, because the first address of its name
 is dead), when others then have to try again. Local accounts do not need a place.
 
-One case keeps its place longer than 10 seconds: a directory that stops in the middle of an answer, or
-does not answer a search, and keeps the connection open. Nothing here can end that wait, so the place
-is free again when the directory closes the connection, restarts or disappears from the network (noticed
-after about 25 seconds). If 16 pile up, directory sign-in is refused until then; saving another server or port works at once.
+A place is free again when its sign-in ends. Where the directory stops in the middle of an answer or never
+answers a search, libldap would wait on, so LogHarbor cuts that connection about 2 seconds after the
+sign-in gave up. A directory that keeps going silent can therefore not use up the places for good.
 
 LogHarbor sets these limits through libldap's environment variables `LDAPNETWORK_TIMEOUT`, `LDAPTIMEOUT`
 and `LDAPKEEPALIVE_IDLE`, `_INTERVAL` and `_PROBES`. A value you set yourself is kept, but the 10 seconds

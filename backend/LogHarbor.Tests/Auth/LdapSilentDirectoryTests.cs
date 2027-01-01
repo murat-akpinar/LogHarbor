@@ -12,7 +12,7 @@ public sealed class LdapSilentDirectoryTests
     /// <summary>The documented 10 s, and some room for a busy test machine.</summary>
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(14);
 
-    private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(5);
 
     internal static LdapSettings Settings(FakeDirectory directory, string security) => new()
     {
@@ -36,7 +36,11 @@ public sealed class LdapSilentDirectoryTests
             OutcomeAsync(LdapSecurity.StartTls, Silence.AtStartTls),
             OutcomeAsync(LdapSecurity.StartTls, Silence.AfterStartTlsAnswer),
             OutcomeAsync(LdapSecurity.StartTls, Silence.InsideTlsAnswer),
-            OutcomeAsync(LdapSecurity.None, Silence.AtBind));
+            OutcomeAsync(LdapSecurity.None, Silence.AtBind),
+            OutcomeAsync(LdapSecurity.None, Silence.AtSearch),
+            OutcomeAsync(LdapSecurity.None, Silence.InsideSearchAnswer),
+            OutcomeAsync(LdapSecurity.StartTls, Silence.AtSearch),
+            OutcomeAsync(LdapSecurity.Ldaps, Silence.InsideSearchAnswer));
 
         Assert.All(outcomes, outcome => Assert.Contains("the directory did not answer in time", outcome));
         // silence says nothing about the certificate, and suspecting it opens a second connection
@@ -51,17 +55,17 @@ public sealed class LdapSilentDirectoryTests
         {
             Certificate = TestCertificates.ForLoopback(authority), StartTls = security != LdapSecurity.Ldaps,
         }.FallSilent(silence);
-        var attempt = new LdapAuthenticator().AuthenticateAsync(Settings(directory, security), "ali", "password");
+        var attempt = new LdapAuthenticator().AuthenticateAsync(
+            Settings(directory, security) with { CaCertificatePem = authority.ExportCertificatePem() }, "ali", "password");
         try
         {
             var result = await attempt.WaitAsync(Limit);
             var clock = Stopwatch.StartNew();
-            // libldap itself waits for the rest of a started answer, so there only the directory can close
-            while (silence != Silence.InsideTlsAnswer && directory.ClosedByClient == 0 && clock.Elapsed < CloseLimit)
+            while (directory.ClosedByClient == 0 && clock.Elapsed < CloseLimit)
             {
                 await Task.Delay(50);
             }
-            var leftOpen = silence != Silence.InsideTlsAnswer && directory.ClosedByClient == 0;
+            var leftOpen = directory.ClosedByClient == 0;
             return $"{security} {silence}: {(leftOpen ? "(socket left open) " : "")}"
                 + $"{(result.CertificateSuspected ? "(suspected) " : "")}{result.Failure}";
         }
@@ -75,9 +79,9 @@ public sealed class LdapSilentDirectoryTests
 /// <summary>Its own class so that it runs beside the one above.</summary>
 public sealed class LdapWaitingSignInsTests
 {
-    // the silence libldap cannot end by itself, so only the directory gives these places back
+    // the silence libldap never ends by itself
     [Fact]
-    public async Task OnlySoManyWait_AndTheNextSignInWorksOnceTheDirectoryIsBack()
+    public async Task OnlySoManyWait_AndTheirPlacesComeBackWithoutTheDirectoryClosingAnything()
     {
         const int places = 16;
         var ali = new DirectoryEntry("uid=ali,dc=corp,dc=example", ("memberOf", "cn=logharbor-admin,dc=corp,dc=example"));
@@ -102,7 +106,7 @@ public sealed class LdapWaitingSignInsTests
             LdapSilentDirectoryTests.Settings(replacement, LdapSecurity.None), "ali", "password");
         Assert.True(elsewhere.Succeeded, elsewhere.Failure);
 
-        directory.Restart();
+        directory.FallSilent(Silence.None); // for new connections; the old ones stay open and silent
         LdapAuthResult result;
         do
         {

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.DirectoryServices.Protocols;
 using System.Net;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using LogHarbor.Core.Events;
@@ -22,8 +23,12 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// <see cref="Timeout"/> so that a name with one dead address still reaches the next one.</summary>
     private static readonly TimeSpan NetworkTimeout = TimeSpan.FromSeconds(5);
 
+    /// <summary>When a connection still in use is cut, and how often that is tried again. Later than
+    /// <see cref="Timeout"/>, so that the caller already has its answer and not the error this causes.</summary>
+    private static readonly TimeSpan CutAfter = Timeout + TimeSpan.FromSeconds(2), CutAgainAfter = TimeSpan.FromSeconds(1);
+
     /// <summary>How many attempts at one directory may hold a thread and a socket at once. Sign-ins are
-    /// public, and a directory that stalls inside an answer keeps its thread past the deadline.</summary>
+    /// public, and a directory that stalls keeps its thread until the connection is cut.</summary>
     private const int MaxAttempts = 16;
 
     /// <summary>By host and port, so that a stuck directory cannot keep out the one that replaces it.
@@ -76,10 +81,8 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
     /// <remarks>
     /// On Linux a bind and StartTLS wait for as long as libldap does, which is forever, and the package
     /// has no property for libldap's own limits. NETWORK_TIMEOUT covers the connect and the TLS
-    /// handshake, TIMEOUT the answer to a bind or to StartTLS. Neither covers a directory that stops
-    /// inside an answer, because libldap reads the rest of it from a blocking socket; the keepalive ends
-    /// that wait once the other side is gone. The same goes for a search that gets no answer:
-    /// LdapConnection.Timeout did not end one (measured with 10.0.16, 2027-01-01).
+    /// handshake, TIMEOUT the answer to a bind or to StartTLS. What they do not cover is ended by
+    /// <see cref="CutWhenOverdue"/>.
     /// In the static constructor because libldap reads them once, before its first connection.
     /// </remarks>
     static LdapAuthenticator()
@@ -239,6 +242,7 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
                 AuthType = AuthType.Basic,
                 Timeout = Timeout,
             };
+            using var overdue = CutWhenOverdue(connection);
             Connect(connection, settings);
             connected = true;
             // nobody waits for the result any more, so the password is not sent
@@ -286,6 +290,72 @@ public sealed class LdapAuthenticator : ILdapAuthenticator
             return LdapAuthResult.Failed($"{exception.GetType().Name}: {exception.Message}");
         }
     }
+
+    /// <summary>
+    /// Ends the waits that no time limit of libldap ends, by shutting the socket down under it.
+    /// </summary>
+    /// <remarks>
+    /// There are two. Inside a TLS answer libldap reads from a blocking socket. And a search may wait
+    /// for ever, because up to 11.0.1 the package hands its timeout over as two 32-bit numbers where
+    /// 64-bit Linux reads two 64-bit ones, the second from whatever lies behind (dotnet/runtime#135873).
+    /// Neither the package nor LdapConnection gives the socket out, hence the private members; without
+    /// them a stalled attempt waits for the directory as before, and LdapWaitingSignInsTests fails.
+    /// Repeated, because a slow name server can make the connection start after the first try.
+    /// </remarks>
+    private static Timer? CutWhenOverdue(LdapConnection connection)
+    {
+        if (OperatingSystem.IsWindows()
+            || ConnectionHandle?.GetValue(connection) is not SafeHandle handle || ReadIntOption is null)
+        {
+            return null;
+        }
+        var descriptor = Enum.ToObject(ReadIntOption.GetParameters()[0].ParameterType, DescriptorOption);
+        return new Timer(_ => Cut(connection, handle, descriptor), null, CutAfter, CutAgainAfter);
+    }
+
+    private static void Cut(LdapConnection connection, SafeHandle handle, object descriptor)
+    {
+        var held = false;
+        try
+        {
+            // held, so that disposing the connection cannot close the socket, and the system reuse its
+            // number, in between. ponytail: libldap also closes it by itself when a handshake fails; if
+            // that falls between the next two calls, an unrelated connection could be dropped. Closing
+            // that gap takes a libldap connection callback (LDAP_OPT_CONNECT_CB).
+            handle.DangerousAddRef(ref held);
+            if (ReadIntOption!.Invoke(connection.SessionOptions, [descriptor]) is int socket and >= 0)
+            {
+                // the result does not matter: a socket that is not connected yet is tried again
+                _ = ShutDown(socket, ShutDownBothWays);
+            }
+        }
+        catch (Exception exception) when (exception is ObjectDisposedException or TargetInvocationException)
+        {
+            // the attempt ended by itself just now, which is all this is for
+        }
+        finally
+        {
+            if (held)
+            {
+                handle.DangerousRelease();
+            }
+        }
+    }
+
+    private static readonly FieldInfo? ConnectionHandle =
+        typeof(LdapConnection).GetField("_ldapHandle", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private static readonly MethodInfo? ReadIntOption =
+        typeof(LdapSessionOptions).GetMethod("GetIntValueHelper", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    /// <summary>LDAP_OPT_DESC: the socket of the connection, -1 when there is none.</summary>
+    private const int DescriptorOption = 0x0001;
+
+    /// <summary>SHUT_RDWR.</summary>
+    private const int ShutDownBothWays = 2;
+
+    [DllImport("libc", EntryPoint = "shutdown")]
+    private static extern int ShutDown(int socket, int how);
 
     /// <summary>
     /// The host as the library wants it.

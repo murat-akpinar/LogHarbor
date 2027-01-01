@@ -21,6 +21,9 @@ internal enum Silence
     AtStartTls,
     AfterStartTlsAnswer,
     AtBind,
+    AtSearch,
+    /// <summary>After the first bytes of its answer to a search.</summary>
+    InsideSearchAnswer,
 }
 
 /// <summary>
@@ -30,6 +33,8 @@ internal enum Silence
 internal sealed class FakeDirectory : IDisposable
 {
     private const int ExtendedRequest = 23;
+
+    private const int SearchRequest = 3;
 
     private const int ExtensibleMatch = 9;
 
@@ -103,14 +108,7 @@ internal sealed class FakeDirectory : IDisposable
         return this;
     }
 
-    /// <summary>What a restarted directory does: drops its connections, then answers again.</summary>
-    public void Restart()
-    {
-        Silence = Silence.None;
-        Interlocked.Exchange(ref _running, new()).Cancel();
-    }
-
-    private CancellationTokenSource _running = new();
+    private readonly CancellationTokenSource _running = new();
 
     /// <summary>How many connections were opened so far.</summary>
     public int Connections => _connections;
@@ -177,8 +175,14 @@ internal sealed class FakeDirectory : IDisposable
                 buffer.AsSpan(0, filled), AsnEncodingRules.BER, out _, out _, out _, out var length))
             {
                 var replies = Answer(buffer.AsMemory(0, length));
-                if ((Silence, Operations.Last()) is (Silence.AtBind, 0) or (Silence.AtStartTls, ExtendedRequest))
+                if ((Silence, Operations.Last()) is (Silence.AtBind, 0) or (Silence.AtStartTls, ExtendedRequest)
+                    or (Silence.AtSearch, SearchRequest))
                 {
+                    await StaySilentAsync(stream, running);
+                }
+                if (Silence == Silence.InsideSearchAnswer && Operations.Last() == SearchRequest)
+                {
+                    await stream.WriteAsync(replies[0].AsMemory(0, 3), running);
                     await StaySilentAsync(stream, running);
                 }
                 foreach (var reply in replies)
@@ -215,6 +219,9 @@ internal sealed class FakeDirectory : IDisposable
     private async Task StopInsideTlsAnswerAsync(Stream stream, CancellationToken running)
     {
         await stream.ReadExactlyAsync(new byte[1], running); // the client speaks first
+        // libldap blocks on these bytes only if it was already waiting for them; on a busy machine they
+        // could be there before it looked, and then its own 5 s limit ended the attempt
+        await Task.Delay(TimeSpan.FromSeconds(1), running);
         await stream.WriteAsync(StartOfServerHello, running);
         await StaySilentAsync(stream, running);
     }
@@ -247,12 +254,12 @@ internal sealed class FakeDirectory : IDisposable
         {
             return [Result(id, 1, BindResult)];
         }
-        if (operation.TagValue != 3)
+        if (operation.TagValue != SearchRequest)
         {
             return []; // unbind
         }
 
-        var search = envelope.ReadSequence(Application(3));
+        var search = envelope.ReadSequence(Application(SearchRequest));
         var baseDn = Text(search);
         var wholeTree = search.ReadEncodedValue().Span[^1] != 0; // scope: 0 is the base entry alone
         search.ReadEncodedValue(); // aliases
