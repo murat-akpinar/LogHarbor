@@ -13,13 +13,13 @@ sunucusu. Yapısal log olaylarını (CLEF/JSON) toplar, tek bir SQLite dosyasın
 canlı akış, panolar ve uyarılar için bir web arayüzü sunar.
 
 <p align="center">
-  <a href="images/logharbor-promo.mp4">
-    <img src="images/logharbor-promo.jpg" width="860"
-         alt="LogHarbor videosunu oynat: panel, canlı olaylar, hatalar, tekrar oynatılan bir istek ve trafik haritası">
+  <a href="images/Dashboard.png">
+    <img src="images/logharbor-promo.avif" width="860"
+         alt="LogHarbor iş başında: panel, canlı olaylar, hatalar, tekrar oynatılan bir istek ve trafik haritası">
   </a>
 </p>
-<p align="center"><sub>İzlemek için tıkla: 38 saniye, sessiz, örnek verilerle.
-<a href="images/Dashboard.png">Panelin tam boy görüntüsü</a></sub></p>
+<p align="center"><sub>Gerçek sayfalar, örnek verilerle. Panelin tam boy
+görüntüsü için tıkla.</sub></p>
 
 *[English README](README.md)*
 

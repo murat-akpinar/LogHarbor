@@ -13,13 +13,13 @@ Ingests structured log events (CLEF/JSON), stores them in a single SQLite file, 
 serves a web UI for search, live tail, dashboards and alerts.
 
 <p align="center">
-  <a href="images/logharbor-promo.mp4">
-    <img src="images/logharbor-promo.jpg" width="860"
-         alt="Play the LogHarbor video: dashboard, live events, errors, a replayed request and the traffic map">
+  <a href="images/Dashboard.png">
+    <img src="images/logharbor-promo.avif" width="860"
+         alt="LogHarbor in motion: dashboard, live events, errors, a replayed request and the traffic map">
   </a>
 </p>
-<p align="center"><sub>Click to watch: 38 seconds, no sound, with sample data.
-<a href="images/Dashboard.png">Full-size still of the dashboard</a></sub></p>
+<p align="center"><sub>The real pages with sample data. Click for a full-size still
+of the dashboard.</sub></p>
 
 *[Türkçe README](README_TR.md)*
 

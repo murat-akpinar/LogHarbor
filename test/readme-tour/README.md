@@ -1,7 +1,7 @@
 # readme-tour
 
 Records `images/logharbor-tour.gif`, a short screen recording. The README shows
-`images/logharbor-promo.mp4` instead, so the gif is not committed. It covers Dashboard →
+`images/logharbor-promo.avif` instead, so the gif is not committed. It covers Dashboard →
 Events → Errors → Performance, driven through the real nav links.
 
 It borrows Playwright and the event seeder from [`../perf-check`](../perf-check), so install
