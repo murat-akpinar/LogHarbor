@@ -1,24 +1,24 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import type { OperationOverview } from '../types'
-import { useOperations } from '../hooks/useStats'
-import { HelpLines, Tooltip } from '../components/ui/Tooltip'
-import { InfoIcon } from '../components/icons'
-import { LiveRangeControls } from '../components/LiveRangeControls'
-import { useLiveRange } from '../hooks/useLiveRange'
-import { TrendBars } from '../components/Sparkline'
-import { OperationName } from '../components/OperationName'
-import { StatusChart } from '../components/requests/StatusChart'
-import { STATUS_FILTERS, statusFilter } from '../lib/status'
-import type { StatusClass, StatusSelection } from '../lib/status'
-import { SectionBlock } from '../components/ui/SectionBlock'
-import { Panel } from '../components/ui/Panel'
-import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
-import { Input } from '../components/ui/Input'
-import { METHOD_PROPERTY, ROUTE_PROPERTY, operationFilter } from '../lib/operations'
-import { SERIES } from '../lib/series'
-import { useI18n } from '../i18n'
+import type { OperationOverview } from '../../types'
+import { useOperations } from '../../hooks/useStats'
+import { HelpLines, Tooltip } from '../ui/Tooltip'
+import { InfoIcon } from '../icons'
+import { useLiveRange } from '../../hooks/useLiveRange'
+import { TrendBars } from '../Sparkline'
+import { OperationName } from '../OperationName'
+import { SlowerThanUsual } from './SlowerThanUsual'
+import { StatusChart } from './StatusChart'
+import { STATUS_FILTERS, statusFilter } from '../../lib/status'
+import type { StatusClass, StatusSelection } from '../../lib/status'
+import { SectionBlock } from '../ui/SectionBlock'
+import { Panel } from '../ui/Panel'
+import { EmptyState, ErrorState, TableSkeletonBody } from '../ui/States'
+import { Input } from '../ui/Input'
+import { METHOD_PROPERTY, ROUTE_PROPERTY, operationFilter } from '../../lib/operations'
+import { SERIES } from '../../lib/series'
+import { useI18n } from '../../i18n'
 
 const ROW_LIMIT = 50
 // columns in each row's trend strip. They arrive with the rows rather than as a histogram
@@ -48,13 +48,13 @@ function parseStatusParam(raw: string | null): StatusSelection | null {
   return Number.isInteger(code) && code >= 100 && code <= 599 ? { kind: 'code', value: code } : null
 }
 
-export function RequestsPage() {
+export function RequestsTab() {
   const { t, lang } = useI18n()
   const navigate = useNavigate()
-  const { live, range, presetKey, toggleLive, setRange, setPreset } = useLiveRange()
+  const { range } = useLiveRange()
   const [sortKey, setSortKey] = useState<SortKey>('total')
   // ?status=server arrives from the dashboard's request chart: clicking 5xx there opens this
-  // page already narrowed to it, rather than dropping the reader on the unfiltered table
+  // tab already narrowed to it, rather than dropping the reader on the unfiltered table
   const [searchParams] = useSearchParams()
   const [status, setStatus] = useState<StatusSelection | null>(() => parseStatusParam(searchParams.get('status')))
   // the sink decides the spelling: Path/Method here, RequestPath/RequestMethod under Serilog's
@@ -123,45 +123,36 @@ export function RequestsPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-fg">{t.requests.title}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1 text-xs text-fg-muted">
-            {t.requests.routeProperty}
-            <Input
-              aria-label={t.requests.routeProperty}
-              value={routeInput}
-              onChange={(event) => setRouteInput(event.target.value)}
-              className="w-28 font-mono text-xs"
-            />
-          </label>
-          <label className="flex items-center gap-1 text-xs text-fg-muted">
-            {t.requests.methodProperty}
-            <Input
-              aria-label={t.requests.methodProperty}
-              value={methodInput}
-              onChange={(event) => setMethodInput(event.target.value)}
-              className="w-28 font-mono text-xs"
-            />
-          </label>
-          <LiveRangeControls
-            live={live}
-            onToggleLive={toggleLive}
-            from={range.from}
-            to={range.to}
-            presetKey={presetKey}
-            onRangeChange={setRange}
-            onPreset={setPreset}
-          />
-        </div>
-      </div>
+    <div className="flex flex-col gap-4">
+      <SlowerThanUsual />
 
       <SectionBlock icon="requests" title={t.requests.statusCodes} className="shrink-0">
         <Panel className="p-4">
           <StatusChart from={range.from} to={range.to} selected={status} onSelect={setStatus} title={null} />
         </Panel>
       </SectionBlock>
+
+      {/* these name what the routes below are grouped by, and nothing above them */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <label className="flex items-center gap-1 text-xs text-fg-muted">
+          {t.requests.routeProperty}
+          <Input
+            aria-label={t.requests.routeProperty}
+            value={routeInput}
+            onChange={(event) => setRouteInput(event.target.value)}
+            className="w-28 font-mono text-xs"
+          />
+        </label>
+        <label className="flex items-center gap-1 text-xs text-fg-muted">
+          {t.requests.methodProperty}
+          <Input
+            aria-label={t.requests.methodProperty}
+            value={methodInput}
+            onChange={(event) => setMethodInput(event.target.value)}
+            className="w-28 font-mono text-xs"
+          />
+        </label>
+      </div>
 
       <SectionBlock icon="analysis" title={t.dashboard.routes} meta={rows.length.toLocaleString(lang)}>
         <Panel className="overflow-x-auto">

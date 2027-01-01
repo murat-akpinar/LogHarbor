@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""One-shot backfill of EF Core-shaped DB query events for the /queries page.
+"""One-shot backfill of EF Core-shaped DB query events for the Queries tab.
 
 Sends `--count` events spread over the last `--minutes` minutes: a handful of
 canned SQL statements with distinct call-rate and latency profiles (a hot cheap
-lookup, a slow join, occasional timeouts as Error events), so the Queries page
+lookup, a slow join, occasional timeouts as Error events), so the Queries tab
 shows a realistic spread of Calls / Total / AVG / P95 immediately.
 
 Reads LOGHARBOR_URL and LOGHARBOR_API_KEY from the environment, falling back to
@@ -106,7 +106,7 @@ def main() -> None:
     for start in range(0, len(lines), BATCH_LINES):
         post_batch(url, api_key, lines[start : start + BATCH_LINES])
 
-    print(f"sent {len(lines)} query events over the last {args.minutes} min -> open /queries (Live)")
+    print(f"sent {len(lines)} query events over the last {args.minutes} min -> open /performance?tab=queries (Live)")
 
 
 if __name__ == "__main__":

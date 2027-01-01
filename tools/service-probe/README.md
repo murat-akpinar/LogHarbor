@@ -59,7 +59,7 @@ One event per service per cycle, all tagged `Source = 'service-probe'`:
 ```
 
 `@l` is `Information` when up and `Warning` when down — never `Error`, so a down service does not
-distort the dashboard's error counts or the Analysis page's top errors. `health` appears only for
+distort the dashboard's error counts or the Errors page's top errors. `health` appears only for
 Docker containers that declare a healthcheck; it is reported, not folded into `up`, so an
 unhealthy-but-running container stays `up = 1` and you can alert on `health` separately.
 

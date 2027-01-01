@@ -6,13 +6,11 @@ import { LoginGate } from './components/LoginGate'
 import { NavBar } from './components/NavBar'
 import { TimeRangeProvider } from './hooks/TimeRangeProvider'
 import { EventsPage } from './pages/EventsPage'
-import { RequestsPage } from './pages/RequestsPage'
+import { PerformancePage } from './pages/PerformancePage'
 import { ErrorsPage } from './pages/ErrorsPage'
-import { QueriesPage } from './pages/QueriesPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { ServicesPage } from './pages/ServicesPage'
 import { UsersPage } from './pages/UsersPage'
-import { AnalysisPage } from './pages/AnalysisPage'
 import { SignalsPage } from './pages/SignalsPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -31,9 +29,10 @@ function makeQueryClient() {
 }
 
 /** An address the menu no longer has. Its query travels along: a kept link may carry a filter. */
-function MovedTo({ path }: { path: string }) {
-  const { search } = useLocation()
-  return <Navigate to={{ pathname: path, search }} replace />
+function MovedTo({ path, tab }: { path: string; tab?: string }) {
+  const params = new URLSearchParams(useLocation().search)
+  if (tab) params.set('tab', tab)
+  return <Navigate to={{ pathname: path, search: params.toString() }} replace />
 }
 
 function App() {
@@ -58,16 +57,17 @@ function App() {
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/events" element={<EventsPage />} />
                   <Route path="/errors" element={<ErrorsPage />} />
-                  <Route path="/exceptions" element={<MovedTo path="/errors" />} />
-                  <Route path="/requests" element={<RequestsPage />} />
-                  <Route path="/queries" element={<QueriesPage />} />
+                  <Route path="/performance" element={<PerformancePage />} />
                   <Route path="/services" element={<ServicesPage />} />
                   <Route path="/users" element={<UsersPage />} />
-                  <Route path="/analysis" element={<AnalysisPage />} />
                   <Route path="/signals" element={<SignalsPage />} />
                   <Route path="/alerts" element={<AlertsPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                   <Route path="/send" element={<SendLogsPage />} />
+                  <Route path="/exceptions" element={<MovedTo path="/errors" />} />
+                  <Route path="/analysis" element={<MovedTo path="/errors" />} />
+                  <Route path="/requests" element={<MovedTo path="/performance" />} />
+                  <Route path="/queries" element={<MovedTo path="/performance" tab="queries" />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </main>

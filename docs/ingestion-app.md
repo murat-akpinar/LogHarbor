@@ -113,9 +113,9 @@ Node (winston):
 
 The key is a secret: read it from the environment, never commit it (rules.md SECURITY).
 
---- SENDING DB QUERY LOGS (feeds the Queries page) ---
+--- SENDING DB QUERY LOGS (feeds the Queries tab of Performance) ---
 
-The /queries page groups events that carry a SQL-text property (default
+The Queries tab (/performance?tab=queries) groups events that carry a SQL-text property (default
 commandText) plus a duration property (default elapsed).
 
 EF Core + Serilog: allow the command events through and they arrive already

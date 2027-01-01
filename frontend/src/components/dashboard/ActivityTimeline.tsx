@@ -406,8 +406,8 @@ export function ActivityTimeline({
         </Lane>
 
         <Lane
-          label={t.nav.requests}
-          action={<PillLink to={statusClass ? `/requests?status=${statusClass}` : '/requests'}>{t.dashboard.viewAll}</PillLink>}
+          label={t.requests.title}
+          action={<PillLink to={statusClass ? `/performance?status=${statusClass}` : '/performance'}>{t.dashboard.viewAll}</PillLink>}
           chips={statusSeries.map(({ key, label, color, data, dimmed }) => (
             <SeriesChip
               key={key}

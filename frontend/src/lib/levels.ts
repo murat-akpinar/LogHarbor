@@ -72,7 +72,7 @@ export function barSegments(counts: Record<Level, number>): BarSegment[] {
   ].filter((segment) => segment.count > 0)
 }
 
-// CSS variable references, not hex: every consumer (Histogram, Heatmap, AnalysisPage) sets
+// CSS variable references, not hex: every consumer (Histogram, Heatmap, TopErrorsTable) sets
 // these as an inline style (backgroundColor), never a Tailwind class, so pointing at the
 // same tokens the rest of the UI uses lets chart colours follow the active theme.
 export const LEVEL_HEX: Record<Level, string> = {

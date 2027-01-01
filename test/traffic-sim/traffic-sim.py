@@ -115,7 +115,7 @@ def build_event(service, level, timestamp):
             event["Outcome"] = random.choice(["hit", "miss"])
             event["Path"] = random.choice(PATHS)
         elif random.random() < 0.35:
-            # EF Core-shaped DB query log: feeds the /queries lens page
+            # EF Core-shaped DB query log: feeds the Queries tab of Performance
             event["@mt"] = "Executed DbCommand ({elapsed}ms) {commandText}"
             event["commandText"] = random.choice(SQL_QUERIES)
             event["elapsed"] = (

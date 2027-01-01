@@ -32,11 +32,10 @@ başlat, giriş yap, anahtar oluştur, ilk log satırını ekranda gör.
 - **Pano**: seviye histogramı, özet kartları, yoğunluk haritası
 - **Hatalar**: mesaj şablonuna göre gruplanmış en sık hatalar ve arkalarındaki istisnalar,
   kaynak konumlarıyla
-- **Analiz**: kendi p95 baseline'ından yavaşlayan işlemler
+- **Performans**: istekler (uç noktalar + durum kodları), maliyete göre SQL sorguları ve kendi
+  p95 baseline'ından yavaşlayan işlemler
 - **Servisler**: loglardan servis başına RED özeti (olay hızı, hata %, p95)
-- **Lens sayfaları**: aynı veriyi üç ayrı açıdan okur — İstekler (uç noktalar + durum
-  kodları), Sorgular (maliyete göre SQL),
-  Kullanıcılar (id başına etkinlik)
+- **Kullanıcılar**: kullanıcı id'si başına etkinlik
 - **Canlı trafik haritası**: izlenen bütün istekler olurken tek haritada, uygulama bazında
 - **Trace**: bir isteği servisler arasında izle; OTLP span'leri waterfall olarak çizilir
 - **Uyarı**: bir signal belirlenen sürede N olayı yakalarsa webhook — ya da bir signal
@@ -253,8 +252,8 @@ aralarında kayan sayfa sekmeleri, ve sağ kenara sabitlenmiş, hiç kaymayan bi
 **Log gönder**, EN/TR dil düğmesi ve çıkış. Tek tema vardır ve koyudur; gerekçesi
 [docs/frontend.md](docs/frontend.md) dosyasında.
 
-**Zaman boyutu olan her sayfada** (Panel, Olaylar, Hatalar, İstekler, Sorgular, Servisler,
-Kullanıcılar, Analiz) sağ üstte aynı iki kontrol durur:
+**Zaman boyutu olan her sayfada** (Panel, Olaylar, Hatalar, Performans, Servisler,
+Kullanıcılar) sağ üstte aynı iki kontrol durur:
 
 ```
 [ ● Canlı ]  |  [ Son 1 saat ▾ ]
@@ -274,7 +273,7 @@ camgöbeği, Information mavi, Warning amber, Error kırmızı, Fatal gül.
 ### Panel (`/`)
 
 İkinci ekranda açık bırakılacak sayfa. Dört bölüm: **Etkinlik** (Olaylar ve Hatalar kartları —
-her biri büyük bir rakam, kırılımı ve yığılmış histogramı), **Analiz** (en sık hatalar, en sık
+her biri büyük bir rakam, kırılımı ve yığılmış histogramı), **Hatalar ve performans** (en sık hatalar, en sık
 istisnalar, en yavaş işlemler), **Servisler ve kullanıcılar**, ve sistemin gerçekte ne zaman
 yoğun olduğunu gösteren **saat × haftanın günü yoğunluk haritası**.
 
@@ -309,10 +308,26 @@ Akışın kendisi; bütün derin bağlantıların vardığı yer.
   damga arasında geçiş yapar, **Dışa aktar** mevcut filtre + aralığı JSON veya CSV indirir.
 - **Klavye**: `/` aramaya odaklan, `j`/`k` seçimi gezdir, `Esc` paneli kapat, `?` yardım.
 
-### İstekler (`/requests`)
+### Hatalar (`/errors`)
 
-HTTP uç noktaları RED tablosu olarak: işlem başına olay/dk, hata %, p95 `Elapsed` ve eğilim
-sparkline'ı; her sütuna göre sıralanabilir. Üstünde saat ekseni ve imleç ipucu olan yığılmış
+Neyin hata verdiği, iki tabloda; aralık içinde ilk kez görülenlerde `yeni` rozeti vardır:
+
+- **En sık hatalar**, mesaj şablonuna göre gruplanmış; yani `Order {OrderId} failed` kaç farklı
+  sipariş numarası basmış olursa olsun tek satırdır. Tıklayınca olayları açılır.
+- **İstisnalar**, tipine göre gruplanmış: sayı, eğilim, ilk ve son görülme, ve **Kaynak** — en son
+  stack trace'inden ayrıştırılan `dosya:satır` (.NET, PHP, Python ve Node biçimleri). Bir satırı
+  açtığında en son oluşumu, aynı trace'in diğer olaylarıyla birlikte gelir; hatayı aramak yerine
+  bağlamıyla okursun.
+
+### Performans (`/performance`)
+
+Neyin yavaş olduğu, iki sekmede: **İstekler** ve **Sorgular**. Açık sekme adreste kalır.
+
+**Normalden yavaş**, İstekler sekmesinin en üstünde: bu penceredeki p95'i, kendisinin
+önceki baseline'ını aşan işlemler. Kimsenin henüz bildirmediği yavaşlamayı bulan bölüm burasıdır.
+
+**İstekler** — HTTP uç noktaları RED tablosu olarak: işlem başına olay/dk, hata %, p95
+`Elapsed` ve eğilim sparkline'ı; her sütuna göre sıralanabilir. Üstünde saat ekseni ve imleç ipucu olan yığılmış
 **durum kodu grafiği** (1/2/3xx, 4xx, 5xx); bir gösterge çipine tıklamak o sınıfı yalnızlaştırır
 ve tabloyu da onunla daraltır. Satırlar ilgili Olaylar aramasına gider.
 
@@ -325,25 +340,12 @@ Bu kulağa geldiğinden önemlidir: olmadan, uygulamanın en yoğun route'u binl
 satıra dağılıp tablodan tamamen kaybolur, p95'i de aynı id'ye denk gelmiş iki üç istek üzerinden
 ölçülür.
 
-### Hatalar (`/errors`)
-
-Neyin hata verdiği, iki tabloda; aralık içinde ilk kez görülenlerde `yeni` rozeti vardır:
-
-- **En sık hatalar**, mesaj şablonuna göre gruplanmış; yani `Order {OrderId} failed` kaç farklı
-  sipariş numarası basmış olursa olsun tek satırdır. Tıklayınca olayları açılır.
-- **İstisnalar**, tipine göre gruplanmış: sayı, eğilim, ilk ve son görülme, ve **Kaynak** — en son
-  stack trace'inden ayrıştırılan `dosya:satır` (.NET, PHP, Python ve Node biçimleri). Bir satırı
-  açtığında en son oluşumu, aynı trace'in diğer olaylarıyla birlikte gelir; hatayı aramak yerine
-  bağlamıyla okursun.
-
-### Sorgular (`/queries`)
-
-Veritabanı işlerin, SQL metnine göre gruplanmış: solda ifade başına çağrı sayısı, toplam süre,
-ortalama ve p95; birini seçtiğinde sağ panelde tam SQL, istatistik kutucukları, bağlantı,
+**Sorgular** — veritabanı işlerin, SQL metnine göre gruplanmış: solda ifade başına
+çağrı sayısı, toplam süre, ortalama ve p95; birini seçtiğinde sağ panelde tam SQL, istatistik kutucukları, bağlantı,
 eğilim ve son oluşumlar, Olaylar'a bir bağlantıyla birlikte.
 
 Varsayılan olarak EF Core'un `Executed DbCommand` biçimini okur; logger'ın farklı adlar
-kullanıyorsa sayfanın üstünden property adlarını (`commandText` / `elapsed`) değiştir.
+kullanıyorsa sekmenin üstünden property adlarını (`commandText` / `elapsed`) değiştir.
 
 ### Servisler (`/services`)
 
@@ -374,11 +376,6 @@ onlar Settings altında yaşar, ve bir dizin kullanıcısının orada hiç kayd�
 Aynı biçim, kullanıcı başına: olay, hata, son görülme, eğilim. Varsayılan gruplama property'si
 `UserId` — başka bir tane yaz (`TenantId`, `AccountId`, …) ve yeniden gruplansın. Derin
 bağlantılar sayısal ve metin id'leri doğru işler.
-
-### Analiz (`/analysis`)
-
-**Normalden yavaş** — bu penceredeki p95'i, kendisinin önceki baseline'ını aşan işlemler.
-Kimsenin henüz bildirmediği yavaşlamayı bulan bölüm burasıdır.
 
 ### Sinyaller (`/signals`)
 

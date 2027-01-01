@@ -49,7 +49,7 @@ it('puts Events right after Dashboard, then the lens pages', () => {
   renderNav()
   // index 0 is the wordmark, which is a link to the dashboard rather than a page tab
   const labels = screen.getAllByRole('link').map((link) => link.textContent)
-  expect(labels.slice(1, 5)).toEqual(['Dashboard', 'Events', 'Errors', 'Requests'])
+  expect(labels.slice(1, 5)).toEqual(['Dashboard', 'Events', 'Errors', 'Performance'])
 })
 
 // getting data in is not a lens, so it is not a page tab — but it has to be on screen at every

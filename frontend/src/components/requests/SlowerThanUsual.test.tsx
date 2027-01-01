@@ -3,10 +3,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { LanguageProvider } from '../i18n'
-import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
-import { getSlowOperations } from '../api/stats'
-import { AnalysisPage } from './AnalysisPage'
+import { LanguageProvider } from '../../i18n'
+import { TimeRangeProvider } from '../../hooks/TimeRangeProvider'
+import { getSlowOperations } from '../../api/stats'
+import { PerformancePage } from '../../pages/PerformancePage'
 
 const SLOW_OP = { template: 'Report query {Query} took {Elapsed} ms', baselineP95: 70, currentP95: 606, count: 88 }
 // half an hour, not an hour: the default window *is* the last hour, so a threshold of exactly
@@ -15,9 +15,9 @@ const RECENT_MS = 30 * 60 * 1000
 
 // mirrors the server: `from` splits baseline from current, so an operation whose history is
 // younger than the selected range has no baseline and only regresses on a recent `from`
-vi.mock('../api/stats', () => ({
-  getTopErrors: vi.fn(async () => ({ errors: [] })),
-  getTopExceptions: vi.fn(async () => ({ exceptions: [] })),
+vi.mock('../../api/stats', () => ({
+  getOperations: vi.fn(async () => ({ operations: [] })),
+  getPropertyValues: vi.fn(async () => ({ values: [] })),
   getHistogram: vi.fn(async () => ({ buckets: [] })),
   getSlowOperations: vi.fn(async ({ from, to }: { from: string; to: string }) => {
     // the server's rule, mirrored: four windows of history, never more than a day
@@ -45,7 +45,7 @@ function renderPage() {
       <LanguageProvider>
         <TimeRangeProvider>
         <MemoryRouter>
-          <AnalysisPage />
+          <PerformancePage />
         </MemoryRouter>
       </TimeRangeProvider>
       </LanguageProvider>

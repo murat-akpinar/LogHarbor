@@ -6,7 +6,7 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
 
 /            Dashboard (home): a sectioned monitoring overview — a glance band of stat
              tiles, Activity (one timeline: volume, duration and requests as three
-             lanes of a single time axis), Analysis (top errors, exceptions, slowest
+             lanes of a single time axis), Errors & performance (top errors, exceptions, slowest
              ops), Services & users, and an hour-of-day heatmap; a Live toggle
              auto-refreshes a rolling last-hour window. (/dashboard is an alias of /.)
 /send        Send logs: how to get data in, as a choice rather than a manual — see
@@ -16,30 +16,31 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
 /errors      Top errors (grouped by message template + level; rows deep-link to filtered
              Events), then the live exception feed (type, count, trend, first/last seen)
              with an inline context panel per row (latest occurrence + same-trace events)
-/requests    Operations RED table as its own lens (events/min, error %, p95 Elapsed,
-             trend sparkline; sortable columns); rows deep-link to filtered Events
-/queries     DB query lens, split master-detail: left a sortable table (calls,
+/performance Two tabs (?tab=). Requests, the default: operations slower than their own
+             baseline, the status-code chart, and the operations RED table (events/min,
+             error %, p95 Elapsed, trend; sortable columns); rows deep-link to filtered Events.
+             Queries (?tab=queries): split master-detail, left a sortable table (calls,
              total, avg, p95 per SQL text), right the selected query's detail
              (full SQL, stat tiles, connection, trend, recent occurrences,
              Events deep link); property names configurable (commandText/elapsed)
 /services    The live map of all traced requests, then the host status board and the
              per-service RED table (event rate, error %, p95 Elapsed)
 /users       Per-user activity (events, error %, last seen) for a chosen property
-/analysis    Operations slower than their own baseline; rows deep-link to filtered Events
 /signals     List, create, edit, delete signals
 /alerts      List, create, edit, delete alert rules (filter or signal + threshold -> webhook)
 /settings    API key management, archive/retention settings, backup download
              (admin only), user management (admin only), directory sign-in
              (LDAP, admin only), health status, sign out
 
-The nav bar scrolls itself horizontally when ten links do not fit; the page below
+The nav bar scrolls itself horizontally when nine links do not fit; the page below
 never scrolls sideways with it.
-From 1280 to 1680px the links are set smaller and closer, so all ten show on a 1366 or
+From 1280 to 1680px the links are set smaller and closer, so all nine show on a 1366 or
 1440px laptop in both languages; at full size they need about 1660px.
 An address the menu no longer has redirects, with its query, to the page that took it over
-(MovedTo in App.tsx): /exceptions -> /errors.
-Nav order: Dashboard (home, /), Events, Errors, Requests, Queries, Services,
-Users, Analysis, Signals, Alerts, Settings — every link carries a small inline
+(MovedTo in App.tsx): /exceptions and /analysis -> /errors, /requests -> /performance,
+/queries -> /performance?tab=queries.
+Nav order: Dashboard (home, /), Events, Errors, Performance, Services,
+Users, Signals, Alerts, Settings — every link carries a small inline
 line icon (components/icons.tsx). (A grouped left sidebar shipped 2026-07-25 and
 was reverted the same day by user preference — the classic top bar stays; the
 lens pages it introduced remain.)
@@ -69,8 +70,8 @@ frontend/src/
   api/          typed API client (fetch wrappers per resource: events.ts, signals.ts, ...). client.ts
                 gives up on a request after 30 seconds and says so; a timed-out query is not retried
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
-  pages/        EventsPage, DashboardPage, ErrorsPage, RequestsPage, AnalysisPage,
-                SignalsPage, AlertsPage, SettingsPage
+  pages/        EventsPage, DashboardPage, ErrorsPage, PerformancePage, SignalsPage,
+                AlertsPage, SettingsPage
   hooks/        useLiveTail (SignalR), useEventSearch (React Query), useLiveRange
   i18n/         typed TR/EN dictionaries (en.ts source of truth, tr.ts typed as Messages) + LanguageProvider/useI18n
   lib/          formatting helpers (dates, levels, status classes, colors, suggestContext)
@@ -260,7 +261,7 @@ First-run onboarding: when the server has no events at all (empty result with no
 --- LIVE + TIME RANGE (EVERY TIME-RANGED PAGE) ---
 
 One control group, top right of the page header, in the same place on Dashboard, Events,
-Errors, Requests, Queries, Services, Users and Analysis: [Live] | [time range].
+Errors, Performance, Services and Users: [Live] | [time range].
 Both stay visible in both states — picking a range leaves live mode rather than making the
 picker appear, so the row never shifts under the cursor.
 
@@ -299,9 +300,9 @@ frame of its own, just a change of surface.
 
 The frame belongs to the section and nowhere inside it. A page of individually framed cards
 reads as a pile of boxes with nothing saying which belong together; a page of named sections
-reads as answers. Dashboard, Errors, Requests, Services, Analysis and the settings tabs name
+reads as answers. Dashboard, Errors, Performance's Requests, Services and the settings tabs name
 their sections; Users and Queries take the plate with no header, because repeating the
-page's own h1 over its only table names nothing. Tables live in a well with
+page's own h1 or tab over its only table names nothing. Tables live in a well with
 `overflow-x-auto`, charts in a padded well, and figures inside a well go one surface lighter
 again (the query detail's tiles) rather than taking a border.
 
@@ -478,7 +479,7 @@ Three lanes share a single time axis, a single hover and a single brush: EVENTS
 (volume, stacked by severity — errors are the red part of the volume bars, not a
 second chart), DURATION (avg and p95 as two lines on one scale) and REQUESTS
 (1/2/3xx / 4xx / 5xx stacked, the class chips isolating one in the lane exactly as
-they do on the Requests page). They were four cards with four axes until 2026-07-31,
+they do on the Requests tab). They were four cards with four axes until 2026-07-31,
 which left the reader measuring across the page to line a latency spike up with the
 errors that caused it. Each lane's chips are its colour key, its readout and its
 control: clicking one isolates that series in its lane and rescales the lane to it
@@ -521,7 +522,7 @@ nothing reflows around it and a floor taller than the padding runs under the del
 hairline along the top edge carries the same colour and is drawn even for a figure with no
 shape (active services), so that tile still reads as part of the band. Queries' detail
 tiles take the same treatment, which is why p95 is violet there too.
-Section "Analysis" (-> Analysis): compact top-5 panels — top errors, top exceptions,
+Section "Errors & performance" (-> Errors): compact top-5 panels — top errors, top exceptions,
 Routes (busiest operations by /api/stats/operations, message template + p95 latency)
 and slowest operations. Error, route and slow-op rows deep-link to filtered Events;
 exception rows don't (no @ExceptionType builtin). A route row the server folded
@@ -594,7 +595,7 @@ value-filtered sparkline. Events without the property stay off the page.
 Row click: navigates to Events filtered by that user for the range. A row counts an id sent
 as a number and the same id sent as text together, so a numeric one is filtered as both,
 `(UserId = 42 or UserId = '42')`; anything else as text, `UserId = 'user-42'`. The dashboard's
-users panel and the Queries page do the same (propertyEqualsText in lib/filter.ts).
+users panel and the Queries tab do the same (propertyEqualsText in lib/filter.ts).
 
 Detail panel (right side, on row click): level badge + relative timestamp
 (absolute in the title, and again under it in full), identity chips for the
@@ -610,7 +611,7 @@ range to ±2 minutes, and the raw JSON collapsed behind a disclosure.
 
 Event text (message, exception, properties, service) is shown without control and direction
 characters in the list, the detail and the trace (lib/visibleText.ts); line breaks and tabs stay.
-The names in the summaries (Errors, Analysis, Queries, Requests, Services, Users and the
+The names in the summaries (Errors, Queries, Requests, Services, Users and the
 dashboard panels) are shown the same way, and so are saved signals and alert rules. Their edit
 boxes keep the exact text: cleaned there, saving would change what the filter matches.
 Filters and copy buttons use the exact value, and the raw JSON spells the characters out (\u202e).
@@ -655,18 +656,36 @@ create form that would 403.
 Reached from the Settings -> Ingestion tab (one click from the key they just made),
 the first-run onboarding panel, the dashboard's "no events yet" card, and the nav.
 
-It was kept OUT of the nav at first, on the reasoning that eleven lenses already do
+It was kept OUT of the nav at first, on the reasoning that the eleven lenses of the time did
 not fit under ~1200px and this is a setup task rather than a lens. That was wrong
 against the item's own requirement, and the owner reported it the same day: a page
-nobody can see is not a page. It is in the bar now, but not as a twelfth page tab —
+nobody can see is not a page. It is in the bar now, but not as one more page tab —
 the bar became two zones, a lane the page tabs scroll inside and a pinned group at
 the right edge that never scrolls. That also fixed a bug nobody had reported: the
 language switch and the sign-out button used to scroll off the end with the last tab
 at ~1200px, because the whole bar was one scrolling row.
 
---- REQUESTS PAGE ---
+--- PERFORMANCE PAGE ---
 
-Status-codes chart (top): stacked per-bucket histogram of events carrying a
+Two tabs (ui/Tabs, kept in ?tab=): Requests, the default, and Queries. Changing the tab drops
+?status=, so the requests open unfiltered on the way back. The time controls sit in the page
+header and hold for both; each tab carries its own property boxes.
+
+--- PERFORMANCE: REQUESTS TAB ---
+
+Slower than usual (components/requests/SlowerThanUsual.tsx), on top:
+  /api/stats/slow-operations lists operation groups whose p95 of the Elapsed property in the range is >= factor x the group's own baseline
+  p95 — adaptive, no fixed threshold; columns are usual p95, now p95, x slower, count
+  and a template-filtered sparkline. A footnote under the table names what "usual" was
+  measured over ("the 4 hours before this range"), computed from the response's
+  baselineFrom: the server bounds the baseline and the reader cannot see that in a number.
+  When the list is empty the card reads timedOperationCount/comparableOperationCount from
+  the response to say which case it is: no event carries an Elapsed duration, no group has
+  enough baseline history to compare against (widen the range — the baseline scales with it
+  up to a day), or nothing regressed.
+Row click: navigates to Events with @MessageTemplate = '...' and the range as from/to
+
+Status-codes chart: stacked per-bucket histogram of events carrying a
 StatusCode property, split into 1/2/3xx / 4xx / 5xx classes (three filtered
 /api/stats/histogram calls; Information/Warning/Error level colors) with a
 value axis, hour labels and a per-bucket hover tooltip; a hint replaces it
@@ -684,7 +703,7 @@ code's shape over the window (one extra /api/stats/histogram, filtered
 StatusCode = N). The row is absent when nothing in the range carries the
 property. Selection is one thing (lib/status.ts StatusSelection): a class or a
 code, never both, and ?status= accepts either spelling (server, 502).
-Live toggle: the page shares the app's window and live flag — the rolling last
+Live toggle: the tab shares the app's window and live flag — the rolling last
 hour, live until the reader pauses it — same as Errors and Queries.
 
 Operations RED table as its own lens (Nightwatch's "Requests" view):
@@ -694,7 +713,7 @@ the events carry one and by message template otherwise — events/min, error %
 no Elapsed) and a filtered sparkline. A row that carries a route but no method
 is a request the application logged from an exception handler — the path and
 the status, no verb — and it draws as the bare path, with no verb invented for
-it. The route and method property names are inputs on the page (Path/Method by
+it. The route and method property names are inputs above the table (Path/Method by
 default, RequestPath/RequestMethod under Serilog's ASP.NET middleware,
 http.route under OTel); blank falls back to template grouping. The numeric column headers re-sort the table client-side
 (descending). Row click: navigates to Events with the range as from/to and
@@ -722,20 +741,6 @@ Row click expands an inline context panel: the group's latest occurrence
 when that event carries a trace id, the same-trace events in time order (/api/traces/{id}/events)
 with the latest occurrence highlighted and a "View full trace" link to
 Events filtered by @TraceId (which renders the trace waterfall).
-
---- ANALYSIS PAGE ---
-
-Slower than usual table: /api/stats/slow-operations lists operation groups whose
-  p95 of the Elapsed property in the range is >= factor x the group's own baseline
-  p95 — adaptive, no fixed threshold; columns are usual p95, now p95, x slower, count
-  and a template-filtered sparkline. A footnote under the table names what "usual" was
-  measured over ("the 4 hours before this range"), computed from the response's
-  baselineFrom: the server bounds the baseline and the reader cannot see that in a number.
-  When the list is empty the card reads timedOperationCount/comparableOperationCount from
-  the response to say which case it is: no event carries an Elapsed duration, no group has
-  enough baseline history to compare against (widen the range — the baseline scales with it
-  up to a day), or nothing regressed.
-Row click: navigates to Events with @MessageTemplate = '...' and the range as from/to
 
 --- ALERTS PAGE ---
 

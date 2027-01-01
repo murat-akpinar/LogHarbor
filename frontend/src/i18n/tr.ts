@@ -7,14 +7,12 @@ export const tr: Messages = {
     dashboard: 'Panel',
     services: 'Servisler',
     users: 'Kullanıcılar',
-    analysis: 'Analiz',
     signals: 'Sinyaller',
     alerts: 'Uyarılar',
     settings: 'Ayarlar',
     switchLanguage: 'Dili İngilizce olarak değiştir',
-    requests: 'İstekler',
+    performance: 'Performans',
     errors: 'Hatalar',
-    queries: 'Sorgular',
   },
   common: {
     live: 'Canlı',
@@ -291,7 +289,7 @@ export const tr: Messages = {
       errorRate: {
         what: 'Error veya Fatal seviyesinde yazılan olayların payı.',
         reading: (errors: string, total: string) => `Aralıktaki ${total} olayın ${errors} tanesi.`,
-        note: 'HTTP durum kodlarını değil, uygulamaların yazmayı seçtiklerini sayar. Onlar için İstekler sayfasına bak.',
+        note: 'HTTP durum kodlarını değil, uygulamaların yazmayı seçtiklerini sayar. Onlar için Performans sayfasında İstekler sekmesine bak.',
       },
       avgLatency: {
         what: 'Elapsed özelliği taşıyan olaylar üzerinden bu özelliğin ortalaması.',
@@ -351,6 +349,7 @@ export const tr: Messages = {
     routesAllUnder: (shown: number, limit: string) =>
       shown === 1 ? `Tek rota ${limit} altında` : `${shown} rotanın tamamı ${limit} altında`,
     p95: 'p95',
+    errorsPerformance: 'Hatalar ve performans',
     servicesUsers: 'Servisler ve kullanıcılar',
     info: 'Bilgi',
     warn: 'Uyarı',
@@ -367,7 +366,6 @@ export const tr: Messages = {
     warnings: 'Uyarılar',
     topError: 'En sık hata',
     noneInRange: 'Aralıkta yok',
-    openAnalysis: (count: number) => `${count}× — Analizi aç`,
     vsPrevious: 'önceki döneme göre',
     activityByHour: 'Saatlik etkinlik (UTC)',
     total: 'Toplam',
@@ -436,8 +434,6 @@ export const tr: Messages = {
     empty: (property: string) => `Seçilen aralıkta "${property}" property'sini taşıyan olay yok.`,
   },
   analysis: {
-    title: 'Analiz',
-    operationsTitle: 'İşlemler',
     eventsPerMin: 'Olay/dk',
     errorPct: 'Hata %',
     p95: 'p95',

@@ -35,7 +35,7 @@ interface StatusChartProps {
   action?: ReactNode
 }
 
-/** Frameless on purpose: the Requests page puts it in a card, the dashboard in a section well. */
+/** Frameless on purpose: the Requests tab puts it in a card, the dashboard in a section well. */
 
 function bucketTotals(buckets: { start: string; counts: Record<string, number> }[] | undefined): number[] {
   return (buckets ?? []).map((bucket) => LEVELS.reduce((sum, level) => sum + bucket.counts[level], 0))

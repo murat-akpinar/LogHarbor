@@ -20,7 +20,7 @@ Four services, each with its own rhythm, all tagged `Source="traffic-sim"` and `
 
 `api` sleeps at night while `worker` keeps going, and weekends scale by `WEEKEND_FACTOR`, so the
 heatmap gets both a daytime band and a weekend gap. `db` carries `Elapsed`, the property
-`slow-operations` defaults to, so the Analysis page's "Slower than usual" card sees real data.
+`slow-operations` defaults to, so the Performance page's "Slower than usual" card sees real data.
 
 About once a minute it also sends a distributed trace over OTLP: `POST /checkout` through gateway,
 auth, cart, pricing, tax and payments, calling postgres, redis, stripe and kafka. Some runs have a

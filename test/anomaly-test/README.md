@@ -3,7 +3,7 @@
 Sends a fixed, simulated DB-query log event to LogHarbor with a **gradually rising**
 `Elapsed` duration, to verify LogHarbor flags the slowdown two ways:
 
-1. **slow-operations** — the Analysis page's "Slower than usual" (adaptive, threshold-free
+1. **slow-operations** — the Performance page's "Slower than usual" (adaptive, threshold-free
    p95 regression versus the operation's own baseline).
 2. **Alerts** — a webhook that fires when `Elapsed > <threshold>` matches enough events in
    a trailing window.
@@ -53,7 +53,7 @@ Watch it:
 tail -f webhook.log          # alert POST bodies land here
 ```
 
-Also open the Analysis page in the UI → "Slower than usual".
+Also open the Performance page in the UI → "Slower than usual".
 
 ## Clean up
 
@@ -96,13 +96,13 @@ cron ticking once a minute. Both detectors fired.
   as the live window degrades, which is what makes the ratio climb cleanly.
 - **Caveat on reading these numbers:** they come from `check`, which passes an explicit
   `from = anomaly start` and a loosened gate. The same regression is **invisible** on the
-  Analysis page's default range — see the first improvement item below.
+  Performance page's default range — see the first improvement item below.
 
 ## LogHarbor Improvement Opportunities
 
 _Findings surfaced by running this harness against the test server._
 
-- ~~**The Analysis page's default 24 h range can never flag an operation younger than 24 h —
+- ~~**The Performance page's default 24 h range can never flag an operation younger than 24 h —
   including a live, ×4 regression.**~~ **FIXED 2026-08-09.** The baseline is a trailing window
   now — four windows before `from`, capped at 24 h, shared with the findings scan
   (`Core/Analysis/Baseline.cs`). The argument below is what asked for it, kept because it is also
@@ -137,7 +137,7 @@ _Findings surfaced by running this harness against the test server._
   alert form (and `docs/ingestion-docker.md`) could warn, or validate loopback targets when
   running containerized.
 - **Alerts are count-only; there is no push alert on latency.** The p95 regression detector
-  is pull-only (Analysis page). To alarm on "slow", you have to approximate it with
+  is pull-only (Performance page). To alarm on "slow", you have to approximate it with
   `Elapsed > N` plus a count threshold, which needs a hand-picked absolute N — exactly the
   threshold that slow-operations otherwise frees you from.
 - **Alert retry: the cooldown equals `windowMinutes`.** If the first webhook delivery fails

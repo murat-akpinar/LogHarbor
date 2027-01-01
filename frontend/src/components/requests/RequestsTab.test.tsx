@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { LanguageProvider } from '../i18n'
-import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
-import { getHistogram, getOperations, getPropertyValues } from '../api/stats'
-import { RequestsPage } from './RequestsPage'
+import { LanguageProvider } from '../../i18n'
+import { TimeRangeProvider } from '../../hooks/TimeRangeProvider'
+import { getHistogram, getOperations, getPropertyValues } from '../../api/stats'
+import { PerformancePage } from '../../pages/PerformancePage'
 
 const EMPTY_COUNTS = { Verbose: 0, Debug: 0, Information: 0, Warning: 0, Error: 0, Fatal: 0 }
 
@@ -25,7 +25,7 @@ async function histogram({ filter }: { filter?: string }) {
   return { buckets: [] } // row sparklines
 }
 
-vi.mock('../api/stats', () => ({
+vi.mock('../../api/stats', () => ({
   getOperations: vi.fn(async () => ({
     operations: [
       { template: 'GET /api/orders/{id}', method: 'GET', route: '/api/orders/{id}', total: 90, errorCount: 0, p95ElapsedMs: 120, trend: [1, 4, 2] },
@@ -35,6 +35,9 @@ vi.mock('../api/stats', () => ({
     ],
   })),
   getHistogram: vi.fn(histogram),
+  getSlowOperations: vi.fn(async () => ({
+    operations: [], timedOperationCount: 3, comparableOperationCount: 3, baselineFrom: '2026-07-25T05:00:00.000Z',
+  })),
   // deliberately unsorted, and summing to the class totals above: 88 / 6 / 4
   getPropertyValues: vi.fn(async () => ({
     values: [
@@ -58,7 +61,7 @@ function ShownFilter() {
   return <output data-testid="filter">{new URLSearchParams(useLocation().search).get('filter')}</output>
 }
 
-function renderPage(url = '/requests') {
+function renderPage(url = '/performance') {
   localStorage.setItem('logharbor-lang', 'en')
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -66,7 +69,7 @@ function renderPage(url = '/requests') {
       <LanguageProvider>
         <TimeRangeProvider>
         <MemoryRouter initialEntries={[url]}>
-          <RequestsPage />
+          <PerformancePage />
           <ShownFilter />
         </MemoryRouter>
       </TimeRangeProvider>
@@ -76,7 +79,8 @@ function renderPage(url = '/requests') {
 }
 
 function bodyRowTexts(): string[] {
-  return screen
+  // the slower-than-usual table sits above this one
+  return within(screen.getAllByRole('table').at(-1)!)
     .getAllByRole('row')
     .slice(1) // skip the header row
     .map((row) => row.textContent ?? '')
@@ -175,7 +179,7 @@ it('isolates a status class and narrows the table to it', async () => {
 // the dashboard's request chart links here per status class; landing on the unfiltered table
 // would throw away the thing the reader clicked
 it('opens already narrowed when the URL names a status class', async () => {
-  renderPage('/requests?status=server')
+  renderPage('/performance?status=server')
 
   await waitFor(() => {
     expect(vi.mocked(getOperations).mock.calls.some(([params]) => params.filter === 'StatusCode >= 500')).toBe(true)
@@ -184,7 +188,7 @@ it('opens already narrowed when the URL names a status class', async () => {
 })
 
 it('ignores a status class it does not know', async () => {
-  renderPage('/requests?status=teapot')
+  renderPage('/performance?status=teapot')
 
   await screen.findByText('/api/orders/{id}')
   expect(screen.getByRole('button', { name: /5xx/ }).getAttribute('aria-pressed')).toBe('false')

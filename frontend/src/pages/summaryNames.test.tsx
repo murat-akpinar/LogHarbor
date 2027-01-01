@@ -12,6 +12,8 @@ import { useIsAdmin } from '../hooks/useAuth'
 import { getEvents } from '../api/events'
 import { getHistogram } from '../api/stats'
 import { AlertForm } from '../components/AlertForm'
+import { QueriesTab } from '../components/queries/QueriesTab'
+import { RequestsTab } from '../components/requests/RequestsTab'
 import { SignalToggles } from '../components/SignalToggles'
 import { AlarmDeck } from '../components/dashboard/AlarmDeck'
 import { ExceptionsPanel } from '../components/dashboard/ExceptionsPanel'
@@ -26,10 +28,7 @@ import type {
   TopError, TopException, UserActivity,
 } from '../types'
 import { AlertsPage } from './AlertsPage'
-import { AnalysisPage } from './AnalysisPage'
 import { ErrorsPage } from './ErrorsPage'
-import { QueriesPage } from './QueriesPage'
-import { RequestsPage } from './RequestsPage'
 import { ServicesPage } from './ServicesPage'
 import { SignalsPage } from './SignalsPage'
 import { UsersPage } from './UsersPage'
@@ -163,10 +162,9 @@ const SUMMARIES: { name: string; element: ReactElement; clean: string[] }[] = [
   { name: 'Signals', element: <SignalsPage />, clean: ['billing errors', "Service = 'ledger'"] },
   { name: 'the signal toggles', element: <SignalToggles activeSignalIds={new Set()} onToggle={() => {}} />, clean: ['billing errors'] },
   { name: 'the alert form', element: <AlertForm submitLabel="Save" onSubmit={async () => {}} />, clean: ['billing errors'] },
-  { name: 'Analysis', element: <AnalysisPage />, clean: ['slow'] },
   { name: 'Errors', element: <ErrorsPage />, clean: ['template', 'Boom', 'Order.cs:42'] },
-  { name: 'Queries', element: <QueriesPage />, clean: ['SELECT 1\nFROM t', 'main'] },
-  { name: 'Requests', element: <RequestsPage />, clean: ['GET', '/orders', 'job'] },
+  { name: 'Queries', element: <QueriesTab />, clean: ['SELECT 1\nFROM t', 'main'] },
+  { name: 'Requests', element: <RequestsTab />, clean: ['slow', 'GET', '/orders', 'job'] },
   { name: 'Services', element: <ServicesPage />, clean: ['checkout', 'host', 'nginx', 'systemd · active'] },
   { name: 'Users', element: <UsersPage />, clean: ['alice'] },
   { name: 'the alarm deck', element: <AlarmDeck firing={[ALERT]} {...WINDOW} />, clean: ['rule', "Service = 'billing'", 'webhook failed'] },
@@ -191,8 +189,8 @@ it.each(SUMMARIES)('$name shows names without control and direction characters',
 
 const LINKS: { name: string; element: ReactElement; row: string; exact: string }[] = [
   { name: 'Errors', element: <ErrorsPage />, row: 'template', exact: "@MessageTemplate = 'tem\u202Eplate\u0007'" },
-  { name: 'Analysis', element: <AnalysisPage />, row: 'slow', exact: "@MessageTemplate = 'slo\u202Ew\u0007'" },
-  { name: 'Requests', element: <RequestsPage />, row: '/orders', exact: "Path = '/or\u202Eders\u0007' and Method = 'GE\u202ET'" },
+  { name: 'slower than usual', element: <RequestsTab />, row: 'slow', exact: "@MessageTemplate = 'slo\u202Ew\u0007'" },
+  { name: 'Requests', element: <RequestsTab />, row: '/orders', exact: "Path = '/or\u202Eders\u0007' and Method = 'GE\u202ET'" },
   { name: 'Services', element: <ServicesPage />, row: 'checkout', exact: "(service.name = 'che\u202Eckout\u0007' or Service = 'che\u202Eckout\u0007')" },
   { name: 'the status board', element: <ServicesPage />, row: 'nginx', exact: "Source = 'service-probe' and host = 'ho\u202Est' and service = 'ngi\u202Enx\u0007'" },
   { name: 'Users', element: <UsersPage />, row: 'alice', exact: "UserId = 'al\u202Eice\u0007'" },
@@ -214,7 +212,7 @@ it.each(LINKS)('$name opens the events of a name exactly as it was sent', async 
 })
 
 it('asks for the trend of an exception and the events of a query by their exact text', async () => {
-  show(<><ErrorsPage /><QueriesPage /></>)
+  show(<><ErrorsPage /><QueriesTab /></>)
 
   await waitFor(() => {
     expect(vi.mocked(getHistogram).mock.calls.map(([params]) => params.filter)).toContain("@Exception like 'Bo\u202Eom\u0007%'")

@@ -43,11 +43,9 @@ const REPO = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const PAGES = [
   ['Events', '/events'],
   ['Errors', '/errors'],
-  ['Requests', '/requests'],
-  ['Queries', '/queries'],
+  ['Performance', '/performance'],
   ['Services', '/services'],
   ['Users', '/users'],
-  ['Analysis', '/analysis'],
   ['Signals', '/signals'],
   ['Alerts', '/alerts'],
   ['Settings', '/settings'],

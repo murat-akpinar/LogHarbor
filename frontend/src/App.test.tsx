@@ -51,6 +51,7 @@ vi.mock('./api/stats', () => ({
   getOperations: vi.fn(async () => ({ operations: [] })),
   getUserActivity: vi.fn(async () => ({ users: [] })),
   getQueries: vi.fn(async () => ({ queries: [] })),
+  getPropertyValues: vi.fn(async () => ({ values: [] })),
 }))
 
 vi.mock('./api/events', () => ({
@@ -136,6 +137,10 @@ describe('App', () => {
   // links people kept, and links in old chat messages, outlive the menu they were copied from
   it.each([
     { old: '/exceptions', now: '/errors', heading: 'Errors' },
+    { old: '/analysis', now: '/errors', heading: 'Errors' },
+    { old: '/requests', now: '/performance', heading: 'Performance' },
+    { old: '/requests?status=server', now: '/performance?status=server', heading: 'Performance' },
+    { old: '/queries', now: '/performance?tab=queries', heading: 'Performance' },
   ])('sends the old address $old to $now', async ({ old, now, heading }) => {
     renderApp(old)
 

@@ -32,10 +32,10 @@ container, sign in, create a key, see your first log line on screen.
 - **Dashboard**: level histogram, summary cards, activity heatmap
 - **Errors**: top errors grouped by message template, and the exceptions behind them with their
   source location
-- **Analysis**: operations slower than their own p95 baseline
+- **Performance**: requests (endpoints + status codes), SQL queries by cost, and operations slower
+  than their own p95 baseline
 - **Services**: per-service RED overview (event rate, error %, p95) straight from the logs
-- **Lens pages**: the same data read three ways — Requests (endpoints + status codes),
-  Queries (SQL by cost), Users (activity per id)
+- **Users**: activity per user id
 - **Live traffic map**: every traced request on one map as it happens, per application
 - **Traces**: follow one request across services; OTLP spans render as a waterfall
 - **Alerts**: webhook when a signal matches N events — or a dead man's switch when one
@@ -253,7 +253,7 @@ among themselves on a narrow window, and a pinned group at the right edge that n
 [docs/frontend.md](docs/frontend.md) for why.
 
 **Two controls behave the same on every page that has a time dimension** (Dashboard, Events,
-Errors, Requests, Queries, Services, Users, Analysis), top right:
+Errors, Performance, Services, Users), top right:
 
 ```
 [ ● Live ]  |  [ Last hour ▾ ]
@@ -272,7 +272,7 @@ Information blue, Warning amber, Error red, Fatal rose.
 ### Dashboard (`/`)
 
 The page to leave open on a second monitor. Four sections: **Activity** (Events and Errors
-cards — a big figure, its breakdown and a stacked histogram each), **Analysis** (top errors,
+cards — a big figure, its breakdown and a stacked histogram each), **Errors & performance** (top errors,
 top exceptions, slowest operations), **Services & users**, and an **hour-of-day × day-of-week
 heatmap** that shows when your system is actually busy.
 
@@ -306,22 +306,6 @@ The stream itself, and where you end up from every deep link.
   **Export** downloads the current filter + range as JSON or CSV.
 - **Keyboard**: `/` focus search, `j`/`k` move the selection, `Esc` close the panel, `?` help.
 
-### Requests (`/requests`)
-
-HTTP endpoints as a RED table: events/min, error %, p95 `Elapsed` and a trend sparkline per
-operation, sortable by any of them. Above it, a stacked **status-code chart** (1/2/3xx, 4xx,
-5xx) with an hour axis and a hover tooltip; clicking a legend chip isolates one class and
-narrows the table with it. Rows deep-link to the matching Events search.
-
-Feed it by logging `StatusCode` and `Elapsed` on your request-completed event — ASP.NET Core
-and most frameworks do this out of the box.
-
-Rows are grouped by route, and ids are folded out of the path first, so an app that logs
-`/api/orders/41973` still reads as one `/api/orders/{id}` row rather than one row per order.
-That matters more than it sounds: without it the busiest route in an application disappears
-from the table entirely, shattered across thousands of one-hit rows, while its p95 is measured
-over the two or three requests that happened to share an id.
-
 ### Errors (`/errors`)
 
 What is failing, in two tables with a `new` badge on anything first seen inside the range:
@@ -333,14 +317,33 @@ What is failing, in two tables with a `new` badge on anything first seen inside 
   row and the latest occurrence opens inline, together with the other events of its trace, so you
   read the failure in context instead of hunting for it.
 
-### Queries (`/queries`)
+### Performance (`/performance`)
 
-Your database work, grouped by SQL text: calls, total time, average and p95 per statement on
-the left; pick one and the right pane shows the full SQL, stat tiles, the connection, its
+What is slow, in two tabs: **Requests** and **Queries**. The open tab stays in the address.
+
+**Slower than usual** tops the Requests tab: operations whose p95 in this window regressed past
+their own baseline from before it. This is the one that finds a slowdown nobody reported yet.
+
+**Requests** — HTTP endpoints as a RED table: events/min, error %, p95 `Elapsed` and a trend
+sparkline per operation, sortable by any of them. Above it, a stacked **status-code chart**
+(1/2/3xx, 4xx, 5xx) with an hour axis and a hover tooltip; clicking a legend chip isolates one class and
+narrows the table with it. Rows deep-link to the matching Events search.
+
+Feed it by logging `StatusCode` and `Elapsed` on your request-completed event — ASP.NET Core
+and most frameworks do this out of the box.
+
+Rows are grouped by route, and ids are folded out of the path first, so an app that logs
+`/api/orders/41973` still reads as one `/api/orders/{id}` row rather than one row per order.
+That matters more than it sounds: without it the busiest route in an application disappears
+from the table entirely, shattered across thousands of one-hit rows, while its p95 is measured
+over the two or three requests that happened to share an id.
+
+**Queries** — your database work, grouped by SQL text: calls, total time, average and p95
+per statement on the left; pick one and the right pane shows the full SQL, stat tiles, the connection, its
 trend and recent occurrences, with a link into Events.
 
 It reads EF Core's `Executed DbCommand` shape by default; if your logger names things
-differently, change the property names (`commandText` / `elapsed`) at the top of the page.
+differently, change the property names (`commandText` / `elapsed`) at the top of the tab.
 
 ### Services (`/services`)
 
@@ -370,11 +373,6 @@ LogHarbor — those live under Settings, and a directory user has no row there a
 The same shape, per user: events, errors, last seen, trend. `UserId` is the default grouping
 property — type another one (`TenantId`, `AccountId`, …) to regroup. Deep links handle numeric
 and string ids correctly.
-
-### Analysis (`/analysis`)
-
-**Slower than usual** — operations whose p95 in this window regressed past their own
-baseline from before it. This is the one that finds a slowdown nobody reported yet.
 
 ### Signals (`/signals`)
 

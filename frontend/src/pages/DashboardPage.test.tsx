@@ -244,7 +244,7 @@ describe('DashboardPage', () => {
     expect(container.textContent).not.toContain('vs previous period')
   })
 
-  // it looks like the filter it is on the Requests page, so it has to behave like one here:
+  // it looks like the filter it is on the Requests tab, so it has to behave like one here:
   // it used to navigate away on the first click, which made it feel broken
   it('isolates a status class in place instead of leaving the page', async () => {
     renderPage()
@@ -257,7 +257,7 @@ describe('DashboardPage', () => {
     await waitFor(() => expect(only5xx.getAttribute('aria-pressed')).toBe('true'))
     // and the way out carries the class the reader picked
     expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toContain(
-      '/requests?status=server',
+      '/performance?status=server',
     )
   })
 
@@ -311,14 +311,13 @@ describe('DashboardPage', () => {
   it('groups content under sections and links Activity to Events', async () => {
     renderPage()
     expect(await screen.findByText('Activity')).toBeDefined()
-    expect(screen.getByText('Analysis')).toBeDefined()
+    expect(screen.getByText('Errors & performance')).toBeDefined()
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'))
     expect(hrefs).toContain('/events')
-    expect(hrefs).toContain('/analysis')
-    // top errors and top exceptions are samples of the same page
-    expect(hrefs.filter((href) => href === '/errors')).toHaveLength(2)
-    // the Routes card deep-links to the /requests lens page
-    expect(hrefs).toContain('/requests')
+    // the section, its top errors and its top exceptions are samples of the same page
+    expect(hrefs.filter((href) => href === '/errors')).toHaveLength(3)
+    // and so are the routes, the slowest operations and the timeline's request lane
+    expect(hrefs.filter((href) => href === '/performance')).toHaveLength(3)
   })
 
   it('renders the analysis, service and user panels', async () => {

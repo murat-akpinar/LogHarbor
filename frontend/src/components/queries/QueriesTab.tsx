@@ -1,27 +1,25 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import type { QueryOverview } from '../types'
-import { getEvents } from '../api/events'
-import { useQueries } from '../hooks/useStats'
-import { PageIcon } from '../components/icons'
-import { LevelBadge } from '../components/LevelBadge'
-import { LiveRangeControls } from '../components/LiveRangeControls'
-import { useLiveRange } from '../hooks/useLiveRange'
-import { Sparkline } from '../components/Sparkline'
-import { SqlText } from '../components/SqlText'
-import { SectionBlock } from '../components/ui/SectionBlock'
-import { Panel } from '../components/ui/Panel'
-import { EmptyState, ErrorState, TableSkeletonBody } from '../components/ui/States'
-import { Input } from '../components/ui/Input'
-import { Select } from '../components/ui/Select'
-import { useLocalStorage } from '../hooks/useLocalStorage'
-import { formatTimestamp } from '../lib/dates'
-import { formatDuration } from '../lib/duration'
-import { propertyEqualsText } from '../lib/filter'
-import { SERIES } from '../lib/series'
-import { useI18n } from '../i18n'
-import { visibleText } from '../lib/visibleText'
+import type { QueryOverview } from '../../types'
+import { getEvents } from '../../api/events'
+import { useQueries } from '../../hooks/useStats'
+import { LevelBadge } from '../LevelBadge'
+import { useLiveRange } from '../../hooks/useLiveRange'
+import { Sparkline } from '../Sparkline'
+import { SqlText } from '../SqlText'
+import { SectionBlock } from '../ui/SectionBlock'
+import { Panel } from '../ui/Panel'
+import { EmptyState, ErrorState, TableSkeletonBody } from '../ui/States'
+import { Input } from '../ui/Input'
+import { Select } from '../ui/Select'
+import { useLocalStorage } from '../../hooks/useLocalStorage'
+import { formatTimestamp } from '../../lib/dates'
+import { formatDuration } from '../../lib/duration'
+import { propertyEqualsText } from '../../lib/filter'
+import { SERIES } from '../../lib/series'
+import { useI18n } from '../../i18n'
+import { visibleText } from '../../lib/visibleText'
 
 const ROW_LIMIT = 50
 
@@ -49,9 +47,9 @@ function sortValue(row: QueryOverview, key: SortKey): number {
   return row.p95Ms ?? -1
 }
 
-export function QueriesPage() {
+export function QueriesTab() {
   const { t, lang } = useI18n()
-  const { live, range, presetKey, toggleLive, setRange, setPreset } = useLiveRange()
+  const { range } = useLiveRange()
   const [sortKey, setSortKey] = useState<SortKey>('total')
   const [selectedValue, setSelectedValue] = useState<string | null>(null)
   const [property, setProperty] = useState('commandText')
@@ -86,59 +84,44 @@ export function QueriesPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="flex items-center gap-2 text-lg font-semibold text-fg">
-          <PageIcon name="queries" className="size-5" />
-          {t.queries.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1 text-xs text-fg-muted">
-            {t.queries.queryProperty}
-            <Input
-              aria-label={t.queries.queryProperty}
-              value={property}
-              onChange={(event) => setProperty(event.target.value)}
-              className="w-36 font-mono text-xs"
-            />
-          </label>
-          <label className="flex items-center gap-1 text-xs text-fg-muted">
-            {t.queries.durationProperty}
-            <Input
-              aria-label={t.queries.durationProperty}
-              value={durationProperty}
-              onChange={(event) => setDurationProperty(event.target.value)}
-              className="w-28 font-mono text-xs"
-            />
-          </label>
-          <label className="flex items-center gap-1 text-xs text-fg-muted">
-            {t.queries.queryLines}
-            <Select
-              aria-label={t.queries.queryLines}
-              value={queryLines}
-              onChange={(event) => setQueryLines(event.target.value as QueryLines)}
-              className="px-2 py-1 text-xs"
-            >
-              <option value="1">{t.queries.linesOne}</option>
-              <option value="3">{t.queries.linesThree}</option>
-              <option value="all">{t.queries.linesAll}</option>
-            </Select>
-          </label>
-          <LiveRangeControls
-            live={live}
-            onToggleLive={toggleLive}
-            from={range.from}
-            to={range.to}
-            presetKey={presetKey}
-            onRangeChange={setRange}
-            onPreset={setPreset}
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <label className="flex items-center gap-1 text-xs text-fg-muted">
+          {t.queries.queryProperty}
+          <Input
+            aria-label={t.queries.queryProperty}
+            value={property}
+            onChange={(event) => setProperty(event.target.value)}
+            className="w-36 font-mono text-xs"
           />
-        </div>
+        </label>
+        <label className="flex items-center gap-1 text-xs text-fg-muted">
+          {t.queries.durationProperty}
+          <Input
+            aria-label={t.queries.durationProperty}
+            value={durationProperty}
+            onChange={(event) => setDurationProperty(event.target.value)}
+            className="w-28 font-mono text-xs"
+          />
+        </label>
+        <label className="flex items-center gap-1 text-xs text-fg-muted">
+          {t.queries.queryLines}
+          <Select
+            aria-label={t.queries.queryLines}
+            value={queryLines}
+            onChange={(event) => setQueryLines(event.target.value as QueryLines)}
+            className="px-2 py-1 text-xs"
+          >
+            <option value="1">{t.queries.linesOne}</option>
+            <option value="3">{t.queries.linesThree}</option>
+            <option value="all">{t.queries.linesAll}</option>
+          </Select>
+        </label>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
         {/* master and detail are one object read left to right, so neither half takes a
-            header of its own — the h1 names them both */}
+            header of its own — the tab names them both */}
         <SectionBlock className="flex min-h-0 flex-col lg:w-1/2">
           <Panel className="min-h-0 flex-1 overflow-auto">
           {queries.error ? (

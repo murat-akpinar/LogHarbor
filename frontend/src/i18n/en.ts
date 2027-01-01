@@ -5,14 +5,12 @@ export const en = {
     dashboard: 'Dashboard',
     services: 'Services',
     users: 'Users',
-    analysis: 'Analysis',
     signals: 'Signals',
     alerts: 'Alerts',
     settings: 'Settings',
     switchLanguage: 'Switch language to Turkish',
-    requests: 'Requests',
+    performance: 'Performance',
     errors: 'Errors',
-    queries: 'Queries',
   },
   common: {
     live: 'Live',
@@ -298,7 +296,7 @@ export const en = {
       errorRate: {
         what: 'The share of events logged at Error or Fatal level.',
         reading: (errors: string, total: string) => `${errors} of ${total} events in the range.`,
-        note: 'It counts what applications chose to log, not HTTP status codes. For those, read the Requests page.',
+        note: 'It counts what applications chose to log, not HTTP status codes. For those, read the Requests tab of Performance.',
       },
       avgLatency: {
         what: 'The mean of the Elapsed property, across events that carry one.',
@@ -358,6 +356,7 @@ export const en = {
     routesAllUnder: (shown: number, limit: string) =>
       `${shown === 1 ? 'This route is' : `All ${shown} routes are`} under ${limit}`,
     p95: 'p95',
+    errorsPerformance: 'Errors & performance',
     servicesUsers: 'Services & users',
     info: 'Info',
     warn: 'Warn',
@@ -374,7 +373,6 @@ export const en = {
     warnings: 'Warnings',
     topError: 'Top error',
     noneInRange: 'None in range',
-    openAnalysis: (count: number) => `${count}× — open Analysis`,
     vsPrevious: 'vs previous period',
     activityByHour: 'Activity by hour (UTC)',
     total: 'Total',
@@ -445,8 +443,6 @@ export const en = {
     empty: (property: string) => `No events carry the "${property}" property in the selected range.`,
   },
   analysis: {
-    title: 'Analysis',
-    operationsTitle: 'Operations',
     eventsPerMin: 'Events/min',
     errorPct: 'Error %',
     p95: 'p95',

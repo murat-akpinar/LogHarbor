@@ -305,11 +305,11 @@ export function DashboardPage() {
         />
       </SectionBlock>
 
-      {/* Analysis: what is failing and what is slow */}
+      {/* what is failing and what is slow */}
       <SectionBlock
         icon="analysis"
-        title={t.analysis.title}
-        to="/analysis"
+        title={t.dashboard.errorsPerformance}
+        to="/errors"
         linkLabel={t.dashboard.viewAll}
         index={2}
       >

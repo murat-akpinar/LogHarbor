@@ -94,11 +94,9 @@ pages/          one file per route, composes components, owns no styling of its 
                   /            + /dashboard  DashboardPage
                   /events                    EventsPage       search + live tail
                   /errors                    ErrorsPage       top errors, exceptions
-                  /requests                  RequestsPage     HTTP requests view
-                  /queries                   QueriesPage      slow/frequent queries
+                  /performance               PerformancePage  tabs: requests, slow/frequent queries
                   /services                  ServicesPage     up/down board, live traffic map
                   /users                     UsersPage        user activity
-                  /analysis                  AnalysisPage     slower than usual
                   /signals                   SignalsPage
                   /alerts                    AlertsPage
                   /settings                  SettingsPage
@@ -121,6 +119,7 @@ components/dashboard/ the dashboard panels (AlarmDeck, FindingsBand, PulsePanel,
                       ActivityTimeline, IngestionLagStrip, IngestRejectionBanner, ...)
 components/traffic/   the traffic half of the Services page (TrafficPanel, TrafficMap, RecentRequests)
 components/errors/    the top errors table of the Errors page
+components/requests/, components/queries/  the two tabs of the Performance page
 components/settings/  the settings cards (LdapCard, LdapCertificate, RedactionCard, UsersCard)
 components/detail/    event detail internals (PropertyRows, StackTrace, CopyButton)
 i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible

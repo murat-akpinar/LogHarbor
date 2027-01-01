@@ -19,7 +19,7 @@ export function SlowOpsPanel({ result, from, to }: SlowOpsPanelProps) {
   const navigate = useNavigate()
   const operations = result?.operations ?? []
 
-  // same four-state reasoning as the Analysis page: which case emptied the list?
+  // same four-state reasoning as SlowerThanUsual: which case emptied the list?
   const emptyText =
     result === undefined ? (
       ''
@@ -41,7 +41,7 @@ export function SlowOpsPanel({ result, from, to }: SlowOpsPanelProps) {
   }
 
   return (
-    <PulsePanel title={t.dashboard.slowestOps} to="/analysis" isEmpty={operations.length === 0} emptyText={emptyText}>
+    <PulsePanel title={t.dashboard.slowestOps} to="/performance" isEmpty={operations.length === 0} emptyText={emptyText}>
       {operations.map((op) => (
         <PulseRow
           key={op.template}

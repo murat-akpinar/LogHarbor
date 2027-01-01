@@ -1,5 +1,5 @@
 // Stack-trace formats differ per runtime, so the first matching pattern wins.
-// Mirrors the backend's ExceptionLocation (used for the Exceptions page's Source column).
+// Mirrors the backend's ExceptionLocation (used for the Errors page's Source column).
 const PATTERNS: RegExp[] = [
   / in (.+?):line (\d+)/, // .NET: "at Ns.Type.Method() in C:\src\File.cs:line 42"
   /File "(.+?)", line (\d+)/, // Python

@@ -3,13 +3,13 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { LanguageProvider } from '../i18n'
-import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
-import { getEvents } from '../api/events'
-import { getHistogram, getQueries } from '../api/stats'
-import { QueriesPage } from './QueriesPage'
+import { LanguageProvider } from '../../i18n'
+import { TimeRangeProvider } from '../../hooks/TimeRangeProvider'
+import { getEvents } from '../../api/events'
+import { getHistogram, getQueries } from '../../api/stats'
+import { PerformancePage } from '../../pages/PerformancePage'
 
-vi.mock('../api/stats', () => ({
+vi.mock('../../api/stats', () => ({
   getQueries: vi.fn(async () => ({
     queries: [
       {
@@ -37,7 +37,7 @@ vi.mock('../api/stats', () => ({
   getHistogram: vi.fn(async () => ({ buckets: [] })),
 }))
 
-vi.mock('../api/events', () => ({
+vi.mock('../../api/events', () => ({
   getEvents: vi.fn(async () => ({
     events: [
       {
@@ -70,8 +70,8 @@ function renderPage() {
     <QueryClientProvider client={queryClient}>
       <LanguageProvider>
         <TimeRangeProvider>
-        <MemoryRouter>
-          <QueriesPage />
+        <MemoryRouter initialEntries={['/performance?tab=queries']}>
+          <PerformancePage />
         </MemoryRouter>
       </TimeRangeProvider>
       </LanguageProvider>
