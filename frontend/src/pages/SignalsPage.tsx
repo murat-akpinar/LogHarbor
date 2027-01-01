@@ -8,6 +8,7 @@ import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n'
+import { visibleLine } from '../lib/visibleText'
 
 function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
   const { t } = useI18n()
@@ -36,8 +37,8 @@ function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
     <div className="border-b border-border p-3 text-sm last:border-b-0">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="font-medium text-fg">{signal.title}</span>
-          <span className="ml-3 truncate font-mono text-xs text-fg-muted">{signal.filter}</span>
+          <span className="font-medium text-fg">{visibleLine(signal.title)}</span>
+          <span className="ml-3 truncate font-mono text-xs text-fg-muted">{visibleLine(signal.filter)}</span>
         </div>
         {isAdmin && (
           <div className="flex shrink-0 gap-2">

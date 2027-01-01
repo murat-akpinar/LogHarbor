@@ -1,3 +1,5 @@
+using LogHarbor.Core.Events;
+
 namespace LogHarbor.Core.Storage;
 
 /// <summary>Fires a webhook when the watched filter matches at least ThresholdCount events within
@@ -87,7 +89,7 @@ public interface IAlertStore
 }
 
 public sealed class DuplicateAlertTitleException(string title)
-    : Exception($"An alert rule titled '{title}' already exists.");
+    : Exception($"An alert rule titled '{DisplayName.Clean(title)}' already exists.");
 
 public sealed class UnknownSignalException(long signalId)
     : Exception($"Signal {signalId} does not exist.");

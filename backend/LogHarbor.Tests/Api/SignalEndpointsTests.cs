@@ -61,6 +61,18 @@ public sealed class SignalEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_DuplicateTitle_NamesItWithoutDirectionCharacters()
+    {
+        var signal = new { title = "Err\u202Eors", filter = "@Level = 'Error'" };
+        await _client.PostAsJsonAsync("/api/signals", signal);
+
+        var response = await _client.PostAsJsonAsync("/api/signals", signal);
+
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("A signal titled 'Errors' already exists.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task Update_ExistingSignal_Returns200WithChanges()
     {
         var created = await (await _client.PostAsJsonAsync("/api/signals", new { title = "Errors", filter = "@Level = 'Error'" }))

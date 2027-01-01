@@ -12,6 +12,7 @@ import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
 import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n'
+import { visibleLine, visibleText } from '../lib/visibleText'
 
 function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: string; isAdmin: boolean }) {
   const { t, lang } = useI18n()
@@ -53,7 +54,7 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
     <div className="border-b border-border p-3 text-sm last:border-b-0">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <span className="font-medium text-fg">{alert.title}</span>
+          <span className="font-medium text-fg">{visibleLine(alert.title)}</span>
           <span className={`ml-2 text-xs ${alert.isEnabled ? 'text-accent' : 'text-fg-muted'}`}>
             {alert.isEnabled ? t.alerts.enabled : t.alerts.disabled}
           </span>
@@ -61,7 +62,7 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
             {alert.condition === 'silence'
               ? t.alerts.summarySilence(watching, alert.windowMinutes)
               : t.alerts.summary(watching, alert.thresholdCount, alert.windowMinutes)}{' '}
-            <span className="font-mono">{alert.webhookUrl}</span>
+            <span className="font-mono">{visibleLine(alert.webhookUrl)}</span>
           </div>
           {alert.lastTriggeredAt && (
             <div className="mt-0.5 text-xs text-fg-muted">{t.alerts.lastFired(formatTimestamp(alert.lastTriggeredAt, lang))}</div>
@@ -69,10 +70,10 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
           {silencedUntil && (
             <div className="mt-1 inline-flex items-center gap-1 rounded bg-level-warning/12 px-1.5 py-0.5 text-xs text-level-warning">
               {t.alerts.acknowledgedUntil(formatTimestamp(silencedUntil, lang))}
-              {alert.acknowledgedBy && <span>{t.alerts.acknowledgedBy(alert.acknowledgedBy)}</span>}
+              {alert.acknowledgedBy && <span>{t.alerts.acknowledgedBy(visibleText(alert.acknowledgedBy))}</span>}
             </div>
           )}
-          {alert.lastError && <div className="mt-0.5 text-xs text-level-error">{alert.lastError}</div>}
+          {alert.lastError && <div className="mt-0.5 text-xs text-level-error">{visibleText(alert.lastError)}</div>}
         </div>
         {isAdmin && (
           <div className="flex shrink-0 items-center gap-2">
@@ -164,7 +165,7 @@ export function AlertsPage() {
           {error && <ErrorState className="m-3" message={error.message} onRetry={() => refetch()} />}
           {alerts && alerts.length === 0 && <EmptyState icon="alerts" title={t.alerts.noAlerts} />}
           {alerts?.map((alert) => (
-            <AlertRow key={alert.id} alert={alert} watching={watching(alert)} isAdmin={isAdmin} />
+            <AlertRow key={alert.id} alert={alert} watching={visibleLine(watching(alert))} isAdmin={isAdmin} />
           ))}
         </Panel>
       </SectionBlock>

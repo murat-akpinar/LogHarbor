@@ -8,8 +8,11 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
+import { useIsAdmin } from '../hooks/useAuth'
 import { getEvents } from '../api/events'
 import { getHistogram } from '../api/stats'
+import { AlertForm } from '../components/AlertForm'
+import { SignalToggles } from '../components/SignalToggles'
 import { AlarmDeck } from '../components/dashboard/AlarmDeck'
 import { ExceptionsPanel } from '../components/dashboard/ExceptionsPanel'
 import { FindingsBand } from '../components/dashboard/FindingsBand'
@@ -19,14 +22,16 @@ import { SlowOpsPanel } from '../components/dashboard/SlowOpsPanel'
 import { TopErrorsPanel } from '../components/dashboard/TopErrorsPanel'
 import { UsersPanel } from '../components/dashboard/UsersPanel'
 import type {
-  AlertRule, Finding, OperationOverview, QueryOverview, ServiceOverview, ServiceStatusRow, SlowOperation, TopError,
-  TopException, UserActivity,
+  AlertRule, Finding, OperationOverview, QueryOverview, ServiceOverview, ServiceStatusRow, Signal, SlowOperation,
+  TopError, TopException, UserActivity,
 } from '../types'
+import { AlertsPage } from './AlertsPage'
 import { AnalysisPage } from './AnalysisPage'
 import { ExceptionsPage } from './ExceptionsPage'
 import { QueriesPage } from './QueriesPage'
 import { RequestsPage } from './RequestsPage'
 import { ServicesPage } from './ServicesPage'
+import { SignalsPage } from './SignalsPage'
 import { UsersPage } from './UsersPage'
 
 const SEEN = { firstSeen: '2026-07-25T08:00:00.000Z', lastSeen: '2026-07-25T09:30:00.000Z' }
@@ -65,6 +70,17 @@ const ALERT: AlertRule = {
   lastTriggeredAt: SEEN.lastSeen, lastError: 'web\u202Ehook failed', payloadFormat: 'generic', condition: 'at-least',
   acknowledgedUntil: null, acknowledgedBy: null,
 }
+const SIGNAL: Signal = {
+  id: 3, title: 'bil\u202Eling errors\u0007', filter: "Service = 'led\u202Eger\u0007'", createdAt: SEEN.firstSeen,
+}
+const SIGNAL_ALERT: AlertRule = {
+  ...ALERT, id: 2, title: 'second', signalId: SIGNAL.id, filter: null, webhookUrl: 'https://example.com/se\u202Econd',
+  acknowledgedUntil: '2999-01-01T00:00:00.000Z', acknowledgedBy: 'ad\u202Emin',
+}
+let signals = [SIGNAL]
+let alerts = [ALERT, SIGNAL_ALERT]
+
+const save = vi.hoisted(() => ({ signal: vi.fn(async () => {}), alert: vi.fn(async () => {}) }))
 
 vi.mock('../api/stats', () => ({
   getTopErrors: async () => ({ errors: [ERROR] }),
@@ -80,17 +96,36 @@ vi.mock('../api/stats', () => ({
 }))
 vi.mock('../api/events', () => ({
   getEvents: vi.fn(async () => ({ events: [], hasMore: false, archivedDays: [] })),
+  validateFilter: async () => ({ valid: true }),
 }))
-vi.mock('../hooks/useSignals', () => ({ useSignals: () => ({ data: [] }) }))
-vi.mock('../hooks/useAlerts', () => ({
-  useAcknowledgeAlert: () => ({ mutate: vi.fn(), isPending: false, error: null }),
-}))
-vi.mock('../hooks/useAuth', () => ({ useIsAdmin: () => false }))
+vi.mock('../hooks/useSignals', () => {
+  const idle = () => ({ mutate: vi.fn(), isPending: false, error: null })
+  return {
+    useSignals: () => ({ data: signals }),
+    useCreateSignal: idle,
+    useDeleteSignal: idle,
+    useUpdateSignal: () => ({ mutateAsync: save.signal }),
+  }
+})
+vi.mock('../hooks/useAlerts', () => {
+  const idle = () => ({ mutate: vi.fn(), isPending: false, error: null })
+  return {
+    useAlerts: () => ({ data: alerts }),
+    useAcknowledgeAlert: idle,
+    useCreateAlert: idle,
+    useDeleteAlert: idle,
+    useUpdateAlert: () => ({ mutateAsync: save.alert }),
+  }
+})
+vi.mock('../hooks/useAuth', () => ({ useIsAdmin: vi.fn(() => false) }))
 
 afterEach(() => {
   cleanup()
   localStorage.clear()
   vi.clearAllMocks()
+  vi.mocked(useIsAdmin).mockReturnValue(false)
+  signals = [SIGNAL]
+  alerts = [ALERT, SIGNAL_ALERT]
 })
 
 function EventsProbe() {
@@ -120,6 +155,14 @@ function show(element: ReactElement) {
 const shown = () => document.body.innerHTML
 
 const SUMMARIES: { name: string; element: ReactElement; clean: string[] }[] = [
+  {
+    name: 'Alerts',
+    element: <AlertsPage />,
+    clean: ['rule', "Service = 'billing'", 'webhook failed', 'billing errors', 'https://example.com/second', 'by admin'],
+  },
+  { name: 'Signals', element: <SignalsPage />, clean: ['billing errors', "Service = 'ledger'"] },
+  { name: 'the signal toggles', element: <SignalToggles activeSignalIds={new Set()} onToggle={() => {}} />, clean: ['billing errors'] },
+  { name: 'the alert form', element: <AlertForm submitLabel="Save" onSubmit={async () => {}} />, clean: ['billing errors'] },
   { name: 'Analysis', element: <AnalysisPage />, clean: ['template', 'Boom', 'slow'] },
   { name: 'Exceptions', element: <ExceptionsPage />, clean: ['Boom', 'Order.cs:42'] },
   { name: 'Queries', element: <QueriesPage />, clean: ['SELECT 1\nFROM t', 'main'] },
@@ -178,8 +221,41 @@ it('asks for the trend of an exception and the events of a query by their exact 
   })
 })
 
+it.each([
+  { name: 'signal', element: <SignalsPage />, saved: save.signal, item: SIGNAL },
+  { name: 'alert', element: <AlertsPage />, saved: save.alert, item: ALERT },
+])('saves the filter of an edited $name exactly as it was', async ({ element, saved, item }) => {
+  vi.mocked(useIsAdmin).mockReturnValue(true)
+  show(element)
+
+  fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  await waitFor(() =>
+    expect(saved).toHaveBeenCalledWith({
+      id: item.id,
+      request: expect.objectContaining({ title: item.title, filter: item.filter }),
+    }),
+  )
+})
+
 it('keeps a very long name from a one-line row off the page', () => {
   show(<ServicesPanel services={[{ ...SERVICE, service: 'x'.repeat(200_000) }]} {...WINDOW} />)
 
   expect(document.body.textContent!.length).toBeLessThan(2_000)
+})
+
+// the server does not limit a title, and everybody who opens Events gets the signal toggles
+it.each([
+  { name: 'Alerts', element: <AlertsPage /> },
+  { name: 'Signals', element: <SignalsPage /> },
+  { name: 'the signal toggles', element: <SignalToggles activeSignalIds={new Set()} onToggle={() => {}} /> },
+  { name: 'the alert form', element: <AlertForm submitLabel="Save" onSubmit={async () => {}} /> },
+])('$name keeps a very long title off the page', ({ element }) => {
+  signals = [{ ...SIGNAL, title: 'x'.repeat(200_000) }]
+  alerts = [{ ...ALERT, title: 'x'.repeat(200_000) }]
+  show(element)
+
+  expect(document.body.textContent).toContain('xxx')
+  expect(document.body.textContent!.length).toBeLessThan(4_000)
 })

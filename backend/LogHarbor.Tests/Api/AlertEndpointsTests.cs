@@ -40,6 +40,19 @@ public sealed class AlertEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task DuplicateTitle_IsNamedWithoutDirectionCharacters()
+    {
+        var signalId = await CreateSignalAsync();
+        await CreateAlertAsync(signalId, new { title = "ru\u202Ele" });
+
+        var response = await CreateAlertAsync(signalId, new { title = "ru\u202Ele" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("An alert rule titled 'rule' already exists.", problem.GetProperty("detail").GetString());
+    }
+
+    [Fact]
     public async Task OmittedPayloadFormat_DefaultsToGeneric()
     {
         var response = await CreateAlertAsync(await CreateSignalAsync(), new { });

@@ -5,6 +5,7 @@ import { validateFilter } from '../api/events'
 import type { AlertRequest } from '../api/alerts'
 import type { AlertPayloadFormat } from '../types'
 import { useI18n } from '../i18n'
+import { visibleLine } from '../lib/visibleText'
 import { Input } from './ui/Input'
 import { Select } from './ui/Select'
 import { Button } from './ui/Button'
@@ -125,7 +126,7 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
             <optgroup label={t.alerts.watchSignalGroup}>
               {(signals ?? []).map((signal) => (
                 <option key={signal.id} value={`signal:${signal.id}`}>
-                  {signal.title}
+                  {visibleLine(signal.title)}
                 </option>
               ))}
             </optgroup>

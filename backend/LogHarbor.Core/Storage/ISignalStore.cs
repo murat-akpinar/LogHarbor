@@ -1,3 +1,5 @@
+using LogHarbor.Core.Events;
+
 namespace LogHarbor.Core.Storage;
 
 public sealed record Signal(long Id, string Title, string Filter, string CreatedAt);
@@ -17,4 +19,4 @@ public interface ISignalStore
 }
 
 public sealed class DuplicateSignalTitleException(string title)
-    : Exception($"A signal titled '{title}' already exists.");
+    : Exception($"A signal titled '{DisplayName.Clean(title)}' already exists.");

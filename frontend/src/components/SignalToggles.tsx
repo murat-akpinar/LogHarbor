@@ -1,4 +1,5 @@
 import { useSignals } from '../hooks/useSignals'
+import { visibleLine, visibleText } from '../lib/visibleText'
 
 interface SignalTogglesProps {
   activeSignalIds: ReadonlySet<number>
@@ -26,14 +27,14 @@ export function SignalToggles({ activeSignalIds, onToggle }: SignalTogglesProps)
             key={signal.id}
             type="button"
             onClick={() => onToggle(signal.id)}
-            title={signal.filter}
+            title={visibleText(signal.filter)}
             className={`rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 ${
               isActive
                 ? 'border border-accent/30 bg-accent/15 text-accent'
                 : 'text-fg-muted hover:bg-surface-hover'
             }`}
           >
-            {signal.title}
+            {visibleLine(signal.title)}
           </button>
         )
       })}
