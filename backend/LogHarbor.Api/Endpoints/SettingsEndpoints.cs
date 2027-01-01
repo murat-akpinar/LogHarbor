@@ -173,6 +173,14 @@ public static class SettingsEndpoints
                     title: "Invalid request", detail: "username and password are required.");
             }
 
+            // an unknown security value would connect without TLS and send the password in the clear.
+            // Disabled on purpose: a half-filled card may be tested, and the directory's answer says more
+            if (request.Settings is not null
+                && Validate(request.Settings.ToSettings() with { Enabled = false }) is { Count: > 0 } errors)
+            {
+                return Results.ValidationProblem(errors);
+            }
+
             string? unsavedCertificate = null;
             if (request.Certificate is not null)
             {

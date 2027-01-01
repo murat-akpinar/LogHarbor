@@ -193,4 +193,20 @@ public sealed class LdapSettingsEndpointsTests : IAsyncLifetime
         var after = await anonymous.GetFromJsonAsync<JsonElement>("/api/auth/status");
         Assert.True(after.GetProperty("ldapEnabled").GetBoolean());
     }
+
+    [Theory]
+    [InlineData("security", "ldap+tls")]
+    [InlineData("port", 70000)]
+    public async Task Test_RefusesAConnectionItDoesNotKnow_BeforeAnyPasswordIsSent(string field, object value)
+    {
+        var settings = Valid();
+        settings["host"] = "127.0.0.1";
+        settings["port"] = 1;
+        settings[field] = value;
+        var response = await _admin.PostAsJsonAsync("/api/settings/ldap/test",
+            new { username = "ali", password = "password", settings });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty(field, out _));
+    }
 }

@@ -496,6 +496,7 @@ POST /api/settings/ldap/test
   Admin only. Body: { username, password, settings?, certificate? }. Asks the directory what it would
   say about these credentials and creates NO session. Uses `settings` when sent, so the
   Settings card can test what is on screen before saving; falls back to the stored ones.
+  400 when `settings` names an unknown `security` or a port out of range; nothing is sent then.
   `certificate` is a CA certificate file not uploaded yet, base64, checked like the PUT above
   (same 400) and not saved; without it the stored certificate is used, with `settings` or not.
   200: { bound, succeeded, role, groups, detail }
