@@ -69,8 +69,12 @@ public sealed class ArchiveScheduler : BackgroundService
             var capped = await _archiver.RunSizeCapAsync(now, _db.GetDatabaseSizeBytes, stoppingToken);
             if (capped.ArchiveError is not null)
             {
+                var failed = capped.FailedDays is { Count: > 0 } days
+                    ? ArchiveDaysFailedException.Describe(days)
+                    : $"every due day: {capped.ArchiveError.Message}";
                 _logger.LogError(capped.ArchiveError,
-                    "Over the size ceiling, but archiving failed; days may have been dropped uncompressed");
+                    "Over the size ceiling, but archiving failed for {Failed}; days may have been dropped uncompressed",
+                    failed);
             }
             if (capped.DaysArchived > 0)
             {
@@ -101,11 +105,15 @@ public sealed class ArchiveScheduler : BackgroundService
                 var complete = true;
                 try
                 {
-                    var created = await _archiver.RunArchiveAsync(now, stoppingToken);
-                    if (created.Count > 0)
-                    {
-                        _logger.LogInformation("Archived {Count} day(s)", created.Count);
-                    }
+                    LogArchived(await _archiver.RunArchiveAsync(now, stoppingToken));
+                }
+                catch (ArchiveDaysFailedException ex)
+                {
+                    complete = false;
+                    LogArchived(ex.Created);
+                    _logger.LogError(ex,
+                        "Archiving failed for {Failed}; retention still runs, archiving is retried within the hour",
+                        ex.Message);
                 }
                 catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
@@ -174,5 +182,13 @@ public sealed class ArchiveScheduler : BackgroundService
             _logger.LogError(ex, "Archive maintenance pass failed: {Reason}", ex.Message);
         }
         return lastArchiveDate;
+    }
+
+    private void LogArchived(IReadOnlyList<ArchiveSegment> created)
+    {
+        if (created.Count > 0)
+        {
+            _logger.LogInformation("Archived {Count} day(s)", created.Count);
+        }
     }
 }

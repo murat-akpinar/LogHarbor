@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Data.Sqlite;
 using LogHarbor.Core.Archiving;
 using LogHarbor.Core.Events;
@@ -568,7 +569,7 @@ public sealed class ArchiverTests : IDisposable
 
     /// <summary>As defaults, not a stored row: a stored ceiling under 64 MB is refused, and a test
     /// database is far smaller than that.</summary>
-    private Task SetSizeCapAsync(long maxBytes)
+    private Task SetSizeCapAsync(long maxBytes, IArchiveStore? store = null)
     {
         var settings = new SqliteSettingsStore(_db, new ArchiveSettings
         {
@@ -577,7 +578,7 @@ public sealed class ArchiverTests : IDisposable
             RetentionDays = 365,
             MaxDatabaseBytes = maxBytes,
         });
-        _archiver = new Archiver(_archiveStore, new SqliteSpanStore(_db), settings, _archiveDir);
+        _archiver = new Archiver(store ?? _archiveStore, new SqliteSpanStore(_db), settings, _archiveDir);
         return Task.CompletedTask;
     }
 
@@ -782,6 +783,174 @@ public sealed class ArchiverTests : IDisposable
         {
             File.Delete(_archiveDir);
         }
+    }
+
+    /// <summary>Moves the fat days so the middle one is a date that does not exist, as a hand-edited or
+    /// damaged row would have it: reading that day throws every time.</summary>
+    private async Task SeedThreeFatDaysWithABrokenMiddleOneAsync()
+    {
+        await SeedThreeFatDaysAsync();
+        Execute("UPDATE events SET timestamp = replace(timestamp, '2026-06-01', '2026-05-30') WHERE timestamp LIKE '2026-06-01%';");
+        Execute("UPDATE events SET timestamp = replace(timestamp, '2026-06-02', '2026-05-32') WHERE timestamp LIKE '2026-06-02%';");
+    }
+
+    /// <summary>One day that could never be archived kept every later day out of the archive, until
+    /// retention deleted them uncompressed.</summary>
+    [Fact]
+    public async Task RunArchive_WhenOneDayAlwaysFails_ArchivesTheOthers_KeepsItsRows_AndReportsIt()
+    {
+        await SeedThreeFatDaysWithABrokenMiddleOneAsync();
+
+        var error = await Record.ExceptionAsync(() => _archiver.RunArchiveAsync(Now));
+
+        Assert.Equal(["2026-06-03", "2026-05-30"], (await _archiveStore.ListAsync()).Select(s => s.Day));
+        Assert.Equal(400L, Scalar("SELECT COUNT(*) FROM events;"));
+        Assert.Equal(400L, Scalar("SELECT COUNT(*) FROM events WHERE timestamp LIKE '2026-05-32%';"));
+        Assert.Equal(["events-2026-05-30.jsonl.br", "events-2026-06-03.jsonl.br"],
+            Directory.GetFiles(_archiveDir).Select(Path.GetFileName).Order());
+        Assert.Equal(0L, Scalar("PRAGMA freelist_count;")); // the archived days' space was given back
+        Assert.Contains("2026-05-32", error?.Message);
+    }
+
+    /// <summary>Shutdown is not a failing day: the pass stops instead of trying the days that are left.</summary>
+    [Fact]
+    public async Task RunArchive_WhenCancelledDuringADay_StopsAtOnce()
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        using var shutdown = new CancellationTokenSource();
+        var (store, reads) = WatchedStore.Wrap(_archiveStore, onRead: _ => shutdown.Cancel());
+        var archiver = new Archiver(store, new SqliteSpanStore(_db), _settingsStore, _archiveDir);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => archiver.RunArchiveAsync(Now, shutdown.Token));
+
+        Assert.Equal(["2026-05-01"], reads);
+        Assert.Empty(await _archiveStore.ListAsync());
+    }
+
+    /// <summary>The real store, recording which days are read. The hooks run before the real call and
+    /// may throw what it would: a day too large for the memory, a full disk.</summary>
+    public class WatchedStore : DispatchProxy
+    {
+        private readonly List<string> _reads = [];
+        private IArchiveStore _inner = null!;
+        private Action<string>? _onRead;
+        private Action? _onCommit;
+
+        public static (IArchiveStore Store, IReadOnlyList<string> Reads) Wrap(
+            IArchiveStore inner, Action<string>? onRead = null, Action? onCommit = null)
+        {
+            var store = Create<IArchiveStore, WatchedStore>();
+            var watched = (WatchedStore)(object)store;
+            (watched._inner, watched._onRead, watched._onCommit) = (inner, onRead, onCommit);
+            return (store, watched._reads);
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IArchiveStore.ReadDayAsync))
+            {
+                _reads.Add((string)args![0]!);
+                _onRead?.Invoke(_reads[^1]);
+            }
+            if (targetMethod.Name == nameof(IArchiveStore.CommitSegmentAsync))
+            {
+                _onCommit?.Invoke();
+            }
+            return targetMethod.Invoke(_inner, args);
+        }
+    }
+
+    /// <summary>A folder that refuses writes or a full disk fails every day alike, and reading them all
+    /// to find that out costs the most when space is short.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunArchive_WhenTheFolderOrTheDiskFails_TriesOnlyTheFirstDay_AndALaterPassArchivesAll(
+        bool diskFull)
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        var full = diskFull;
+        var (store, reads) = WatchedStore.Wrap(_archiveStore, onCommit: () =>
+        {
+            if (full)
+            {
+                throw new SqliteException("SQLite Error 13: 'database or disk is full'.", 13);
+            }
+        });
+        var archiver = new Archiver(store, new SqliteSpanStore(_db), _settingsStore, _archiveDir);
+        if (!diskFull)
+        {
+            await File.WriteAllTextAsync(_archiveDir, "a file where the archive directory should be");
+        }
+
+        var error = await Record.ExceptionAsync(() => archiver.RunArchiveAsync(Now));
+
+        Assert.Equal(["2026-05-01"], reads);
+        var failed = Assert.IsType<ArchiveDaysFailedException>(error);
+        Assert.Equal(["2026-05-01"], failed.FailedDays.Keys);
+        Assert.Equal(6L, Scalar("SELECT COUNT(*) FROM events;"));
+
+        full = false;
+        if (!diskFull)
+        {
+            File.Delete(_archiveDir);
+        }
+
+        Assert.Equal(["2026-05-01", "2026-05-02"], (await archiver.RunArchiveAsync(Now)).Select(s => s.Day));
+    }
+
+    /// <summary>One read per round: trying every due day each time made N days cost N² reads.</summary>
+    [Fact]
+    public async Task SizeCap_WhenTheFolderCannotBeWritten_TriesOneDayPerRound_AndEndsUnderTheCeiling()
+    {
+        await SeedThreeFatDaysAsync();
+        await _archiveStore.CompactAsync();
+        // two of the three days have to go
+        var ceiling = _db.GetDatabaseSizeBytes() / 2;
+        var (store, reads) = WatchedStore.Wrap(_archiveStore);
+        await SetSizeCapAsync(ceiling, store);
+        await File.WriteAllTextAsync(_archiveDir, "a file where the archive directory should be");
+        try
+        {
+            var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
+
+            Assert.Equal(["2026-06-01", "2026-06-02"], reads);
+            Assert.Equal(2, result.DaysDropped);
+            Assert.True(result.DatabaseSizeBytes <= ceiling, $"ended at {result.DatabaseSizeBytes}, over {ceiling}");
+            Assert.Equal(400, await CountDayAsync("2026-06-03"));
+        }
+        finally
+        {
+            File.Delete(_archiveDir);
+        }
+    }
+
+    /// <summary>A day that cannot be archived is dropped only when the file does not fit without the
+    /// others, and a ceiling nothing can satisfy still ends the pass.</summary>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task SizeCap_WhenTheOldestDayAlwaysFails_ArchivesTheLaterOnes_AndReportsIt(
+        bool nothingFits, int dropped)
+    {
+        await SeedThreeFatDaysAsync();
+        await _archiveStore.CompactAsync();
+        var (store, _) = WatchedStore.Wrap(_archiveStore, onRead: day =>
+        {
+            if (day == "2026-06-01")
+            {
+                throw new OutOfMemoryException("the day is too large");
+            }
+        });
+        await SetSizeCapAsync(nothingFits ? 1 : _db.GetDatabaseSizeBytes() * 3 / 4, store);
+
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes())
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal($"archived 2, dropped {dropped}, rows {dropped * 400}",
+            $"archived {result.DaysArchived}, dropped {result.DaysDropped}, rows {result.Rows}");
+        Assert.NotNull(result.ArchiveError);
+        Assert.Equal(["2026-06-03", "2026-06-02"], (await _archiveStore.ListAsync()).Select(s => s.Day));
     }
 
     private static Span MakeSpan(string day, int index, string? attributes = null) =>

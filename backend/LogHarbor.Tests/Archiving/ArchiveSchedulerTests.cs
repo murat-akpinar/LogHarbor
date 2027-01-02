@@ -28,6 +28,7 @@ public sealed class ArchiveSchedulerTests : IDisposable
     private readonly Archiver _archiver;
     private ArchiveScheduler _scheduler;
     private readonly Func<ArchiveScheduler> _withFullDisk;
+    private readonly Func<ArchiveScheduler> _withOneByteCeilingAndDaysTooLarge;
 
     public ArchiveSchedulerTests()
     {
@@ -41,11 +42,18 @@ public sealed class ArchiveSchedulerTests : IDisposable
             new ArchiveSettings { CompressAfterDays = 30, HydrationKeepDays = 1, RetentionDays = 365 });
         _loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs));
         _archiver = new Archiver(_archiveStore, spans, _settings, _archiveDir);
-        ArchiveScheduler Create(IDatabaseSizeStore sizes) => new(
-            _archiver, spans, _settings, new SqliteIngestRejectionStore(_db), sizes, _db,
+        ArchiveScheduler Create(IDatabaseSizeStore sizes, Archiver? archiver = null) => new(
+            archiver ?? _archiver, spans, _settings, new SqliteIngestRejectionStore(_db), sizes, _db,
             _loggers.CreateLogger<ArchiveScheduler>(), _time);
         _scheduler = Create(new SqliteDatabaseSizeStore(_db));
         _withFullDisk = () => Create(new FullDiskSizeStore());
+        // as a default, not a stored row: a stored ceiling under 64 MB is refused
+        _withOneByteCeilingAndDaysTooLarge = () => Create(new SqliteDatabaseSizeStore(_db), new Archiver(
+            ArchiverTests.WatchedStore.Wrap(
+                _archiveStore, onRead: _ => throw new OutOfMemoryException("the day is too large")).Store,
+            spans,
+            new SqliteSettingsStore(_db, new ArchiveSettings { CompressAfterDays = 30, MaxDatabaseBytes = 1 }),
+            _archiveDir));
     }
 
     /// <summary>With the size ceiling off, which is the default, retention is all that bounds the
@@ -70,6 +78,58 @@ public sealed class ArchiveSchedulerTests : IDisposable
 
         await WaitUntilAsync(() => Count("archive_segments") == 1, "the day to be archived on the next tick");
         Assert.NotNull(await _archiveStore.FindAsync("2026-05-01"));
+    }
+
+    /// <summary>A date that does not exist, as a hand-edited or damaged row would have it, fails on
+    /// every pass. The days after it are archived, and the log names the one that was not.</summary>
+    [Fact]
+    public async Task WhenOneDayFails_TheOthersAreArchived_TheLogNamesIt_AndItIsRetriedOnTheNextTick()
+    {
+        await new SqliteEventStore(_db).WriteBatchAsync(
+            [MakeEvent(Expired), MakeEvent("2026-02-30T08:00:00.0000000Z"), MakeEvent(DueForArchive)]);
+        await new SqliteSpanStore(_db).WriteBatchAsync([MakeSpan(Expired), MakeSpan(DueForArchive)]);
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        // spans go last, so once the old one is gone archiving and retention have both run
+        await WaitUntilAsync(() => Count("spans") == 1, "the expired span to be deleted");
+        Assert.Equal("segments 1, events 1", $"segments {Count("archive_segments")}, events {Count("events")}");
+        Assert.NotNull(await _archiveStore.FindAsync("2026-05-01"));
+        Assert.Equal(1, Count("events WHERE timestamp LIKE '2026-02-30%'"));
+        AssertLogged("Archived 2 day(s)");
+        AssertLogged("Archiving failed for 2026-02-30: ");
+
+        using (var connection = _db.OpenConnection())
+        using (var repair = connection.CreateCommand())
+        {
+            repair.CommandText = "UPDATE events SET timestamp = '2026-02-28T08:00:00.0000000Z';";
+            repair.ExecuteNonQuery();
+        }
+        _time.Tick();
+
+        await WaitUntilAsync(() => Count("archive_segments") == 2, "the repaired day to be archived on the next tick");
+        Assert.NotNull(await _archiveStore.FindAsync("2026-02-28"));
+    }
+
+    /// <summary>A failing day the ceiling then drops is gone for good, so the log must name it even
+    /// though later rounds of the same pass no longer see it.</summary>
+    [Fact]
+    public async Task OverTheCeiling_TheLogNamesEveryDayThatCouldNotBeArchived()
+    {
+        await new SqliteEventStore(_db).WriteBatchAsync(
+            [MakeEvent(DueForArchive), MakeEvent("2026-05-02T08:00:00.0000000Z")]);
+        _scheduler.Dispose();
+        _scheduler = _withOneByteCeilingAndDaysTooLarge();
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        await WaitUntilAsync(() => Logged("Size cap dropped 2"), "both days to be dropped");
+        lock (_logs.Messages)
+        {
+            var line = Assert.Single(_logs.Messages, text => text.Contains("Over the size ceiling"));
+            Assert.Contains("2026-05-01: ", line);
+            Assert.Contains("2026-05-02: ", line);
+        }
     }
 
     /// <summary>A full disk refuses the insert of the size reading first, and retention is what frees it.</summary>

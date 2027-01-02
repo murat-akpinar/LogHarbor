@@ -29,8 +29,9 @@ and a day is dropped only if the file still does not fit. An extraction near the
 therefore be undone within the hour; extract the day again or raise the ceiling.
 
 Days already past CompressAfterDays go next: they are archived on the spot instead of waiting for
-the daily job, and a day is dropped only if the file still does not fit. If archiving fails, the
-error is logged and the ceiling still holds, so the oldest day can then be lost uncompressed.
+the daily job, and a day is dropped only if the file still does not fit. If archiving
+fails, the log names each day that was tried and the reason, and the ceiling still holds, so the
+oldest day can then be lost uncompressed.
 
 Losing the oldest day is the better failure. Running out of disk was measured to stop every
 write while the server still reported itself healthy.
@@ -109,7 +110,13 @@ hourly pass), including a pass at startup so frequently
 restarted servers still archive. Segments stuck in 'hydrating' after a
 crash are returned to cold at startup.
 
-A failed archive job (an archive folder that cannot be written, a full disk) is logged and does
+A day that cannot be archived (a damaged row, a day too large for the memory) is skipped: its events
+stay in the database, no file is left for it, and the other due days are archived. The log names
+each such day with its reason on every pass until it succeeds or RetentionDays deletes the day.
+When the archive folder cannot be written or the disk is full, every day would fail the same way, so
+archiving stops at the day where that happens. The later days are not tried, and the log does not name them.
+
+A failed archive job, for one day or for all (an archive folder that cannot be written, a full disk) is logged and does
 not stop retention: expired events, segments and spans are still deleted, and the daily jobs run
 again on the next hourly tick until they succeed. An expired segment whose file cannot be deleted
 stays listed and is retried the same way. One whose file is not there at all is no longer listed, and

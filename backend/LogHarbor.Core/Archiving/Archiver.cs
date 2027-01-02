@@ -5,6 +5,7 @@ using System.Text.Json;
 using LogHarbor.Core.Events;
 using LogHarbor.Core.Storage;
 using LogHarbor.Core.Telemetry;
+using Microsoft.Data.Sqlite;
 
 namespace LogHarbor.Core.Archiving;
 
@@ -20,12 +21,31 @@ public sealed record RetentionResult(
 
 /// <summary>What one size-cap pass removed, and where the file ended up. DaysDropped counts
 /// whole UTC days, because that is the unit the cap deletes in. ArchiveError is the last reason a
-/// day that was due could not be compressed first; the cap carries on without it.</summary>
+/// day that was due could not be compressed first; the cap carries on without it. FailedDays holds
+/// every day that was tried and failed, with its own reason, also those dropped since; it is empty
+/// when archiving failed before it reached a day.</summary>
 public sealed record SizeCapResult(
     int DaysDropped, long Rows, long Spans, long DatabaseSizeBytes,
-    int DaysArchived = 0, Exception? ArchiveError = null)
+    int DaysArchived = 0, Exception? ArchiveError = null,
+    IReadOnlyDictionary<string, Exception>? FailedDays = null)
 {
     public bool RemovedAnything => DaysDropped > 0;
+}
+
+/// <summary>Some due days could not be archived. Created holds the ones that were; a day in neither
+/// list was not tried, because the folder or the disk failed first. An exception rather than a field
+/// of the result, so no caller can take a partial pass for a complete one.</summary>
+public sealed class ArchiveDaysFailedException(
+    IReadOnlyList<ArchiveSegment> created, IReadOnlyDictionary<string, Exception> failedDays)
+    : Exception(Describe(failedDays), failedDays.Values.Last())
+{
+    public IReadOnlyList<ArchiveSegment> Created { get; } = created;
+
+    public IReadOnlyDictionary<string, Exception> FailedDays { get; } = failedDays;
+
+    /// <summary>"2026-05-01: reason; 2026-05-02: reason", for one log line.</summary>
+    public static string Describe(IReadOnlyDictionary<string, Exception> failedDays) =>
+        string.Join("; ", failedDays.Select(failed => $"{failed.Key}: {failed.Value.Message}"));
 }
 
 /// <summary>
@@ -36,6 +56,9 @@ public sealed record SizeCapResult(
 public sealed class Archiver
 {
     private static readonly JsonSerializerOptions LineOptions = new(JsonSerializerDefaults.Web);
+
+    /// <summary>SQLITE_FULL: the database or its disk has no room left.</summary>
+    private const int SqliteFull = 13;
 
     private readonly IArchiveStore _store;
     private readonly ISpanStore _spans;
@@ -55,6 +78,9 @@ public sealed class Archiver
     /// Exports every full UTC day older than CompressAfterDays to a Brotli segment,
     /// verifies it, then deletes the hot rows. Returns the segments created.
     /// </summary>
+    /// <exception cref="ArchiveDaysFailedException">Thrown at the end when at least one day failed.
+    /// A failed day is skipped, but a failing folder or full disk ends the run at that day. Days not
+    /// archived keep their rows and are due again in the next run.</exception>
     public async Task<IReadOnlyList<ArchiveSegment>> RunArchiveAsync(
         DateTimeOffset now, CancellationToken cancellationToken = default)
     {
@@ -69,19 +95,37 @@ public sealed class Archiver
 
             var cutoffDay = ToDay(now.UtcDateTime.Date.AddDays(-settings.CompressAfterDays));
             var created = new List<ArchiveSegment>();
+            var failedDays = new SortedDictionary<string, Exception>(StringComparer.Ordinal);
             foreach (var day in await _store.GetArchivableDaysAsync(cutoffDay, cancellationToken))
             {
-                // the day list and the day's rows are read on separate connections, so a retention
-                // pass or a manual delete in between can empty it; skipping beats dying on events[^1]
-                if (await ArchiveDayAsync(day, cancellationToken) is { } segment)
+                try
                 {
-                    created.Add(segment);
+                    // the day list and the day's rows are read on separate connections, so a retention
+                    // pass or a manual delete in between can empty it; skipping beats dying on events[^1]
+                    if (await ArchiveDayAsync(day, cancellationToken) is { } segment)
+                    {
+                        created.Add(segment);
+                    }
+                }
+                catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // one day that always fails would keep every later day out of the archive until
+                    // retention deletes them uncompressed
+                    failedDays[day] = ex;
+                    if (FailsEveryDay(ex))
+                    {
+                        break;
+                    }
                 }
             }
 
             if (created.Count > 0)
             {
                 await _store.IncrementalVacuumAsync(cancellationToken);
+            }
+            if (failedDays.Count > 0)
+            {
+                throw new ArchiveDaysFailedException(created, failedDays);
             }
             return created;
         }
@@ -90,6 +134,12 @@ public sealed class Archiver
             LogHarborMetrics.ArchiveJobDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
+
+    /// <summary>The folder or the disk failed, not the day. Every other day would fail the same way, and
+    /// the size cap repeats the run each round: N due days would cost N² day reads when space is
+    /// short.</summary>
+    private static bool FailsEveryDay(Exception error) =>
+        error is IOException or UnauthorizedAccessException or SqliteException { SqliteErrorCode: SqliteFull };
 
     /// <summary>
     /// Loads a claimed (hydrating) segment's file into events_cache and marks it hydrated.
@@ -208,9 +258,11 @@ public sealed class Archiver
     /// viewer may extract, so without this, reading old days deleted the archive for good.
     ///
     /// Days already due for compression are archived before any day is dropped: this runs before the
-    /// daily archive job, and used to delete for good what that job was about to keep. When archiving
-    /// fails (a full disk is the likely reason) a day is dropped anyway, because the brake has to
-    /// hold; the next round tries again with the space that freed.
+    /// daily archive job, and used to delete for good what that job was about to keep. When that
+    /// fails (a full disk is the likely reason) and the days that could be archived were not
+    /// enough, the oldest day is dropped anyway, because the brake has to hold; the next round tries
+    /// again with the space that freed. Every round with a failure drops a day or ends the pass, so
+    /// a day that always fails cannot keep it going.
     ///
     /// A day goes whole, spans included: they fill the same file, and a cap that could only drop
     /// logs would delete every one of them without getting under a ceiling the spans exceed.
@@ -230,6 +282,7 @@ public sealed class Archiver
         var daysDropped = 0;
         var daysArchived = 0;
         Exception? archiveError = null;
+        var failedDays = new SortedDictionary<string, Exception>(StringComparer.Ordinal);
         long rowsDeleted = 0;
         long spansDeleted = 0;
         var size = databaseSizeBytes();
@@ -243,12 +296,12 @@ public sealed class Archiver
                 continue;
             }
 
-            var (archived, error) = await TryArchiveAsync(now, cancellationToken);
+            var (archived, error) = await TryArchiveAsync(now, failedDays, cancellationToken);
             daysArchived += archived;
             archiveError = error ?? archiveError;
             if (archived > 0 || error is not null)
             {
-                // measured after a failure too: the days before the failing one may have been enough
+                // measured after a failure too: the days that did not fail may have been enough
                 await _store.CompactAsync(cancellationToken);
                 size = databaseSizeBytes();
                 if (error is null || size <= settings.MaxDatabaseBytes)
@@ -280,16 +333,27 @@ public sealed class Archiver
             }
             size = next;
         }
-        return new SizeCapResult(daysDropped, rowsDeleted, spansDeleted, size, daysArchived, archiveError);
+        return new SizeCapResult(
+            daysDropped, rowsDeleted, spansDeleted, size, daysArchived, archiveError, failedDays);
     }
 
-    /// <summary>Archives what is due and hands a failure back, so the cap can both report it and go on.</summary>
+    /// <summary>Archives what is due and hands a failure back, so the cap can both report it and go on.
+    /// Failed days are added to <paramref name="failedDays"/>: a later round no longer sees the ones
+    /// dropped in between.</summary>
     private async Task<(int Archived, Exception? Error)> TryArchiveAsync(
-        DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset now, IDictionary<string, Exception> failedDays, CancellationToken cancellationToken)
     {
         try
         {
             return ((await RunArchiveAsync(now, cancellationToken)).Count, null);
+        }
+        catch (ArchiveDaysFailedException ex)
+        {
+            foreach (var (day, error) in ex.FailedDays)
+            {
+                failedDays[day] = error;
+            }
+            return (ex.Created.Count, ex.InnerException);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
