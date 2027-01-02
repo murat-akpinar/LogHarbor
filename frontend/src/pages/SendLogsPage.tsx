@@ -15,6 +15,7 @@ import { Panel } from '../components/ui/Panel'
 import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
+import { ErrorState } from '../components/ui/States'
 import { CopyButton } from '../components/detail/CopyButton'
 
 // The name is pasted into a terminal, and zsh runs what follows a # unless told otherwise, so only
@@ -83,7 +84,7 @@ export function SendLogsPage() {
                 className="min-w-56"
               >
                 <option value="">
-                  {(keys.data ?? []).length === 0 ? t.send.keyNoneYet : t.send.keyNone}
+                  {keys.data?.length === 0 && !keys.error ? t.send.keyNoneYet : t.send.keyNone}
                 </option>
                 {(keys.data ?? []).map((key) => (
                   <option key={key.id} value={key.title}>
@@ -112,6 +113,9 @@ export function SendLogsPage() {
             )}
           </div>
 
+          {keys.error && (
+            <ErrorState className="mt-3" message={keys.error.message} onRetry={() => void keys.refetch()} />
+          )}
           {create.error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{create.error.message}</p>}
 
           {createdKey && (

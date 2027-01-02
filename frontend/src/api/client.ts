@@ -87,6 +87,8 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     throw new UnauthorizedError(message)
   }
   if (response.status === 204) {
+    // a read asks for something, and React Query has an error of its own for undefined
+    if (!init.method) throw new Error(messages().unreadableAnswer)
     return undefined as T
   }
   return response.json().catch((cause: Error) => {

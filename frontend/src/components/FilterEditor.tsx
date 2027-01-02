@@ -188,6 +188,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
         onBack={() => {
           setField(null)
           setLiteral(undefined)
+          setValues([]) // they would stand under the next field until its own arrive
         }}
       />
       <div className="mb-2 flex flex-wrap gap-1">

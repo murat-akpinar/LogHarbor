@@ -1,4 +1,5 @@
 import { api } from './client'
+import { visibleReason } from '../lib/visibleText'
 import type { Event, EventPage, ValidateResult } from '../types'
 
 export interface EventQueryParams {
@@ -28,8 +29,10 @@ export function getEvent(id: number): Promise<Event> {
   return api.get<Event>(`/api/events/${id}`)
 }
 
-export function validateFilter(filter: string): Promise<ValidateResult> {
-  return api.post<ValidateResult>('/api/query/validate', { filter })
+export async function validateFilter(filter: string): Promise<ValidateResult> {
+  const result = await api.post<ValidateResult>('/api/query/validate', { filter })
+  // the reason comes with a 200, and client.ts cleans only those of failures
+  return { ...result, error: visibleReason(result.error) || undefined }
 }
 
 export interface SuggestParams {

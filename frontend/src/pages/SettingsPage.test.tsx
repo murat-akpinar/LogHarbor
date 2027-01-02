@@ -40,6 +40,7 @@ afterEach(() => {
   auth.status = undefined
   localStorage.clear()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.clearAllMocks()
 })
 
@@ -407,4 +408,41 @@ it.each<[string, [RegExp, string][]]>([
 
   expect(confirmed).not.toHaveBeenCalled()
   expect(vi.mocked(saveArchiveSettings)).toHaveBeenCalledTimes(1)
+})
+
+/** Opens the page on a server that gives this answer to the question whether a backup can start. */
+async function askForBackup(answer: () => Response) {
+  const fetched = vi.fn<(url: string) => Promise<Response>>(async () => answer())
+  vi.stubGlobal('fetch', fetched)
+  const downloads: string[] = []
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push(`${this.getAttribute('href')} ${this.hasAttribute('download')}`)
+  })
+  localStorage.setItem('logharbor-lang', 'en')
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <LanguageProvider>
+        <MemoryRouter><SettingsPage /></MemoryRouter>
+      </LanguageProvider>
+    </QueryClientProvider>,
+  )
+  const isLeftToTheBrowser = fireEvent.click(screen.getByRole('link', { name: 'Download backup' }))
+  expect(isLeftToTheBrowser).toBe(false)
+  await waitFor(() => expect(fetched).toHaveBeenCalledTimes(1))
+  expect(fetched.mock.calls[0][0]).toBe('/api/admin/backup/check')
+  return downloads
+}
+
+// the browser says nothing useful about a download that the server refuses
+it('says on the page why a backup cannot start', async () => {
+  const detail = 'Another backup is being prepared or downloaded.'
+  const downloads = await askForBackup(() => Response.json({ detail }, { status: 409 }))
+  expect(await screen.findByText(detail)).toBeDefined()
+  expect(downloads).toEqual([])
+})
+
+// a backup can be many GB, so the page must never hold it
+it('leaves a backup that can start to the browser', async () => {
+  const downloads = await askForBackup(() => Response.json({ canStart: true }))
+  await waitFor(() => expect(downloads).toEqual(['/api/admin/backup true']))
 })

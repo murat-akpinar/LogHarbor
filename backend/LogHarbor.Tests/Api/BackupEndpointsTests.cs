@@ -239,6 +239,88 @@ public sealed class BackupEndpointsTests : IDisposable
         await AssertBackupBecomesAvailableAsync(client);
     }
 
+    private const string CheckPath = "/api/admin/backup/check";
+
+    [Fact]
+    public async Task Check_SaysThatABackupCanStart_AndStartsNone()
+    {
+        var client = NewClient();
+        await ArchiveDaysAsync("2026-03-01");
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(CheckPath)).StatusCode);
+
+        // a check that took the turn would refuse the download it is asked for
+        using var zip = await DownloadBackupAsync(client);
+    }
+
+    [Fact]
+    public async Task Check_IsRefused_WhileABackupIsDownloading()
+    {
+        var client = NewClient();
+        await AddSegmentTooLargeToBufferAsync();
+        using var running = await client.GetAsync("/api/admin/backup", HttpCompletionOption.ResponseHeadersRead);
+
+        using var check = await client.GetAsync(CheckPath);
+
+        Assert.Equal(HttpStatusCode.Conflict, check.StatusCode);
+        Assert.Contains("Another backup", await check.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_Fails_WhenNoneOfTheListedSegmentsHasItsFile()
+    {
+        var logs = new CapturingLoggerProvider();
+        _factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        var client = NewClient();
+        await ArchiveDaysAsync("2026-03-01");
+        Directory.Delete(_factory.ArchivePath, recursive: true);
+
+        using var check = await client.GetAsync(CheckPath);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, check.StatusCode);
+        var body = await check.Content.ReadAsStringAsync();
+        Assert.Contains("archive folder is missing", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(_factory.ArchivePath, body, StringComparison.Ordinal);
+        Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Error
+            && entry.Message.Contains(_factory.ArchivePath, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Check_Fails_WhenTheTempDirectoryHasNoRoomForTheCopies()
+    {
+        var client = NewClient();
+        await ArchiveDaysAsync("2026-03-01");
+        await using (var connection = _factory.Services.GetRequiredService<LogHarborDb>().OpenConnection())
+        {
+            using var command = connection.CreateCommand();
+            // 4 EB: more than any disk the tests run on has free
+            command.CommandText = "UPDATE archive_segments SET size_bytes = 4000000000000000000;";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        using var check = await client.GetAsync(CheckPath);
+
+        Assert.Equal(HttpStatusCode.InsufficientStorage, check.StatusCode);
+        Assert.Contains("free space", await check.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Check_IsAdminOnly()
+    {
+        var admin = NewClient();
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync(
+            "/api/users", new { username = "alice", password = "password123", role = "admin" })).StatusCode);
+        await LoginAsync(admin, "alice", "password123");
+        Assert.Equal(HttpStatusCode.Created, (await admin.PostAsJsonAsync(
+            "/api/users", new { username = "bob", password = "password123", role = "viewer" })).StatusCode);
+        var viewer = NewClient();
+        await LoginAsync(viewer, "bob", "password123");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await NewClient().GetAsync(CheckPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync(CheckPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(CheckPath)).StatusCode);
+    }
+
     [Fact]
     public async Task Backup_Succeeds_WhenNothingWasArchivedAndThereIsNoFolder()
     {

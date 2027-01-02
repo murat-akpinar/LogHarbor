@@ -1093,6 +1093,8 @@ it('lists a created API key when the list cannot be read again, and keeps its to
   expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(TOKEN)
   press('Dismiss')
   expect(isShown(TOKEN)).toBe(false)
+  await pass(1)
+  expect(JSON.stringify(client.getMutationCache().getAll().map((mutation) => mutation.state.data) ?? [])).not.toContain(TOKEN)
 })
 
 it('shows a revoked API key as revoked when the list cannot be read again', async () => {
@@ -1244,4 +1246,109 @@ it.each([
   await pass(9) // three retries take seven
   expect(isShown(reason)).toBe(true)
   expect(isShown('ok')).toBe(false)
+})
+
+// A window that stands still keeps what it shows, so only the error tells that it was asked again.
+it.each<[string, ComponentType, string, (url: string) => boolean]>([
+  ['the heatmap', DashboardPage, '/', (url) => url.includes('/heatmap')],
+  ['the status codes', DashboardPage, '/', (url) => url.includes('/histogram') && url.includes('StatusCode')],
+  ['the host status', ServicesPage, '/services', (url) => url.includes('/service-status')],
+])('says in a paused window that %s could not be read again', async (_, Page, entry, isRefused) => {
+  answer = answerAll
+  renderPage(Page, entry)
+  await pass(2)
+  pressLive()
+  await pass(2)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+
+  answer = (url, signal) => (isRefused(url) ? refuse : answerAll)(url, signal)
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(9)
+  expect(screen.getAllByText(SERVER_DOWN)).toHaveLength(1)
+
+  answer = answerAll
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+})
+
+it('keeps the requests chart of a paused dashboard under the error of its refresh', async () => {
+  answer = answerAll
+  renderPage(DashboardPage)
+  await pass(2)
+  pressLive()
+  await pass(2)
+  const chips = () => screen.getAllByRole('button', { name: /^5xx/ }).map((chip) => chip.textContent)
+  const answered = chips()
+  expect(answered.join()).toContain('5')
+
+  answer = (url, signal) => (url.includes('StatusCode') ? refuse : answerAll)(url, signal)
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(9)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+  expect(chips()).toEqual(answered)
+})
+
+/** The storage settings, on a server whose one archived day somebody else is having extracted. */
+function openDuringExtraction() {
+  const server = { status: 'hydrating', canSayStatus: true, starts: 0 }
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url, 'http://localhost')
+    const statuses = () => Response.json({ segments: [{ day: SEGMENT.day, status: server.status }] })
+    if (init.method) {
+      server.starts++
+      return statuses()
+    }
+    if (pathname === '/api/archive/hydrate/status') return server.canSayStatus ? statuses() : refuse(url, init.signal!)
+    return answerAllButPath('/api/archive/segments', async () =>
+      Response.json([{ ...SEGMENT, status: server.status }]))(url, init.signal!)
+  })
+  renderPage(SettingsPage, '/settings?tab=storage')
+  return server
+}
+
+it('follows an extraction that was already running when the page was opened', async () => {
+  const server = openDuringExtraction()
+  await pass(3)
+  expect(isShown('Extracting…')).toBe(true)
+  server.status = 'hydrated'
+  await pass(3)
+  expect(isShown('Searchable')).toBe(true)
+  expect(server.starts).toBe(0)
+})
+
+it('offers the day again when an extraction that somebody else started fails', async () => {
+  const server = openDuringExtraction()
+  await pass(3)
+  server.status = 'cold'
+  await pass(3)
+  expect(isShown(/^Extraction failed/)).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Extract' })).not.toBeNull()
+})
+
+it('says that an extraction cannot be followed, and follows it again after a retry', async () => {
+  const server = openDuringExtraction()
+  await pass(1)
+  server.canSayStatus = false
+  await pass(12) // three retries take seven
+  expect(isShown(SERVER_DOWN)).toBe(true)
+
+  server.canSayStatus = true
+  server.status = 'hydrated'
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown('Searchable')).toBe(true)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+})
+
+it('says so when the server gave the day back before it answered the start', async () => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) =>
+    init.method
+      ? Response.json({ segments: [{ day: SEGMENT.day, status: 'cold' }] })
+      : answerAllButPath('', refuse)(url, init.signal!))
+  renderPage(SettingsPage, '/settings?tab=storage')
+  await pass(2)
+  press('Extract')
+  await pass(1)
+  expect(isShown(/^Extraction failed/)).toBe(true)
 })

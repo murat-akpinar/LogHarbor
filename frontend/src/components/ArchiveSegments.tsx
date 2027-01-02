@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getHydrationStatus, startHydration } from '../api/archive'
 import { useListChange } from '../hooks/useListChange'
 import { formatBytes } from '../lib/bytes'
 import { useI18n } from '../i18n'
-import type { ArchiveSegment } from '../types'
+import type { ArchiveSegment, HydrationStatus } from '../types'
 import { Button } from './ui/Button'
+import { ErrorState } from './ui/States'
 
 const POLL_INTERVAL_MS = 1500
 
@@ -19,9 +20,13 @@ interface ArchiveSegmentsProps {
   canExtract: boolean
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
+const startOf = (day: string) => `${day}T00:00:00Z`
+const endOf = (day: string) => `${day}T23:59:59Z`
+const isExtracting = ({ status }: { status: ArchiveSegment['status'] }) => status === 'hydrating'
+const withStatus = (segment: ArchiveSegment, answer: HydrationStatus): ArchiveSegment => ({
+  ...segment,
+  ...answer.segments.find(({ day }) => day === segment.day),
+})
 
 /**
  * The archived days, each extractable on demand. Search covers hot and already-extracted
@@ -32,46 +37,55 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
   const { t, lang } = useI18n()
   const queryClient = useQueryClient()
   const startChange = useListChange<ArchiveSegment>(['archive-segments'])
-  const [extractingDay, setExtractingDay] = useState<string | null>(null)
+  const [startingDay, setStartingDay] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const cancelledRef = useRef(false)
 
+  /** What is left to do for days whose extraction is over. */
+  const finish = useCallback(
+    (ended: { status: ArchiveSegment['status'] }[]) => {
+      // the server returns a failed segment to cold
+      if (ended.some(({ status }) => status === 'cold')) setError(t.settings.extractionFailed)
+      if (ended.some(({ status }) => status === 'hydrated')) void queryClient.invalidateQueries({ queryKey: ['events'] })
+    },
+    [queryClient, t],
+  )
+
+  // from the list, not from who pressed the button: another admin, or this one before a reload
+  const extracting = segments.filter(isExtracting).map(({ day }) => day).sort()
+  const progress = useQuery({
+    queryKey: ['archive-extraction', ...extracting],
+    queryFn: async () => {
+      const changeSegments = startChange()
+      const answer = await getHydrationStatus(startOf(extracting[0]), endOf(extracting[extracting.length - 1]))
+      if (answer.segments.some((segment) => extracting.includes(segment.day) && !isExtracting(segment))) {
+        await changeSegments((list) => list.map((segment) => (isExtracting(segment) ? withStatus(segment, answer) : segment)))
+      }
+      return answer
+    },
+    enabled: extracting.length > 0,
+    refetchInterval: POLL_INTERVAL_MS,
+    gcTime: 0, // an old error must not greet the next extraction of the same day
+  })
+
+  const wasExtracting = useRef<string[]>([])
   useEffect(() => {
-    cancelledRef.current = false
-    return () => {
-      cancelledRef.current = true
-    }
-  }, [])
+    finish(segments.filter((segment) => wasExtracting.current.includes(segment.day) && !isExtracting(segment)))
+    wasExtracting.current = segments.filter(isExtracting).map(({ day }) => day)
+  }, [segments, finish])
 
   async function extract(day: string) {
-    const from = `${day}T00:00:00Z`
-    const to = `${day}T23:59:59Z`
-    setExtractingDay(day)
+    setStartingDay(day)
     setError(null)
     const changeSegments = startChange()
     try {
-      await startHydration(from, to)
-      while (!cancelledRef.current) {
-        await delay(POLL_INTERVAL_MS)
-        const { segments: requested } = await getHydrationStatus(from, to)
-        const isDone = requested.every((segment) => segment.status === 'hydrated')
-        // the server returns a failed segment to cold; keep the row actionable so it can retry
-        const hasFailed = requested.some((segment) => segment.status === 'cold')
-        if (isDone || hasFailed) {
-          await changeSegments((list) =>
-            list.map((segment) => ({ ...segment, ...requested.find(({ day }) => day === segment.day) })),
-          )
-        }
-        if (hasFailed) throw new Error(t.settings.extractionFailed)
-        if (isDone) {
-          await queryClient.invalidateQueries({ queryKey: ['events'] })
-          return
-        }
-      }
+      const answer = await startHydration(startOf(day), endOf(day))
+      // it may be over already, and then the list never shows it as running
+      finish(answer.segments.filter((segment) => !isExtracting(segment)))
+      await changeSegments((list) => list.map((segment) => withStatus(segment, answer)))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause))
     } finally {
-      if (!cancelledRef.current) setExtractingDay(null)
+      setStartingDay(null)
     }
   }
 
@@ -83,6 +97,9 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
     <div className="flex flex-col gap-2">
       <p className="text-xs text-fg-muted">{t.settings.archivedDaysHint}</p>
       {error && <p className="text-xs wrap-anywhere text-level-error">{error}</p>}
+      {progress.error && (
+        <ErrorState message={progress.error.message} onRetry={() => void progress.refetch()} />
+      )}
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-fg-muted">
@@ -115,9 +132,9 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
                   <Button
                     variant="primary"
                     onClick={() => void extract(segment.day)}
-                    disabled={extractingDay !== null}
+                    disabled={startingDay !== null}
                   >
-                    {extractingDay === segment.day ? t.settings.extracting : t.settings.extract}
+                    {startingDay === segment.day ? t.settings.extracting : t.settings.extract}
                   </Button>
                 )}
               </td>

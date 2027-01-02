@@ -124,3 +124,12 @@ it('does not freeze on a very long run of spaces', () => {
   parseChips(`A${' '.repeat(100_000)}!`)
   expect(performance.now() - started).toBeLessThan(1000)
 }, 60_000)
+
+// the server reads Unlike as one name and refuses the filter; a chip would ask about a field Un
+it.each(["Unlike 'x%'", "Itcontains 'x'", "a.like 'x%'"])('does not find an operator inside a name: %s', (text) => {
+  expect(parseChips(text)).toBeNull()
+})
+
+it.each(["Path like'x%'", "Path  LIKE 'x%'", "Unlike like 'x%'"])('still reads %s as a chip', (text) => {
+  expect(parseChips(text)).toMatchObject([{ kind: 'field', op: 'starts-with', value: 'x' }])
+})

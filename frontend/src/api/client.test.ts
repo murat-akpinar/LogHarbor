@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api, shouldRetry } from './client'
+import { validateFilter } from './events'
+import { en } from '../i18n/en'
 
 let clock: AbortController
 
@@ -181,4 +183,21 @@ it.each([
   vi.stubGlobal('fetch', vi.fn(async () => new Response('\u202e<!DOCTYPE html>', { status: 200 })))
 
   expect(await failureOf(api.get('/api/events'))).toMatchObject({ message })
+})
+
+// undefined as the answer of a query makes React Query put a message of its own on the screen
+it('says that the answer to a read is unreadable when it is an empty 204', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
+  expect(await failureOf(api.get('/api/signals'))).toMatchObject({ message: en.common.unreadableAnswer })
+  expect(await api.delete('/api/signals/1')).toBeUndefined()
+})
+
+// the reason comes with a 200, so it does not pass where the reasons of failures are cleaned
+it('cleans and shortens what the filter check says', async () => {
+  const error = `un\u202Eexpected ${'x'.repeat(2_000)}`
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ valid: false, error, position: 3 })))
+  const result = await validateFilter('a = = 1')
+  expect(result).toMatchObject({ valid: false, position: 3 })
+  expect(result.error).toMatch(/^unexpected x+…$/)
+  expect(result.error!.length).toBeLessThanOrEqual(1_001)
 })

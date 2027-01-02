@@ -352,7 +352,7 @@ export function DashboardPage() {
         <Panel className="p-4">
           {/* the height the grid will take, so the section does not jump when it lands */}
           {heatmap.isLoading && <Skeleton className="h-40 w-full" />}
-          {heatmap.error && !heatmap.data && (
+          {heatmap.error && (
             <ErrorState message={heatmap.error.message} onRetry={() => void heatmap.refetch()} />
           )}
           {heatmap.data && <Heatmap cells={heatmap.data.cells} />}

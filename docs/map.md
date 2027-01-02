@@ -38,7 +38,7 @@ One file per feature group. Handlers stay thin; logic belongs in Core.
   /api/users                        UserEndpoints.cs       accounts (admin/viewer)
   /api/settings                     SettingsEndpoints.cs   archive, redaction, LDAP (+ test, CA certificate)
   /api/archive                      ArchiveEndpoints.cs    segments, hydrate, forecast
-  /api/admin/backup                 BackupEndpoints.cs     database download
+  /api/admin/backup                 BackupEndpoints.cs     backup download (+ check)
   /api/search/suggest               SuggestEndpoints.cs    filter autocomplete
   /healthz                          HealthEndpoints.cs     liveness
 

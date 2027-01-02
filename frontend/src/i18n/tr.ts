@@ -684,7 +684,7 @@ export const tr: Messages = {
       + 'kalır; mesaj yalnızca bu listedeki bir property\'yi yazıya döktüğü yerde temizlenir.',
     backup: 'Yedekleme',
     backupHint:
-      'Veritabanının tamamının tutarlı bir anlık görüntüsünü indirir — sunucu çalışırken güvenlidir. Geri yükleme adımları README dosyasında.',
+      'Veritabanının tamamını ve arşivlenmiş günleri tek bir zip olarak indirir — sunucu çalışırken güvenlidir. Geri yükleme adımları docs/deployment_TR.md dosyasında.',
     downloadBackup: 'Yedeği indir',
     keyTitlePlaceholder: 'Anahtar başlığı (isteğe bağlı), örn. OrderService production',
     createKey: 'Anahtar oluştur',

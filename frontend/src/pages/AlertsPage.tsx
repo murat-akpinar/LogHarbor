@@ -18,7 +18,7 @@ import { Button } from '../components/ui/Button'
 import { Tabs } from '../components/ui/Tabs'
 import { useI18n } from '../i18n'
 import { displayName } from '../lib/serviceMap'
-import { visibleLine, visibleText } from '../lib/visibleText'
+import { visibleLine, visibleStart, visibleText } from '../lib/visibleText'
 
 function toRequest(alert: AlertRule): AlertRequest {
   return {
@@ -94,7 +94,7 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
               {alert.acknowledgedBy && <span>{t.alerts.acknowledgedBy(visibleText(alert.acknowledgedBy))}</span>}
             </div>
           )}
-          {alert.lastError && <div className="mt-0.5 text-xs text-level-error">{visibleText(alert.lastError)}</div>}
+          {alert.lastError && <div className="mt-0.5 text-xs text-level-error">{visibleStart(alert.lastError)}</div>}
         </div>
         {isAdmin && (
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">

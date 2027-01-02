@@ -8,7 +8,7 @@ import {
   getStorageForecast,
   saveArchiveSettings,
 } from '../api/archive'
-import { getApiKeys, revokeApiKey } from '../api/settings'
+import { BACKUP_URL, checkBackup, getApiKeys, revokeApiKey } from '../api/settings'
 import { HEALTH_POLL_MS, useHealth } from '../hooks/useHealth'
 import { API_KEYS_KEY, useCreateApiKey } from '../hooks/useApiKeys'
 import { useListChange } from '../hooks/useListChange'
@@ -142,7 +142,14 @@ function ApiKeysCard() {
         <div className="mb-3 rounded-lg border border-level-warning/25 bg-level-warning/10 p-3">
           <p className="mb-1 text-xs text-fg">{t.settings.copyTokenNotice}</p>
           <code className="block break-all font-mono text-xs text-fg">{createdKey.token}</code>
-          <Button variant="ghost" onClick={() => setCreatedKey(null)} className="mt-2">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setCreatedKey(null)
+              create.reset()
+            }}
+            className="mt-2"
+          >
             {t.common.dismiss}
           </Button>
         </div>
@@ -407,6 +414,39 @@ function ArchiveCard() {
   )
 }
 
+function startDownload() {
+  const link = document.createElement('a')
+  link.href = BACKUP_URL
+  link.download = ''
+  link.click()
+}
+
+/** The browser saves the backup by itself, because it can be many GB, but it does not say why the
+ * server refused one. So the page asks first whether one can start. */
+function BackupCard() {
+  const { t } = useI18n()
+  const check = useMutation({ mutationFn: checkBackup, onSuccess: startDownload })
+
+  return (
+    <>
+      <p className="mb-3 text-sm text-fg-muted">{t.settings.backupHint}</p>
+      {/* `download` keeps this page open if the server refuses after all */}
+      <a
+        href={BACKUP_URL}
+        download
+        onClick={(event) => {
+          event.preventDefault()
+          if (!check.isPending) check.mutate()
+        }}
+        className="inline-block rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
+      >
+        {t.settings.downloadBackup}
+      </a>
+      {check.error && <ErrorState className="mt-3" message={check.error.message} />}
+    </>
+  )
+}
+
 function SettingsSection({
   title,
   index,
@@ -480,16 +520,7 @@ export function SettingsPage() {
             </SettingsSection>
             {isAdmin && (
               <SettingsSection title={t.settings.backup} index={1}>
-                <p className="mb-3 text-sm text-fg-muted">{t.settings.backupHint}</p>
-                {/* a plain anchor: the session cookie rides along and the browser handles the download;
-                    `download` keeps this page open when the server refuses a second backup */}
-                <a
-                  href="/api/admin/backup"
-                  download
-                  className="inline-block rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
-                >
-                  {t.settings.downloadBackup}
-                </a>
+                <BackupCard />
               </SettingsSection>
             )}
           </>

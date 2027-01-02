@@ -699,6 +699,13 @@ GET /api/admin/backup    200: application/zip, named logharbor-backup-YYYYMMDD-H
                          copies left by versions that did not do this yet, named
                          logharbor-snapshot-<32 hex digits>.db and
                          logharbor-backup-<32 hex digits>.zip: delete those once by hand.
+GET /api/admin/backup/check
+                         200: { "canStart": true }. Starts nothing and keeps no turn, so the
+                         download after it can still be refused. For the Settings page: a browser
+                         does not show why a download was refused.
+                         409 and 500 as above. 507: the temp directory has less free space than
+                         the used part of the database and the archive segments together, which is
+                         the least a backup needs. GET /api/admin/backup itself does not check this.
                          Everything under /api/admin is admin-only even for GET
                          (AuthPolicy.RequiresAdmin). Restore steps: docs/deployment.md "Backup & restore".
 

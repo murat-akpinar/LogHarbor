@@ -208,7 +208,7 @@ export function ActivityTimeline({
   }
 
   const statusAnswers = Object.values(statusQueries)
-  const statusError = statusAnswers.find((query) => query.error && !query.data)?.error
+  const statusError = statusAnswers.find((query) => query.error)?.error
 
   // all three or none: a stack missing a class that is still on its way reads as a complete one
   const isStatusWaiting = statusAnswers.some((query) => !query.data)
@@ -448,7 +448,7 @@ export function ActivityTimeline({
               key={key}
               color={color}
               label={label}
-              value={statusError || !isAnswered ? undefined : compact(data.reduce((a, b) => a + b, 0))}
+              value={(statusError && isStatusWaiting) || !isAnswered ? undefined : compact(data.reduce((a, b) => a + b, 0))}
               pressed={statusClass === key}
               dimmed={dimmed}
               onClick={() => setStatusClass(statusClass === key ? null : key)}
@@ -456,13 +456,15 @@ export function ActivityTimeline({
             />
           ))}
         >
-          {statusError ? (
+          {statusError && (
             <ErrorState
+              className="mb-2"
               message={statusError.message}
               onRetry={() => statusAnswers.forEach((query) => void query.refetch())}
             />
-          ) : isStatusWaiting ? (
-            <PlotSkeleton height={STATUS_HEIGHT_PX} />
+          )}
+          {isStatusWaiting ? (
+            !statusError && <PlotSkeleton height={STATUS_HEIGHT_PX} />
           ) : statusTotal > 0 ? (
             <div className="relative">
               <div
@@ -504,7 +506,7 @@ export function ActivityTimeline({
               />
             </div>
           ) : (
-            <p className="py-4 text-sm text-fg-muted">{t.requests.noStatus}</p>
+            !statusError && <p className="py-4 text-sm text-fg-muted">{t.requests.noStatus}</p>
           )}
         </Lane>
 

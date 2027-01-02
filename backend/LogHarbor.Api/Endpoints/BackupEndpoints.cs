@@ -30,9 +30,7 @@ public static class BackupEndpoints
         {
             if (!turn.Wait(0, CancellationToken.None))
             {
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict,
-                    title: "Backup already running",
-                    detail: "Another backup is being prepared or downloaded. Try again when it has finished.");
+                return AlreadyRunning();
             }
             try
             {
@@ -47,6 +45,73 @@ public static class BackupEndpoints
                 turn.Release();
             }
         });
+
+        // The Settings page asks this first: the browser saves the download by itself and does not say
+        // why one was refused. It only looks. The download still has to get the turn, and can still fail.
+        app.MapGet("/api/admin/backup/check", async (
+            LogHarborDb db, IArchiveStore archive, Archiver archiver, ILoggerFactory loggerFactory,
+            CancellationToken cancellationToken) =>
+        {
+            if (turn.CurrentCount == 0)
+            {
+                return AlreadyRunning();
+            }
+            return await FindObstacleAsync(
+                    db, archive, archiver, loggerFactory.CreateLogger("LogHarbor.Backup"), cancellationToken)
+                ?? Results.Ok(new { canStart = true });
+        });
+    }
+
+    private static IResult AlreadyRunning() =>
+        Results.Problem(statusCode: StatusCodes.Status409Conflict,
+            title: "Backup already running",
+            detail: "Another backup is being prepared or downloaded. Try again when it has finished.");
+
+    private static IResult ArchiveMissing() =>
+        Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
+            title: "Backup failed",
+            detail: "The archive folder is missing or has none of the archived days the database lists. "
+                + "Check that its volume is mounted, then try again. The server log has the path.");
+
+    private static void LogArchiveMissing(ILogger logger, string archiveDirectory, int listed) =>
+        logger.LogError(
+            "Backup failed: the archive folder {Directory} is missing or has none of the {Listed} archive segments "
+            + "the database lists. Is its volume mounted?", archiveDirectory, listed);
+
+    /// <summary>What would make a backup fail now, as far as it can be told without making one.</summary>
+    private static async Task<IResult?> FindObstacleAsync(
+        LogHarborDb db, IArchiveStore archive, Archiver archiver, ILogger logger, CancellationToken cancellationToken)
+    {
+        var listed = await archive.ListAsync(cancellationToken);
+        var present = listed.Where(segment => File.Exists(archiver.SegmentPathOf(segment.FilePath))).ToList();
+        if (listed.Count > 0 && present.Count == 0)
+        {
+            LogArchiveMissing(logger, archiver.ArchiveDirectory, listed.Count);
+            return ArchiveMissing();
+        }
+
+        // the snapshot and the zip with the segments are on disk together. What the database takes up in
+        // the zip is not known before, so this is the least a backup needs
+        var needed = await GetUsedBytesAsync(db, cancellationToken) + present.Sum(segment => segment.SizeBytes);
+        var free = new DriveInfo(Path.GetTempPath()).AvailableFreeSpace;
+        return free >= needed
+            ? null
+            : Results.Problem(statusCode: StatusCodes.Status507InsufficientStorage,
+                title: "Not enough disk space",
+                detail: "The server's temp directory does not have enough free space for a backup: it needs at least "
+                    + $"{ToMegabytes(needed)} MB and has {ToMegabytes(free)} MB.");
+    }
+
+    private static long ToMegabytes(long bytes) => bytes / (1024 * 1024);
+
+    /// <summary>Without the free pages, which the snapshot leaves out: after archiving they can be most of the file.</summary>
+    private static async Task<long> GetUsedBytesAsync(LogHarborDb db, CancellationToken cancellationToken)
+    {
+        await using var connection = db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT (page_count - freelist_count) * page_size FROM pragma_page_count, pragma_freelist_count, pragma_page_size;";
+        return (long)(await command.ExecuteScalarAsync(cancellationToken) ?? 0L);
     }
 
     /// <summary>Called once at startup, before any backup can run: a process killed during one leaves
@@ -121,10 +186,7 @@ public static class BackupEndpoints
         if (!hasArchives)
         {
             Delete(zipPath);
-            return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
-                title: "Backup failed",
-                detail: "The archive folder is missing or has none of the archived days the database lists. "
-                    + "Check that its volume is mounted, then try again. The server log has the path.");
+            return ArchiveMissing();
         }
 
         // DeleteOnClose: the zip removes itself when the download completes or aborts
@@ -207,9 +269,7 @@ public static class BackupEndpoints
         }
         if (missing.Count == listed.Count)
         {
-            logger.LogError(
-                "Backup failed: the archive folder {Directory} is missing or has none of the {Listed} archive segments "
-                + "the database lists. Is its volume mounted?", archiveDirectory, listed.Count);
+            LogArchiveMissing(logger, archiveDirectory, listed.Count);
             return false;
         }
         logger.LogWarning(

@@ -696,7 +696,7 @@ export const en = {
       + 'trace stays; the message is only cleaned where it spelled out a property this list names.',
     backup: 'Backup',
     backupHint:
-      'Downloads a consistent snapshot of the whole database — safe while the server is running. Restore steps are in the README.',
+      'Downloads one zip with the whole database and the archived days — safe while the server is running. Restore steps are in docs/deployment.md.',
     downloadBackup: 'Download backup',
     keyTitlePlaceholder: 'Key title (optional), e.g. OrderService production',
     createKey: 'Create key',

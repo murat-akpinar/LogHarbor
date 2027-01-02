@@ -200,3 +200,34 @@ it('lists a created key when the list cannot be read again, and keeps its token 
   expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe('new-key')
   expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(CREATED.token)
 })
+
+it('does not call the key list empty when it could not be read, and reads it on a retry', async () => {
+  vi.mocked(getApiKeys).mockRejectedValueOnce(new Error('The database is locked.'))
+  renderPage()
+  expect(await screen.findByText('The database is locked.')).toBeDefined()
+  expect(screen.queryByText('This server has no API keys yet.')).toBeNull()
+
+  vi.mocked(getApiKeys).mockResolvedValueOnce(KEYS)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByRole('option', { name: 'checkout-prod' })).toBeDefined()
+  expect(screen.queryByText('The database is locked.')).toBeNull()
+})
+
+it('calls the key list empty only once the server has said so', async () => {
+  let reply = (_: ApiKey[]) => {}
+  vi.mocked(getApiKeys).mockReturnValueOnce(new Promise((resolve) => { reply = resolve }))
+  renderPage()
+  expect(screen.queryByText('This server has no API keys yet.')).toBeNull()
+  reply([])
+  expect(await screen.findByText('This server has no API keys yet.')).toBeDefined()
+})
+
+it('forgets the token of a new key when the page is left', async () => {
+  vi.mocked(createApiKey).mockResolvedValueOnce(CREATED)
+  const client = renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Create key' }))
+  await screen.findByText(CREATED.token)
+  cleanup()
+  const held = () => JSON.stringify(client.getMutationCache().getAll().map((mutation) => mutation.state.data))
+  await waitFor(() => expect(held()).not.toContain(CREATED.token))
+})

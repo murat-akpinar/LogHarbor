@@ -860,7 +860,8 @@ A request that failed is never drawn as an empty answer: "No errors" and 0.0% ar
 logs. An empty answer that was there before goes at the first failed refresh (`isEmpty` in useStats):
 a skeleton through the retries, then the error. Dashboard panels take the query behind them (PulsePanel `query`) and show its error with a
 retry, or a skeleton until the first answer; in a window that stands still the rows stay, and the error
-stands above them. Tiles without an answer show a dash. What shows
+stands above them, as it does for the heatmap, the status codes of the timeline and the host status of
+Services. Tiles without an answer show a dash. What shows
 nothing when all is well (alarm deck, findings, rejections, lag), and the previous period behind the
 tiles' change, report their failure in the banner on top. The status codes of the Requests tab say it
 in the row of their chips, and so do the saved signals of Events; its chart, the archived days and the
@@ -871,7 +872,13 @@ it again, so a read that fails later stands above the form and never in its plac
 stays. The lists of users, API keys, alert rules, signals and archived days take in what the server
 answered to a change before they are read again (hooks/useListChange.ts), so a read that fails then does
 not look like a failed change, and a day whose extraction failed can be asked for again; the token of a new
-API key never goes into that list, wherever the key is made (hooks/useApiKeys.ts). An answer that comes
+API key never goes into that list, wherever the key is made (hooks/useApiKeys.ts), and leaves React Query's
+memory when the reader dismisses it or leaves the page. A key list that cannot be read says so on /send, and
+"no API keys yet" only once the server has answered that. An archived day that is being extracted is followed
+until it ends, whoever started it (ArchiveSegments.tsx asks /api/archive/hydrate/status); when that cannot be
+read, the error stands above the days with a retry. Download backup asks /api/admin/backup/check first and
+shows its reason on the card; only then does the browser download the file, which the page never holds. What
+fails after the check is not shown. An answer that comes
 after the account has changed is not put into the cache, neither there nor in the directory settings: the
 next account may not be allowed to see it. The health card asks every 30 s while the tab is visible. It
 keeps its last numbers under the error; its status stays while a poll is on its way, and turns into a dash
@@ -881,9 +888,10 @@ has no room for a message.
 
 The reason shown is the server's or a proxy's own text. It is cleaned of control and direction
 characters and cut to 1000 (visibleReason in lib/visibleText.ts) where it enters: api/client.ts for
-every request, hooks/useLiveTail.ts for the live tail. What shows an error does not clean it again.
+every request, api/events.ts for the filter check, whose reason comes with a 200, and hooks/useLiveTail.ts
+for the live tail. What shows an error does not clean it again.
 Where there is no such text, api/client.ts writes its own in the reader's language: no connection, no
-answer in 30 seconds, an answer that is not JSON, or the bare status. Events says in that language that the
+answer in 30 seconds, an answer that is not JSON (an empty 204 to a GET too), or the bare status. Events says in that language that the
 live tail could not start, and puts the reason after it as it came.
 
 Requests are sent and retried also while the browser reports being offline (`networkMode` in App.tsx):

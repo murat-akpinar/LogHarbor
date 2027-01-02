@@ -24,6 +24,13 @@ export function revokeApiKey(id: number): Promise<void> {
   return api.delete<void>(`/api/apikeys/${id}`)
 }
 
+export const BACKUP_URL = '/api/admin/backup'
+
+/** Fails with the reason when the server could not make a backup now. */
+export function checkBackup(): Promise<unknown> {
+  return api.get(`${BACKUP_URL}/check`)
+}
+
 export function getRedactionSettings(): Promise<RedactionSettings> {
   return api.get<RedactionSettings>('/api/settings/redaction')
 }

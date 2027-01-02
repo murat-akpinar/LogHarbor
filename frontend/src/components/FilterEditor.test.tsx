@@ -198,3 +198,17 @@ it('drops old values and says so when new ones cannot be loaded, and still takes
   fireEvent.click(screen.getByText('Add'))
   expect(onSubmit).toHaveBeenCalledWith({ kind: 'field', field: 'ChartName', op: 'is', value: 'sales' })
 })
+
+it('does not offer the values of one field under another while its own are on their way', async () => {
+  vi.mocked(suggest).mockImplementation(async ({ property }: { property?: string }) => {
+    if (property === 'Second') return new Promise(() => {})
+    return { suggestions: property ? ["'of-first'"] : ['First', 'Second'] }
+  })
+  renderEditor()
+  fireEvent.click(await screen.findByText('First'))
+  await screen.findByRole('button', { name: 'of-first' })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  fireEvent.click(await screen.findByText('Second'))
+  expect(screen.queryByRole('button', { name: 'of-first' })).toBeNull()
+})

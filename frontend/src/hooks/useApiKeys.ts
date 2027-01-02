@@ -11,6 +11,8 @@ export function useCreateApiKey(onCreated: (created: CreatedApiKey) => void) {
   return useMutation({
     mutationFn: (title: string) => createApiKey(title),
     onMutate,
+    // the answer holds the token: gone with the page that shows it, not minutes later
+    gcTime: 0,
     onSuccess: (created, _, changeKeys) => {
       onCreated(created)
       // field by field: the answer also holds the token, which must not stay in the cache

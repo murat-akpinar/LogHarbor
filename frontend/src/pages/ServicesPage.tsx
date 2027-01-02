@@ -49,7 +49,7 @@ function ServicesOverview() {
 
   return (
     <>
-      {status.error && !status.data && (
+      {status.error && (
         <ErrorState message={status.error.message} onRetry={() => void status.refetch()} />
       )}
       <ServiceStatusBoard

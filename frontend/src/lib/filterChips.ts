@@ -168,7 +168,8 @@ function parsePart(part: string): Chip | null {
   const has = new RegExp(`^Has\\(\\s*(${IDENT})\\s*\\)$`, 'i').exec(part)
   if (has) return { kind: 'exists', field: has[1], present: true }
 
-  const cmp = new RegExp(`^(${IDENT})\\s*(<>|<=|>=|=|<|>|like|contains)\\s*([\\s\\S]+)$`, 'i').exec(part)
+  // a word is an operator only where a name has ended: Unlike is not a field Un
+  const cmp = new RegExp(`^(${IDENT})\\s*(<>|<=|>=|=|<|>|(?<![A-Za-z0-9_.])(?:like|contains))\\s*([\\s\\S]+)$`, 'i').exec(part)
   if (cmp) {
     const field = cmp[1]
     const token = cmp[2].toLowerCase()

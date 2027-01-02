@@ -288,3 +288,9 @@ it('gives the whole text of a rule in the title of its line, which a narrow scre
   expect(line.title).toContain(filter)
   expect(line.title).toBe(line.textContent)
 })
+
+it('shortens a very long webhook error', async () => {
+  current = { ...RULE, lastError: 'x'.repeat(50_000) }
+  renderPage()
+  expect((await screen.findByText(/^x+…$/)).textContent).toHaveLength(1_001)
+})
