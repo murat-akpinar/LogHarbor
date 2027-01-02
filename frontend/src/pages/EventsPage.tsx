@@ -304,8 +304,9 @@ function EventsView() {
     <div className="relative h-full">
     <div ref={pageRef} className="flex h-full flex-col overflow-y-auto">
       <div className="glass shrink-0 border-b border-border bg-surface shadow-card">
-        <div className="flex items-start gap-3 p-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-start gap-3 p-3">
+          {/* room for the button and a word to type; with a long range beside it the controls go below */}
+          <div className="min-w-44 flex-1">
             <FilterBar key={filterSeed} initialText={searchText} onCommit={setSearchText} />
           </div>
           {/* top right, the same corner as every other page — this row is the page's header */}

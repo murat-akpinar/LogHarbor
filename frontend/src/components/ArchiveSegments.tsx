@@ -100,7 +100,8 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
       {progress.error && (
         <ErrorState message={progress.error.message} onRetry={() => void progress.refetch()} />
       )}
-      <table className="w-full text-sm">
+      <div className="overflow-x-auto">
+      <table className="w-full text-sm max-sm:text-xs">
         <thead>
           <tr className="border-b border-border text-left text-xs text-fg-muted">
             <th className={TH_CLASS}>{t.settings.colDay}</th>
@@ -141,6 +142,7 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
           ))}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }

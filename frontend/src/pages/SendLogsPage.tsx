@@ -191,11 +191,11 @@ function OptionCard({
           {pickIf}
         </p>
 
-        <div className="relative">
-          <pre className="rounded-well overflow-x-auto bg-surface-inset p-3 pr-12 font-mono text-xs leading-relaxed text-fg">
+        <div className="rounded-well flex items-start bg-surface-inset">
+          <pre className="min-w-0 flex-1 overflow-x-auto p-3 font-mono text-xs leading-relaxed text-fg">
             {snippet}
           </pre>
-          <span className="absolute top-1.5 right-1.5">
+          <span className="shrink-0 p-1.5">
             <CopyButton value={snippet} />
           </span>
         </div>
@@ -209,7 +209,7 @@ function OptionCard({
               {option.arrives.map((fact) => (
                 <div key={fact.field} className="flex items-baseline gap-3 py-1.5">
                   <dt className="w-32 shrink-0 font-mono text-xs text-fg-subtle">{t.send.fields[fact.field]}</dt>
-                  <dd className="min-w-0 flex-1 text-xs leading-relaxed text-fg">
+                  <dd className="min-w-0 flex-1 text-xs leading-relaxed wrap-anywhere text-fg">
                     {t.send.notes[fact.note as keyof typeof t.send.notes]}
                   </dd>
                 </div>

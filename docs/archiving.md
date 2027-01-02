@@ -236,8 +236,8 @@ GET  /api/archive/hydrate/status?from&to  200: { segments: [ { day, status } ] }
 
 Query range fully hot: normal search
 Range touches cold segments: response includes "archivedDays" list; results cover
-  hot + hydrated data only. The UI does not interrupt the search over it — extraction
-  lives on the Settings page, next to the archive stats
+  hot + hydrated data only. The Events page names those days above the results and offers to
+  extract them; the Settings page does the same per day, next to the archive stats
 Range touches hydrated segments: seamless, events_cache included via UNION
 
 --- UI (SETTINGS PAGE) ---

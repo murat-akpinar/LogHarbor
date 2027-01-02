@@ -128,10 +128,9 @@ export const tr: Messages = {
     clearFilter: 'Filtreyi temizle',
     archivedDays: (count: number) =>
       `Bu aralıktaki ${count} gün arşivlenmiş — o olaylar diskte sıkıştırılmış ve aramaya dahil değil.`,
-    extractArchived: 'Çıkart',
-    extractingArchived: 'Çıkartılıyor…',
-    extractArchivedStarted: 'Çıkartma başladı — her gün tamamlandıkça sonuçlara eklenecek.',
-    extractArchivedFailed: 'Çıkartma başlatılamadı.',
+    extractArchived: 'Çıkar',
+    extractingArchived: 'Çıkarılıyor…',
+    extractArchivedFailed: 'Çıkarma başlatılamadı.',
     tailFailed: 'Canlı akış başlatılamadı.',
     tailStatus: {
       connected: 'bağlı',

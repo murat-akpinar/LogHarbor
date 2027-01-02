@@ -296,7 +296,7 @@ function ArchiveCard() {
 
   const failure = error && <ErrorState message={error.message} onRetry={() => void refetch()} />
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <SettingsSection title={t.settings.archiving} index={0}>
         {failure && <div className={settings && 'mb-4'}>{failure}</div>}
         {!settings && !failure && <Skeleton className="h-88" />}

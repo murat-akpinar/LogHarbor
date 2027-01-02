@@ -128,7 +128,7 @@ export function FilterBar({ initialText = '', onCommit }: FilterBarProps) {
           />
         )}
       </div>
-      <div className="min-w-56 flex-1">
+      <div className="min-w-0 grow basis-56">
         <SearchBar onCommit={addTyped} clearOnCommit />
       </div>
       {chips.length > 0 && (

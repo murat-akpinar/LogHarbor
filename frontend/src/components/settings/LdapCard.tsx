@@ -204,7 +204,7 @@ export function LdapCard() {
   }
 
   return (
-    <div className={isAdmin ? 'grid items-start gap-x-10 gap-y-4 xl:grid-cols-[3fr_2fr]' : ''}>
+    <div className={isAdmin ? 'grid grid-cols-1 items-start gap-x-10 gap-y-4 xl:grid-cols-[3fr_2fr]' : ''}>
       {failure && <div className="col-span-full">{failure}</div>}
       <form onSubmit={handleSave} className="flex min-w-0 flex-col gap-3">
         <Toggle

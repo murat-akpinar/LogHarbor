@@ -129,7 +129,6 @@ export const en = {
       'those events are compressed on disk and not searched.',
     extractArchived: 'Extract them',
     extractingArchived: 'Extracting…',
-    extractArchivedStarted: 'Extraction started — results will fill in as each day finishes.',
     extractArchivedFailed: 'Extraction could not be started.',
     tailFailed: 'The live stream could not be started.',
     tailStatus: {

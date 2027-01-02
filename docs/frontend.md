@@ -903,7 +903,8 @@ API key never goes into that list, wherever the key is made (hooks/useApiKeys.ts
 memory when the reader dismisses it or leaves the page. A key list that cannot be read says so on /send, and
 "no API keys yet" only once the server has answered that. An archived day that is being extracted is followed
 until it ends, whoever started it (ArchiveSegments.tsx asks /api/archive/hydrate/status); when that cannot be
-read, the error stands above the days with a retry. Download backup asks /api/admin/backup/check first and
+read, the error stands above the days with a retry. The banner over the events (ArchivedDaysBanner.tsx) follows
+the days of the range on screen in the same way, and says so when one comes back cold: its extraction failed. Download backup asks /api/admin/backup/check first and
 shows its reason on the card; only then does the browser download the file, which the page never holds. What
 fails after the check is not shown. An answer that comes
 after the account has changed is not put into the cache, neither there nor in the directory settings: the

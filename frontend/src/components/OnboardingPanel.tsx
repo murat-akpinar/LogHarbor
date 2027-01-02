@@ -115,14 +115,14 @@ export function OnboardingPanel() {
             </button>
           ))}
         </div>
-        <div className="relative">
+        <div className="flex items-start rounded-lg border border-border bg-surface">
           <pre
             data-testid="onboarding-snippet"
-            className="overflow-x-auto rounded-lg border border-border bg-surface p-3 font-mono text-xs leading-5 text-fg"
+            className="min-w-0 flex-1 overflow-x-auto p-3 font-mono text-xs leading-5 text-fg"
           >
             {snippet}
           </pre>
-          <Button variant="ghost" onClick={copySnippet} className="absolute right-1 top-1">
+          <Button variant="ghost" onClick={copySnippet} className="m-1 shrink-0">
             {copied ? t.onboarding.copied : t.onboarding.copy}
           </Button>
         </div>
