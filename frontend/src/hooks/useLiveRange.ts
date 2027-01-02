@@ -22,7 +22,13 @@ export interface OpenRange {
  */
 export type ChosenWindow =
   | { kind: 'rolling'; minutes: number; preset: PresetKey | null }
-  | { kind: 'fixed'; from: string | undefined; to: string | undefined }
+  | {
+      kind: 'fixed'
+      from: string | undefined
+      to: string | undefined
+      /** The rolling window that a pause holds still: the reader has not asked for another one. */
+      pausedFrom?: ChosenWindow
+    }
 
 export interface LiveRange {
   live: boolean

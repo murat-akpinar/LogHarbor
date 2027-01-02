@@ -455,6 +455,7 @@ export const tr: Messages = {
     nowP95: 'Şimdiki p95',
     slowerFactor: '× daha yavaş',
     newBadge: 'yeni',
+    checkingNew: 'Hangilerinin yeni olduğu denetleniyor…',
     newNotChecked: (reason: string) => `Hangilerinin yeni olduğu denetlenemedi. ${reason}`,
     noErrors: 'Seçilen aralıkta hata yok.',
     noExceptions: 'Seçilen aralıkta istisna yok.',

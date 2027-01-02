@@ -222,6 +222,11 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
         <p className="mt-3 text-sm text-fg-muted">{t.requests.noStatus}</p>
       )}
 
+      {codes.isPending && !failure && (
+        <div className="mt-3 border-t border-border pt-3">
+          <Skeleton className="h-[26px] w-64 max-w-full" />
+        </div>
+      )}
       {/* a failed chart says so above, and its retry asks for the codes too */}
       {codes.error && !failure && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">

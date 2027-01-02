@@ -1,8 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { Traffic, TrafficRequest } from '../../types'
 import { useTraffic } from '../../hooks/useStats'
-import { useLiveRange } from '../../hooks/useLiveRange'
+import { useLiveRange, useSharedRange } from '../../hooks/useLiveRange'
 import { useArrivals } from '../../hooks/useArrivals'
 import { formatDuration, formatPercent } from '../../lib/duration'
 import { formatTimestamp } from '../../lib/dates'
@@ -97,8 +97,9 @@ function ProjectSelect({ projects, project, onChooseProject }: ProjectChoiceProp
 }
 
 /** Which project and application are on screen, and what the page cannot show about them. */
-function Choice({ traffic, chosen, onChoose, ...projectChoice }: ChoiceProps & ProjectChoiceProps & {
+function Choice({ traffic, projects, chosen, onChoose, ...projectChoice }: ChoiceProps & ProjectChoiceProps & {
   traffic: Traffic | undefined
+  projects: string[]
 }) {
   const { t, lang } = useI18n()
   // a database chosen on the map, or an application that has gone quiet, still has to be shown
@@ -107,7 +108,7 @@ function Choice({ traffic, chosen, onChoose, ...projectChoice }: ChoiceProps & P
   const options = chosen && !applications.includes(chosen) ? [...applications, chosen] : applications
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <ProjectSelect projects={traffic?.projects ?? []} {...projectChoice} />
+      <ProjectSelect projects={projects} {...projectChoice} />
       <label className="flex items-center gap-2 text-sm text-fg-muted">
         {t.traffic.application}
         <Select value={chosen ?? ''} onChange={(event) => onChoose(event.target.value || undefined)} className="max-w-64">
@@ -127,7 +128,12 @@ function Choice({ traffic, chosen, onChoose, ...projectChoice }: ChoiceProps & P
   )
 }
 
-function Pictures({ traffic, arrived, chosen, onChoose }: ChoiceProps & { traffic: Traffic; arrived: TrafficRequest[] }) {
+function Pictures({ traffic, arrived, chosen, isPending, onChoose }: ChoiceProps & {
+  traffic: Traffic
+  arrived: TrafficRequest[]
+  /** `traffic` answers the choice before this one: only what does not depend on it may be shown. */
+  isPending: boolean
+}) {
   const { t } = useI18n()
   const colorOf = useMemo(() => {
     const colors = new Map((traffic.applications).map((name, index) => [name, STOP_COLORS[index]]))
@@ -137,7 +143,7 @@ function Pictures({ traffic, arrived, chosen, onChoose }: ChoiceProps & { traffi
 
   return (
     <>
-      <Figures traffic={traffic} />
+      {isPending ? <Skeleton className="h-28" /> : <Figures traffic={traffic} />}
       <SectionBlock title={t.traffic.map} index={1}>
         {traffic.mapTooLarge ? (
           <EmptyState title={t.traffic.mapTooLarge} />
@@ -149,6 +155,7 @@ function Pictures({ traffic, arrived, chosen, onChoose }: ChoiceProps & { traffi
               arrived={arrived}
               colorOf={colorOf}
               chosen={chosen}
+              isPending={isPending}
               onChoose={onChoose}
             />
             <MapLegend />
@@ -156,7 +163,11 @@ function Pictures({ traffic, arrived, chosen, onChoose }: ChoiceProps & { traffi
         )}
       </SectionBlock>
       <SectionBlock title={t.traffic.recent} index={2}>
-        <RecentRequests requests={traffic.recent} arrived={arrived} colorOf={colorOf} />
+        {isPending ? (
+          <Skeleton className="h-64" />
+        ) : (
+          <RecentRequests requests={traffic.recent} arrived={arrived} colorOf={colorOf} />
+        )}
       </SectionBlock>
     </>
   )
@@ -172,6 +183,14 @@ export function TrafficPanel() {
 
   const query = useTraffic({ ...range, project, stop: chosen, buckets: BUCKETS })
   const traffic = query.data
+  // what was chosen from would leave the page, and take the focus with it, while the answer is on its
+  // way: the projects hold for any choice, the rest only for another box in the same project and range
+  const { chosen: picked } = useSharedRange()
+  const last = useRef<{ traffic: Traffic; project: string | undefined; picked: object } | null>(null)
+  if (traffic) last.current = { traffic, project, picked }
+  const isSameScope = last.current?.project === project && last.current?.picked === picked
+  const held = query.isPending && isSameScope ? last.current?.traffic : undefined
+  const isMapHeld = held !== undefined && held.stops.length > 0
   const current = live && !query.isPlaceholderData ? traffic?.recent : undefined
   const arrived = useArrivals(current, JSON.stringify([project ?? null, chosen, live, presetKey]))
 
@@ -197,18 +216,25 @@ export function TrafficPanel() {
 
   return (
     <>
-      <Choice traffic={traffic} chosen={chosen} onChoose={choose} project={project} onChooseProject={chooseProject} />
+      <Choice traffic={traffic ?? held} projects={last.current?.traffic.projects ?? []} chosen={chosen} onChoose={choose} project={project} onChooseProject={chooseProject} />
 
       {query.error && <ErrorState message={query.error.message} onRetry={() => query.refetch()} />}
-      {query.isPending && (
+      {query.isPending && !isMapHeld && (
         <>
           <Skeleton className="h-28" />
           <Skeleton className="h-64" />
         </>
       )}
       {traffic && traffic.requests.total === 0 && <EmptyState icon="services" title={t.traffic.empty} />}
-      {traffic && traffic.requests.total > 0 && (
-        <Pictures traffic={traffic} arrived={arrived} chosen={chosen} onChoose={choose} />
+      {/* one element for both, or the map would be drawn anew and lose the focus */}
+      {(isMapHeld || (traffic && traffic.requests.total > 0)) && (
+        <Pictures
+          traffic={(traffic ?? held)!}
+          arrived={arrived}
+          chosen={chosen}
+          isPending={isMapHeld}
+          onChoose={choose}
+        />
       )}
     </>
   )

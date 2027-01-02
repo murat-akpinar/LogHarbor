@@ -87,9 +87,10 @@ frontend/src/
                 answers or the reader picks another filter or window; a rolling window is a new query
                 every 10 seconds, and the error would leave with the old one (useStandingError). On the
                 stats pages it takes the place of the numbers once the retries are over or the window
-                moves on, so old numbers do not pass for current ones (useStatsQuery in useStats). Another
-                filter or window, pausing included, then starts from a skeleton: numbers of the one before
-                fill in only if nothing has failed since the last answer. The
+                moves on, so old numbers do not pass for current ones (useStatsQuery in useStats). Numbers
+                of the last window fill in only while the same question rolls on, or is paused, and nothing has
+                failed since the last answer. Another range, filter, status, property or project starts
+                from a skeleton, and so does Live after a pause, whose window may be hours old. The
                 last calls of a query and the latest occurrence of an exception do the same (useLatestEvents).
                 A row's sparkline says "Not loaded" in the space of its bars, with the reason in its title
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
@@ -432,7 +433,10 @@ because test/perf-check counts how many elements animate at once.
 
 A number nobody has given yet is not 0. Until the first answer, and after a failure, a
 section's count and a tile read "—", a chart's chips carry no number, a tile compares
-nothing with the previous window, and a chart holds a skeleton as tall as its plot. The
+nothing with the previous window, and a chart holds a skeleton as tall as its plot. What is
+silent when there is nothing to say shows that it is still asked for: a bar in the place of a
+tile's change and of the status codes, "Checking which ones are new…" in the header of both
+tables on Errors. The
 status stacks (dashboard and Requests tab) wait for every class they draw: a stack missing
 one reads as a complete one.
 
@@ -524,7 +528,7 @@ stored or acknowledged, so it clears itself when the cause does.
 Live toggle: a heartbeat control in the header, over the app's shared window (see
 LIVE + TIME RANGE above). It opens live on a rolling last hour, and the
 window still refreshes every 10 s as its end ticks (React Query refetch;
-keepPreviousData avoids skeleton flashes). Pressing Live pauses/resumes; pausing
+the numbers of the last window stay until the new ones arrive, so nothing flashes). Pressing Live pauses/resumes; pausing
 (or brushing a histogram) freezes on the current window, going live again rolls.
 Section "Activity" (-> Events): one chart, components/dashboard/ActivityTimeline.tsx.
 Three lanes share a single time axis, a single hover and a single brush: EVENTS
@@ -620,7 +624,8 @@ services are alive (docs/service-status.md).
 Traffic (components/traffic/, /api/stats/traffic): every traced request of the shared time
 range on one map, for watching rather than searching.
   * The application picker and the boxes on the map set the same choice (?app=); clicking the
-    chosen box lets it go. A database can be chosen by its box, so the picker lists the
+    chosen box lets it go. The server draws the map from the requests of that choice, so until they
+    come the boxes stay, with the focus, but without counts, red or thickness; the rest is a skeleton. A database can be chosen by its box, so the picker lists the
     current choice even when it is not an application.
   * The project list comes before the application list and is there only once a sender names a
     project (service.namespace). Both live in the URL (?project=&app=); an empty project= is
@@ -830,7 +835,8 @@ Read-only for viewers (list only; the create form and edit/delete buttons are ad
 --- FAILED REQUESTS ---
 
 A request that failed is never drawn as an empty answer: "No errors" and 0.0% are claims about the
-logs. Dashboard panels take the query behind them (PulsePanel `query`) and show its error with a
+logs. An empty answer that was there before goes at the first failed refresh (`isEmpty` in useStats):
+a skeleton through the retries, then the error. Dashboard panels take the query behind them (PulsePanel `query`) and show its error with a
 retry, or a skeleton until the first answer; tiles without an answer show a dash. What shows
 nothing when all is well (alarm deck, findings, rejections, lag), and the previous period behind the
 tiles' change, report their failure in the banner on top. The status codes of the Requests tab say it

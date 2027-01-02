@@ -303,6 +303,7 @@ const answerAllBut = (isHelper: (url: URL) => boolean, helper: Answer): Answer =
     lag: { total: 0, lateCount: 0, skewedCount: 0, p50Seconds: 0, p95Seconds: 0, maxSeconds: 0, worstTimestamp: null, worstIngestedAt: null },
     findings: [], rejections: [], totalRequests: 0, services: [], operations: [], users: [], cells: [],
     timedOperationCount: 0, comparableOperationCount: 0, baselineFrom: CALL.timestamp,
+    queries: [], projects: [], applications: [], stops: [], links: [], recent: [], requests: { total: 0, failed: 0, p95Ms: null },
   })
 }
 const answerHalf: Answer = async () => Response.json({ total: 100, byLevel: { ...NO_COUNTS, Information: 90, Error: 10 } })
@@ -481,6 +482,165 @@ it('does not show the 5xx routes as all routes when the reader returns to a requ
   expect(isShown(SERVER_DOWN)).toBe(true)
 })
 
+const choosePreset = (name: string) => {
+  fireEvent.click(screen.getByTitle('Time range'))
+  fireEvent.click(screen.getByRole('button', { name }))
+}
+/** Answers, but not at once: a moved window is on its way for three of its ten seconds. */
+const answerSlowly = (next: Answer): Answer => async (url, signal) => {
+  await new Promise((resolve) => setTimeout(resolve, 3_000))
+  return next(url, signal)
+}
+const answerAll = answerAllBut((url) => isBaselineOf('/top-errors')(url) || isBaselineOf('/top-exceptions')(url), answerNothingBefore)
+
+// What the numbers of each page answer, and a text that only an answer puts on it.
+const ANSWERED: [string, ComponentType, string, Answer, string][] = [
+  ['Dashboard', DashboardPage, '/', answerAllBut(isPreviousSummary, answerHalf), 'vs previous period'],
+  ['Errors', ErrorsPage, '/errors', answerAll, 'new'],
+  ['Performance', PerformancePage, '/performance', answerWithRoutes(answerWithRoute('/every-route')), '/every-route'],
+  ['Performance, queries', PerformancePage, '/performance?tab=queries', answerWithQuery(answerWithCall), '12 ms'],
+  ['Users', UsersPage, '/users', answerWithUser('alice'), 'alice'],
+]
+
+it.each(ANSWERED)('%s keeps its numbers while the live window rolls', async (_, Page, entry, answers, mark) => {
+  answer = answers
+  renderPage(Page, entry)
+  await pass(5)
+  answer = answerSlowly(answers)
+  const isUntouched = () => isShown(mark) && !isLoadingShown() && !isShown(/^Checking/)
+  expect(await secondsWithout(isUntouched)).toBe(0)
+})
+
+it.each(ANSWERED)('%s does not show the numbers of one range as those of another', async (_, Page, entry, answers, mark) => {
+  answer = answers
+  renderPage(Page, entry)
+  await pass(5)
+  expect(isShown(mark)).toBe(true)
+
+  answer = neverAnswer
+  choosePreset('Last 6 hours')
+  await pass(1)
+  expect(isShown(mark)).toBe(false)
+  expect(isLoadingShown()).toBe(true)
+
+  answer = answers
+  await pass(11)
+  expect(isShown(mark)).toBe(true)
+  expect(isLoadingShown()).toBe(false)
+})
+
+it.each([
+  ['errors', '/top-errors'],
+  ['exceptions', '/top-exceptions'],
+])('says that it is checking which %s of another range are new', async (_, name) => {
+  answer = answerAll
+  renderPage(ErrorsPage, '/errors')
+  await pass(5)
+  expect(screen.getAllByText('new')).toHaveLength(2) // one error, one exception
+
+  answer = answerAllBut(isBaselineOf(name), neverAnswer)
+  choosePreset('Last 6 hours')
+  await pass(1)
+  expect(isShown('Order failed') && isShown('Boom')).toBe(true)
+  expect(screen.getAllByText('Checking which ones are new…')).toHaveLength(1)
+  expect(screen.getAllByText('new')).toHaveLength(1) // of the other table
+})
+
+it('shows that the change against the previous period is on its way after a range change', async () => {
+  answer = answerAllBut(isPreviousSummary, answerHalf)
+  renderPage(DashboardPage)
+  await pass(5)
+  expect(isShown('vs previous period')).toBe(true)
+  expect(isLoadingShown()).toBe(false)
+
+  answer = answerAllBut(isPreviousSummary, neverAnswer)
+  choosePreset('Last 6 hours')
+  await pass(1)
+  expect(isShown('200')).toBe(true) // this period has answered
+  expect(isShown('vs previous period')).toBe(false)
+  expect(isLoadingShown()).toBe(true)
+})
+
+it('does not show one status code as another', async () => {
+  const isOf500 = (url: URL) => url.pathname.endsWith('/histogram') && url.searchParams.get('filter') === 'StatusCode = 500'
+  const answerBoth: Answer = async () => Response.json({ values: [{ value: '500', count: 2 }, { value: '502', count: 4 }] })
+  const answerCodes = (of500: Answer) =>
+    answerAllBut((url) => url.pathname.endsWith('/property-values') || isOf500(url), (url, signal) =>
+      (url.includes('property-values') ? answerBoth : of500)(url, signal))
+  answer = answerCodes(neverAnswer)
+  renderPage(PerformancePage, '/performance')
+  await pass(2)
+  fireEvent.click(screen.getByRole('button', { name: /^502/ }))
+  await pass(2)
+  expect(isLoadingShown()).toBe(false)
+
+  fireEvent.click(screen.getByRole('button', { name: /^500/ }))
+  await pass(1)
+  expect(isLoadingShown()).toBe(true)
+})
+
+it('shows that the status codes of another range are on their way', async () => {
+  const isCodes = (url: URL) => url.pathname.endsWith('/property-values')
+  answer = answerAllBut(isCodes, answerWithCode)
+  renderPage(PerformancePage, '/performance')
+  await pass(5)
+  expect(isShown('502')).toBe(true)
+
+  answer = answerAllBut(isCodes, neverAnswer)
+  choosePreset('Last 6 hours')
+  await pass(1)
+  expect(isShown('502')).toBe(false) // a missing row reads as no codes in the range
+  expect(isLoadingShown()).toBe(true)
+})
+
+it('does not show the 5xx routes as all routes while the request for all of them runs', async () => {
+  answer = answerWithRoutes(neverAnswer)
+  renderPage(PerformancePage, '/performance?status=server')
+  await pass(2)
+  expect(isShown('/only-5xx')).toBe(true)
+  press5xx()
+  await pass(1)
+  expect(isShown('/only-5xx')).toBe(false)
+  expect(isLoadingShown()).toBe(true)
+})
+
+it('starts from a loading state when a window paused long ago rolls again', async () => {
+  answer = answerWithUser('alice')
+  renderPage(UsersPage)
+  await pass(5)
+  pressLive()
+  await pass(60)
+  expect(isShown('alice')).toBe(true)
+  answer = neverAnswer
+  pressLive()
+  await pass(1)
+  expect(isShown('alice')).toBe(false)
+  expect(isLoadingShown()).toBe(true)
+})
+
+const isCalledClear = () => isShown(/^No .*(range|window)/)
+
+it.each(PAGES)('%s does not say "none" in a paused range once a refresh has failed', async (_, Page, entry) => {
+  const answers = answerAllBut((url) => /\/top-(errors|exceptions)$/.test(url.pathname), answerNothingBefore)
+  answer = answers
+  renderPage(Page, entry)
+  await pass(2)
+  pressLive()
+  await pass(2)
+  expect(isCalledClear()).toBe(true)
+
+  answer = refuse
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(1)
+  expect(await secondsWithout(() => !isCalledClear() && (isLoadingShown() || isShown(SERVER_DOWN)))).toBe(0)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+
+  answer = answers
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(2)
+  expect(isCalledClear()).toBe(true)
+})
+
 const SIGNAL = { id: 4, title: 'Slow orders', filter: "Service = 'orders'" }
 const SEGMENT = {
   day: '2026-12-01', filePath: '2026-12-01.br', eventCount: 7, sizeBytes: 100, uncompressedBytes: 900,
@@ -537,6 +697,19 @@ it.each<[string, ComponentType, string, string, () => boolean, string]>([
   await pass(12)
   expect(isRead()).toBe(true)
   expect(isShown(reason)).toBe(false)
+})
+
+it('holds the place of the events chart while the one of another range is on its way', async () => {
+  answer = answerAllButPath('', refuse)
+  renderPage(EventsPage, '/events')
+  await pass(2)
+  expect(screen.queryByLabelText(/5 events/)).not.toBeNull()
+
+  answer = answerAllButPath('/api/stats/histogram', neverAnswer)
+  choosePreset('Last 6 hours')
+  await pass(1)
+  expect(screen.queryByLabelText(/5 events/)).toBeNull()
+  expect(isLoadingShown()).toBe(true)
 })
 
 it('keeps filtering by a chosen signal when the list of signals cannot be read again', async () => {

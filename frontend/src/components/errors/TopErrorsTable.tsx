@@ -57,7 +57,12 @@ export function TopErrorsTable() {
         <table className="w-full">
           <thead className="border-b border-border">
             <tr>
-              <th className={TH_CLASS}>{t.analysis.messageTemplate}</th>
+              <th className={TH_CLASS}>
+                {t.analysis.messageTemplate}
+                {errors.data && baseline.isPending && (
+                  <span className="ml-2 font-normal text-fg-subtle">{t.analysis.checkingNew}</span>
+                )}
+              </th>
               <th className={TH_CLASS}>{t.analysis.level}</th>
               <th className={`${TH_CLASS} text-right`}>{t.analysis.count}</th>
               <th className={TH_CLASS}>{t.analysis.trend}</th>

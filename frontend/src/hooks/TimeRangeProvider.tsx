@@ -22,7 +22,7 @@ const DEFAULT_WINDOW: ChosenWindow = {
 function freeze(chosen: ChosenWindow): ChosenWindow {
   if (chosen.kind === 'fixed') return chosen
   const end = flooredNow()
-  return { kind: 'fixed', from: iso(end - chosen.minutes * 60_000), to: iso(end) }
+  return { kind: 'fixed', from: iso(end - chosen.minutes * 60_000), to: iso(end), pausedFrom: chosen }
 }
 
 /** Resuming rolls again, at the width the reader was paused on rather than back at an hour. */

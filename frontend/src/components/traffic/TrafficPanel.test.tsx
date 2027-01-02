@@ -316,6 +316,77 @@ it('tells the applications without a project from all of them', async () => {
   expect(address()).toBe('/services?tab=traffic')
 })
 
+it('keeps the list of projects, and the focus on it, while another choice is on its way', async () => {
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ projects: ['', 'shop'] }))
+  open('/services?project=shop')
+  await screen.findByRole('group', { name: 'Traffic map' })
+  const list = select('Project')
+  list.focus()
+
+  vi.mocked(getTraffic).mockReturnValue(new Promise(() => {}))
+  fireEvent.change(list, { target: { selectedIndex: 0 } })
+  await waitFor(() => expect(screen.queryByRole('group', { name: 'Traffic map' })).toBeNull())
+  expect(document.activeElement).toBe(list)
+  expect(labels('Project')).toEqual(['All projects', 'shop', 'No project'])
+})
+
+const box = (name: string | RegExp) => screen.queryByRole('button', { name })
+/** Opens the page on its answer, then chooses payments; the answer to that is on its way. */
+async function chooseBox() {
+  await screen.findByRole('group', { name: 'Traffic map' })
+  box(/^payments:/)!.focus()
+  let reply!: (answer: Traffic) => void
+  vi.mocked(getTraffic).mockReturnValue(new Promise((resolve) => { reply = resolve }))
+  fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+  await waitFor(() => expect(getTraffic).toHaveBeenLastCalledWith(expect.objectContaining({ stop: 'payments' })))
+  return reply
+}
+
+// The server draws the map from the requests of the chosen box only, so its counts are figures too.
+it('keeps the focus on the chosen box, and no figures of the last choice, while the answer is on its way', async () => {
+  const { container } = open('/services')
+  const reply = await chooseBox()
+
+  const chosen = box('payments')
+  expect(chosen).not.toBeNull()
+  expect(document.activeElement).toBe(chosen)
+  expect(chosen!.getAttribute('aria-pressed')).toBe('true')
+  expect(labels('Application')).toEqual(['All applications', 'gateway', 'payments'])
+  expect(screen.queryByText('387 ms')).toBeNull()
+  expect(screen.queryByRole('link', { name: /POST \/checkout/ })).toBeNull()
+  expect(box(/calls/)).toBeNull()
+  expect(container.querySelector('svg [data-failed="true"]')).toBeNull()
+  expect(container.querySelector('[data-skeleton] [role="group"]')).not.toBeNull()
+
+  await act(async () => reply(traffic({ requests: { total: 10, failed: 3, p95Ms: 512 } })))
+  expect(await screen.findByText('512 ms')).toBeDefined()
+  expect(document.activeElement).toBe(box(/^payments: 40 calls/))
+})
+
+it.each<[string, () => void]>([
+  ['project', () => fireEvent.change(select('Project'), { target: { selectedIndex: 1 } })],
+  ['range', () => {
+    fireEvent.click(screen.getByTitle('Time range'))
+    fireEvent.click(screen.getByRole('button', { name: 'Last 6 hours' }))
+  }],
+])('does not keep the map for another %s', async (_, change) => {
+  vi.mocked(getTraffic).mockResolvedValue(traffic({ projects: ['', 'shop'] }))
+  open('/services')
+  await screen.findByRole('group', { name: 'Traffic map' })
+  vi.mocked(getTraffic).mockReturnValue(new Promise(() => {}))
+  change()
+  await waitFor(() => expect(screen.queryByRole('group', { name: 'Traffic map' })).toBeNull())
+})
+
+it('takes the map away when the request for the chosen box fails', async () => {
+  open('/services')
+  await screen.findByRole('group', { name: 'Traffic map' })
+  vi.mocked(getTraffic).mockRejectedValue(new Error('the database is locked'))
+  fireEvent.click(box(/^payments:/)!)
+  expect((await screen.findByRole('alert')).textContent).toContain('the database is locked')
+  expect(screen.queryByRole('group', { name: 'Traffic map' })).toBeNull()
+})
+
 it('offers no projects while nothing names one, but keeps showing one that has gone quiet', async () => {
   open()
   await screen.findByRole('group', { name: 'Traffic map' })

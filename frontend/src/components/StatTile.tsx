@@ -4,6 +4,7 @@ import type { PageIconName } from './icons'
 import { TrendLine } from './Sparkline'
 import { Card } from './ui/Card'
 import { Delta } from './ui/Delta'
+import { Skeleton } from './ui/States'
 import { Tooltip } from './ui/Tooltip'
 import { useI18n } from '../i18n'
 
@@ -33,6 +34,8 @@ interface StatTileProps {
   trendColor?: string
   /** Percent change against the previous window of equal length. */
   delta?: number | null
+  /** The change is not known yet, which is not the same as having nothing to compare with. */
+  isDeltaPending?: boolean
   /** For counts where more is worse (errors), so the arrow's colour tells the truth. */
   upIsBad?: boolean
   /** Position in the band: the tiles arrive left to right rather than all at once. */
@@ -73,6 +76,7 @@ export function StatTile({
   trend,
   trendColor,
   delta,
+  isDeltaPending = false,
   upIsBad,
   index = 0,
   help,
@@ -121,7 +125,7 @@ export function StatTile({
 
       <div className="relative mt-2 flex flex-wrap items-baseline justify-between gap-x-3">
         <p className="tabular text-2xl font-semibold text-fg">{value}</p>
-        <Delta value={delta} upIsBad={upIsBad} />
+        {isDeltaPending ? <Skeleton className="h-3 w-24" /> : <Delta value={delta} upIsBad={upIsBad} />}
       </div>
 
       {/* full bleed, so the shape is the tile's floor rather than a thumbnail parked in a corner */}

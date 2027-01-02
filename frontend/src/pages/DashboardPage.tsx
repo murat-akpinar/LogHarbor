@@ -113,6 +113,7 @@ export function DashboardPage() {
 
   const previousByLevel = previousSummary.data?.byLevel
   const previousErrors = (previousByLevel?.Error ?? 0) + (previousByLevel?.Fatal ?? 0)
+  const isDeltaPending = summary.isPending || previousSummary.isPending
   const eventTrend = trendOf(histogram.data?.buckets)
   // the same buckets the volume chart draws, read for their top two levels: an error series is
   // a slice of the volume series, not a second query
@@ -215,6 +216,7 @@ export function DashboardPage() {
           trend={eventTrend}
           trendColor={SERIES.volume}
           delta={summary.data ? percentChange(total, previousSummary.data?.total ?? 0) : null}
+          isDeltaPending={isDeltaPending}
           index={0}
           help={
             <HelpLines
@@ -234,6 +236,7 @@ export function DashboardPage() {
           trend={errorTrend}
           trendColor={SERIES.errors}
           delta={summary.data ? percentChange(errors, previousErrors) : null}
+          isDeltaPending={isDeltaPending}
           upIsBad
           index={1}
           help={

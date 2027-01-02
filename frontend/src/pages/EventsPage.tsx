@@ -19,7 +19,7 @@ import { Button } from '../components/ui/Button'
 import { FilterBar } from '../components/FilterBar'
 import { Histogram } from '../components/Histogram'
 import { Panel } from '../components/ui/Panel'
-import { ErrorState } from '../components/ui/States'
+import { ErrorState, Skeleton } from '../components/ui/States'
 import { LevelChips } from '../components/LevelChips'
 import { SignalToggles } from '../components/SignalToggles'
 import { LiveRangeControls } from '../components/LiveRangeControls'
@@ -351,6 +351,13 @@ function EventsView() {
           message={t.events.chartFailed(chart.error.message)}
           onRetry={() => void chart.refetch()}
         />
+      )}
+      {chart.isPending && !isSearchDown && (
+        <div className="shrink-0 px-3 pt-3">
+          <Panel className="p-4">
+            <Skeleton className="h-40 w-full" />
+          </Panel>
+        </div>
       )}
       {!chart.error && hasChart && (
         <div className="shrink-0 px-3 pt-3">

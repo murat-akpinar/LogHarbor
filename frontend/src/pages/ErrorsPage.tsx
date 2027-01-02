@@ -56,7 +56,12 @@ function ExceptionsTable() {
       <table className="w-full">
         <thead className="border-b border-border">
           <tr>
-            <th className={TH_CLASS}>{t.analysis.exceptionType}</th>
+            <th className={TH_CLASS}>
+              {t.analysis.exceptionType}
+              {exceptions.data && baseline.isPending && (
+                <span className="ml-2 font-normal text-fg-subtle">{t.analysis.checkingNew}</span>
+              )}
+            </th>
             <th className={TH_CLASS}>{t.exceptions.source}</th>
             <th className={`${TH_CLASS} text-right`}>{t.analysis.count}</th>
             <th className={TH_CLASS}>{t.analysis.trend}</th>

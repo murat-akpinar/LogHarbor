@@ -21,6 +21,8 @@ interface TrafficMapProps {
   arrived: TrafficRequest[]
   colorOf: (stop: string) => string
   chosen: string | undefined
+  /** The figures of this choice are on their way: the boxes stay to hold the focus, without any. */
+  isPending: boolean
   /** Undefined when the chosen one is clicked again. */
   onChoose: (stop: string | undefined) => void
 }
@@ -49,6 +51,8 @@ function Arrivals({ requests, routes }: { requests: TrafficRequest[]; routes: Ro
     }),
   )
 }
+
+const NO_FIGURES = { calls: 0, failed: 0, recovered: false }
 
 const isFailing = ({ failed, recovered }: { failed: number; recovered: boolean }) => failed > 0 && !recovered
 
@@ -90,15 +94,19 @@ function StopButton({ stop, label, color, point, chosen, onToggle }: {
 }
 
 /** Every request of the window on one map: the busier a call, the thicker its line. */
-export function TrafficMap({ stops, links, arrived, colorOf, chosen, onChoose }: TrafficMapProps) {
+export function TrafficMap({ stops, links, arrived, colorOf, chosen, isPending, onChoose }: TrafficMapProps) {
   const { t, lang } = useI18n()
   const { at, routes, width, height } = useMemo(() => layoutServiceMap({ stops, links }), [stops, links])
   const busiest = Math.max(1, ...links.map((link) => link.calls))
   const describe = (name: string, { calls, failed, recovered }: { calls: number; failed: number; recovered: boolean }) =>
-    t.traffic.calls(name, calls.toLocaleString(lang), failed.toLocaleString(lang), recovered)
+    isPending ? name : t.traffic.calls(name, calls.toLocaleString(lang), failed.toLocaleString(lang), recovered)
+  const figures = isPending ? NO_FIGURES : {}
 
   return (
-    <div className="overflow-x-auto rounded-well bg-surface-inset">
+    <div
+      data-skeleton={isPending ? '' : undefined}
+      className={`overflow-x-auto rounded-well bg-surface-inset ${isPending ? 'animate-pulse' : ''}`}
+    >
       <svg
         role="group"
         aria-label={t.traffic.mapAria}
@@ -106,7 +114,7 @@ export function TrafficMap({ stops, links, arrived, colorOf, chosen, onChoose }:
         className="mx-auto block w-full"
         style={{ maxWidth: `${width * 1.4}px`, minWidth: `${width * 0.85}px` }}
       >
-        {links.map((link) => (
+        {links.map((link) => ({ ...link, ...figures })).map((link) => (
           <path
             key={linkKey(link)}
             data-link={`${link.from} ${link.to}`}
@@ -122,7 +130,7 @@ export function TrafficMap({ stops, links, arrived, colorOf, chosen, onChoose }:
           </path>
         ))}
         <Arrivals requests={arrived} routes={routes} />
-        {stops.map((stop) => (
+        {stops.map((stop) => ({ ...stop, ...figures })).map((stop) => (
           <StopButton
             key={stop.name}
             stop={stop}

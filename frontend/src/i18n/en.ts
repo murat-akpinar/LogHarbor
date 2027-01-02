@@ -465,6 +465,7 @@ export const en = {
     nowP95: 'Now p95',
     slowerFactor: '× slower',
     newBadge: 'new',
+    checkingNew: 'Checking which ones are new…',
     newNotChecked: (reason: string) => `Could not check which ones are new. ${reason}`,
     noErrors: 'No errors in the selected range.',
     noExceptions: 'No exceptions in the selected range.',
