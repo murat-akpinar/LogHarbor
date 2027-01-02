@@ -12,6 +12,7 @@ are and lets it read their own groups back.
 | Field | Active Directory | OpenLDAP / other |
 |---|---|---|
 | Server | `dc01.corp.example` | `ldap.example.internal` |
+| Second server, Third server | `dc02.corp.example`, or leave blank | same |
 | Port | 636 (LDAPS) or 389 (StartTLS) | same |
 | Connection | LDAPS or StartTLS | same |
 | Base DN | `dc=corp,dc=example` | `dc=example,dc=internal` |
@@ -20,13 +21,13 @@ are and lets it read their own groups back.
 | Admin group | `logharbor-admin` | same |
 | Viewer group | `logharbor-viewer` | same |
 
-**Server takes one DNS name, IPv4 or IPv6 address and nothing else.** With LDAPS and StartTLS that
-name or address has to be in the directory's certificate. Active Directory certificates usually hold
+**Each server field takes one DNS name, IPv4 or IPv6 address and nothing else.** With LDAPS and StartTLS
+that name or address has to be in that server's own certificate. Active Directory certificates usually hold
 only the DNS name, so an IP address is refused unless it was added to the certificate.
 
 * A pasted `ldaps://dc01.corp.example:636`, `dc01:636` or `[2001:db8::5]:636` is refused, not tidied
   up: the port and LDAPS or StartTLS have their own fields, and dropping a part could contradict them.
-  So are a path, `user@`, a list of servers, a name with non-ASCII letters (type its `xn--` form), and
+  So are a path, `user@`, a list of servers in one field, a name with non-ASCII letters (type its `xn--` form), and
   short forms of an IPv4 address such as `10.1` or `010.0.0.1`.
 * IPv6 goes without brackets. An address with a zone (`fe80::1%eth0`) is refused: libldap cannot take it.
 * A name with a final dot is refused: libldap compares the dot with the certificate, which has none.
@@ -34,6 +35,37 @@ only the DNS name, so an IP address is refused unless it was added to the certif
   by an earlier version keeps signing in as it did, but the next save with LDAP on asks for it to be
   corrected. Switching LDAP off is always possible. Note that for a stored `dc01:636` the port in the
   name is the one in use, not the Port field.
+
+### More than one server
+
+One server is enough. A second and a third are for when it is down. They have to be servers of the same
+directory: the port, the connection, the Base DN, the groups and the CA certificate hold for all of them.
+An empty field is skipped and the gap closed; the same name twice is refused.
+
+They are asked in order, and the next one **only when this one could not be asked**, so before the password
+was sent to it: its name does not resolve, the port is closed, it does not answer, TLS fails (also over its
+certificate), StartTLS is refused, it refuses the anonymous bind that comes before the password, whatever
+the error, or its 16 places are taken.
+
+Once the password was sent, that server's answer is final: a wrong password, no entry found, in no group,
+and also a connection that breaks or falls silent from there on. Asking the next one would count one typo
+on several servers, and Active Directory could lock the account.
+
+* **Time.** A server with another one behind it gets 3 seconds to be ready for the password, the last one the
+  usual 10. Two silent servers therefore cost 6 seconds, and a sign-in ends after at most 16. With one
+  server it stays at 10.
+* A server that did not answer is asked after the others for the next minute, so that not every sign-in waits
+  for it. It is still asked when all the others fail.
+* Every server's certificate is checked against its own name. None is asked with less protection.
+* The server log names the server that answered, and those that could not be asked with the reason. With one
+  server it logs what it always did. The sign-in page shows no difference.
+
+```
+warn: LogHarbor.Ldap[0]
+      LDAP sign-in for jdoe from 10.0.0.5 answered by dc02.corp.example, because another could not be asked: dc01.corp.example: LDAP error 81: …
+```
+
+Adding, changing or removing a server signs nobody out.
 
 **One of UPN suffix or user DN pattern is required.** They are two ways of turning a username
 into something to bind as:
@@ -97,6 +129,12 @@ together with a list of the groups it did find. Compare those to what you typed 
 fields; note that they come back as full DNs (`cn=logharbor-admin,ou=groups,dc=…`), and either
 the bare name or the whole DN is accepted in the settings.
 
+With several servers, Test looks at **each of them by itself** and shows a result for each, so a broken
+spare shows before it is needed. The password goes to the next server only while every one before it
+accepted it or could not be asked. After that the others are only connected to, without the password, and
+say so: one press of Test counts as at most one wrong attempt. Each server gets 3 seconds to be ready and 8
+in all, so a Test of three ends after at most 24 seconds.
+
 ## Certificates
 
 Plain `ldap://` puts a domain password on the wire, so the Connection field defaults to LDAPS
@@ -124,7 +162,7 @@ can do the same through the API (docs/api.md).
   private key in it: both are refused.
 * Only the connection to the directory trusts it. It is stored in the database, so the backup
   carries it.
-* The name in the **Server** field still has to be in the directory's certificate.
+* The name in each server field still has to be in that server's certificate.
 * If the stored certificate is damaged or cannot be handed to libldap (it needs a writable temp
   directory), sign-in is refused and the log says so. It never continues unverified.
 * It does not override **Accept an untrusted certificate**: a server started with that on verifies
@@ -182,8 +220,9 @@ and 91 for StartTLS. LogHarbor tells them apart, in the Test result and in the s
 | `TLS failed (LDAP error 81)` or `(LDAP error 91)` | The directory answered and TLS failed, most likely over its certificate |
 | `the directory refused StartTLS` | StartTLS is not offered, most likely because there is no certificate |
 | `the directory did not answer in time` | Nothing came back: the address drops the connection, the name server is slow, or the directory accepted the connection and went silent |
-| `too many directory sign-ins are waiting` | 16 attempts at this directory are still unanswered, so this one was not sent |
+| `too many directory sign-ins are waiting` | 16 attempts at this server are still unanswered, so this one was not sent |
 | `the directory rejected the credentials` | The directory was reached; wrong password |
+| `the directory refused the anonymous bind` | LogHarbor connects with an anonymous bind before it sends the password, and the directory does not allow that |
 
 libldap gives no reason for a refused certificate, so **Test** opens a second connection to read the
 certificate and adds what it finds. That connection sends no credentials and cannot turn a failure
@@ -203,11 +242,11 @@ Measured 2027-01-01 from the image against a local OpenLDAP, for LDAPS and Start
 
 ### A directory that does not answer
 
-A sign-in or a Test ends after at most 10 seconds: 5 for the connection and 5 for the TLS handshake,
+With one server, a sign-in or a Test ends after at most 10 seconds ([several servers](#more-than-one-server)): 5 for the connection and 5 for the TLS handshake,
 10 for everything together. The login page gets the usual `401`; the reason is in the log and in Test.
 If only the nested groups are late, the sign-in ends after the same 10 seconds with the groups read so far.
 
-At most 16 attempts wait for one directory at a time, and the next is refused at once. Somebody who
+At most 16 attempts wait for one server at a time, and the next is refused at once. Somebody who
 floods the login page can use up those places while the directory is silent, when nobody could sign in
 through it anyway, or while it is slow (5 seconds a sign-in, say, because the first address of its name
 is dead), when others then have to try again. Local accounts do not need a place.

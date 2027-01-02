@@ -66,6 +66,13 @@ public sealed record LdapSettings
 
     public string Host { get; init; } = "";
 
+    /// <summary>Further servers of the same directory, asked in this order and only when the one before
+    /// could not be. Everything else here holds for them too.</summary>
+    public IReadOnlyList<string> SpareHosts { get; init; } = [];
+
+    [JsonIgnore]
+    public IReadOnlyList<string> Hosts => [Host, .. SpareHosts];
+
     public int Port { get; init; } = 636;
 
     public string Security { get; init; } = LdapSecurity.Ldaps;

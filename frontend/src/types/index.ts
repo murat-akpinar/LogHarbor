@@ -366,6 +366,8 @@ export type LoginMethod = 'standard' | 'ldap'
 export interface LdapSettings {
   enabled: boolean
   host: string
+  /** Up to two more servers of the same directory, asked when the one before cannot be. */
+  spareHosts: string[]
   port: number
   security: 'ldaps' | 'starttls' | 'none'
   baseDn: string
@@ -389,8 +391,8 @@ export interface LdapCertificate {
   sha256: string
 }
 
-/** What the Settings card's test button gets back: no session, just what the directory said. */
-export interface LdapTestResult {
+/** What one directory server said to the Settings card's test button. */
+export interface LdapTestOutcome {
   bound: boolean
   succeeded: boolean
   role: UserRole | null
@@ -402,6 +404,19 @@ export interface LdapTestResult {
   detail: string | null
   /** False on a success: nothing checked who answered, so any CA would have passed. */
   certificateVerified: boolean
+}
+
+/** One of several servers. */
+export interface LdapServerTest extends LdapTestOutcome {
+  host: string
+  /** The server is ready, but one before it had not accepted the password, so it was not sent. */
+  passwordWithheld: boolean
+}
+
+/** What a sign-in would get, without creating a session. */
+export interface LdapTestResult extends LdapTestOutcome {
+  /** Each server by itself; left out when there is only one. */
+  servers?: LdapServerTest[]
 }
 
 export interface User {

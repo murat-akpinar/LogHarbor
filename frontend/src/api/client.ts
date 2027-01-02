@@ -3,7 +3,7 @@ import { en } from '../i18n/en'
 import { tr } from '../i18n/tr'
 import { visibleReason } from '../lib/visibleText'
 
-// Longer than the slowest answer that is still one: an LDAP test waits up to 10 s per step.
+// Longer than the slowest answer that is still one: an LDAP test of three servers takes up to 24 s.
 const TIMEOUT_SECONDS = 30
 const MAX_RETRIES = 3
 
@@ -50,6 +50,15 @@ function problemMessage(problem: ProblemDetails | null): string {
   return visibleReason(problem?.detail) || visibleReason([...reasons].join(' ')) || visibleReason(problem?.title)
 }
 
+/** What is wrong with each field of a refused request, by the server's name for the field. */
+export function fieldErrors(error: Error | null): Record<string, string> {
+  const problem = error?.cause as ProblemDetails | null | undefined
+  return Object.fromEntries(
+    Object.entries(problem?.errors ?? {}).map(([field, reasons]) =>
+      [field, [reasons].flat().map(visibleReason).filter(Boolean).join(' ')]),
+  )
+}
+
 /** No component is at hand to ask for the language; this reads the choice they all follow. */
 const messages = () => (detectLang() === 'tr' ? tr : en).common
 
@@ -80,7 +89,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     if (response.status !== 401) {
       const isRefusal = response.status < 500 && !PASSING_REFUSALS.includes(response.status)
       // the answer travels along: /healthz says what is wrong in fields of its own
-      throw isRefusal ? new RefusedError(message) : new Error(message, { cause: problem })
+      throw isRefusal ? new RefusedError(message, { cause: problem }) : new Error(message, { cause: problem })
     }
     // not for the question itself: refused, it would be asked again without end
     if (path !== AUTH_STATUS) sessionEnded()

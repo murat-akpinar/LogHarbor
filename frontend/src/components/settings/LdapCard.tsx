@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { fieldErrors } from '../../api/client'
 import { getLdapSettings, saveLdapSettings, testLdap } from '../../api/settings'
 import { useI18n } from '../../i18n'
 import { useIsAdmin } from '../../hooks/useAuth'
@@ -10,9 +11,16 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { ErrorState } from '../ui/States'
 import { LdapCertificate } from './LdapCertificate'
+import { LdapTestOutcome } from './LdapTestOutcome'
 
 const LDAP_SETTINGS_KEY = ['settings', 'ldap']
 const HOST_HINT_ID = 'ldap-host-hint'
+const SPARES_HINT_ID = 'ldap-spares-hint'
+
+/** What the server calls the three server fields when it refuses one. */
+const HOST_FIELDS = ['host', 'spareHosts[0]', 'spareHosts[1]']
+
+const hostsOf = ({ host, spareHosts }: LdapSettings): string[] => [host, spareHosts[0] ?? '', spareHosts[1] ?? '']
 
 /** Ports that go with each choice, so switching the mode does not leave the wrong one behind. */
 const DEFAULT_PORT: Record<LdapSettings['security'], number> = {
@@ -30,6 +38,7 @@ function Field({
   placeholder,
   type = 'text',
   describedBy,
+  error,
 }: {
   label: string
   hint?: string
@@ -39,23 +48,29 @@ function Field({
   placeholder?: string
   type?: string
   describedBy?: string
+  error?: string
 }) {
+  const errorId = useId()
   return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-fg-muted">
-        {label}
-        {hint && <span className="ml-1 font-normal text-fg-subtle">{hint}</span>}
-      </span>
-      <Input
-        type={type}
-        value={value}
-        placeholder={placeholder}
-        onChange={(event) => onChange(event.target.value)}
-        disabled={disabled}
-        aria-describedby={describedBy}
-        className="w-full"
-      />
-    </label>
+    <div>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-fg-muted">
+          {label}
+          {hint && <span className="ml-1 font-normal text-fg-subtle">{hint}</span>}
+        </span>
+        <Input
+          type={type}
+          value={value}
+          placeholder={placeholder}
+          onChange={(event) => onChange(event.target.value)}
+          disabled={disabled}
+          aria-describedby={[describedBy, error && errorId].filter(Boolean).join(' ') || undefined}
+          aria-invalid={error ? true : undefined}
+          className="w-full aria-invalid:border-level-error"
+        />
+      </label>
+      {error && <p id={errorId} className="mt-1 text-xs wrap-anywhere text-level-error">{error}</p>}
+    </div>
   )
 }
 
@@ -148,6 +163,20 @@ export function LdapCard() {
   const probeIsCurrent = probeInputs.every((input, index) => input === probe.variables?.[index])
   const probing = probe.isPending && probeIsCurrent
 
+  // gone once one of the three is edited: a name may be refused only because of another
+  const saveErrors = form && save.variables && String(hostsOf(save.variables)) === String(hostsOf(form))
+    ? fieldErrors(save.error) : {}
+  const hostErrors = { ...saveErrors, ...(probeIsCurrent ? fieldErrors(probe.error) : {}) }
+
+  /** Beside the button that was pressed; the server fields, which may be off screen, say their own. */
+  function summaryOf(error: Error): string {
+    const others = Object.entries(fieldErrors(error)).filter(([field]) => !HOST_FIELDS.includes(field))
+    const aboutHosts = Object.keys(fieldErrors(error)).length > others.length
+    return aboutHosts
+      ? [t.settings.ldapCheckServers, ...new Set(others.map(([, reason]) => reason))].join(' ')
+      : error.message
+  }
+
   function edit(changes: Partial<LdapSettings>) {
     setDraft((current) => ({ ...current, ...changes }))
   }
@@ -167,6 +196,11 @@ export function LdapCard() {
   }
 
   const locked = !isAdmin
+  const hosts = hostsOf(form)
+
+  function setSpare(index: number, value: string) {
+    set('spareHosts', hosts.slice(1).map((host, at) => (at === index ? value : host)))
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -189,6 +223,7 @@ export function LdapCard() {
               disabled={locked}
               placeholder="dc01.corp.example"
               describedBy={insecure ? undefined : HOST_HINT_ID}
+              error={hostErrors.host}
             />
             {!insecure && (
               <p id={HOST_HINT_ID} className="mt-1 text-xs text-fg-muted">
@@ -203,6 +238,28 @@ export function LdapCard() {
             onChange={(value) => set('port', Number(value))}
             disabled={locked}
           />
+        </div>
+
+        <div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[t.settings.ldapSecondHost, t.settings.ldapThirdHost].map((label, index) => (
+              <Field
+                key={label}
+                label={label}
+                hint={t.settings.ldapSpareOptional}
+                value={hosts[index + 1]}
+                onChange={(value) => setSpare(index, value)}
+                disabled={locked}
+                placeholder={`dc0${index + 2}.corp.example`}
+                describedBy={SPARES_HINT_ID}
+                error={hostErrors[HOST_FIELDS[index + 1]]}
+              />
+            ))}
+          </div>
+          <p id={SPARES_HINT_ID} className="mt-1 text-xs text-fg-muted">
+            {t.settings.ldapSparesHint}
+            {!insecure && ` ${t.settings.ldapSparesCertificateHint}`}
+          </p>
         </div>
 
         <label className="block">
@@ -277,9 +334,11 @@ export function LdapCard() {
           disabled={locked || insecure}
         />
 
-        <p className="text-xs text-fg-muted">
+        <p className="text-xs wrap-anywhere text-fg-muted">
           {form.enabled
-            ? t.settings.ldapSummary(form.host, form.port, form.adminGroup, form.viewerGroup)
+            ? t.settings.ldapSummary(
+                hosts.filter((host, index) => index === 0 || host.trim()).map((host) => `${host}:${form.port}`).join(', '),
+                form.adminGroup, form.viewerGroup)
             : t.settings.ldapSummaryDisabled}
         </p>
 
@@ -291,7 +350,7 @@ export function LdapCard() {
             {save.isSuccess && !dirty && <span className="text-xs text-accent">{t.settings.saved}</span>}
           </div>
         )}
-        {save.error && <p className="text-xs wrap-anywhere text-level-error">{save.error.message}</p>}
+        {save.error && <p className="text-xs wrap-anywhere text-level-error">{summaryOf(save.error)}</p>}
       </form>
 
       {isAdmin && (
@@ -331,40 +390,8 @@ export function LdapCard() {
             {probing ? t.settings.ldapTesting : t.settings.ldapTest}
           </Button>
 
-          {probeIsCurrent && probe.error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{probe.error.message}</p>}
-          {probeIsCurrent && probe.data && (
-            <div className="mt-3 rounded-lg border border-border bg-surface-inset p-3 text-xs">
-              <p className={probe.data.succeeded ? 'text-accent' : 'text-level-warning'}>
-                {probe.data.succeeded
-                  ? t.settings.ldapTestOk(probe.data.role ?? '')
-                  : probe.data.bound
-                    ? t.settings.ldapTestNoRole
-                    : t.settings.ldapTestFailed}
-              </p>
-              {probe.data.bound && !probe.data.certificateVerified && !insecure && (
-                <p className="mt-2 text-level-warning">{t.settings.ldapTestUnverified}</p>
-              )}
-              {probe.data.nestedGroupsProblem && (
-                <p className="mt-2 break-words text-level-warning">
-                  {t.settings.ldapTestNestedGroupsProblem(probe.data.nestedGroupsProblem)}
-                </p>
-              )}
-              {probe.data.groups.length > 0 && (
-                <ul className="mt-2 space-y-0.5 font-mono text-fg-muted">
-                  {probe.data.groups.map((group, index) => (
-                    // two names can be the same once the server has cleaned them
-                    <li key={index} className="truncate">
-                      {group}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {probe.data.groupsOmitted > 0 && (
-                <p className="mt-2 text-fg-muted">{t.settings.ldapTestGroupsOmitted(probe.data.groupsOmitted)}</p>
-              )}
-              {probe.data.detail && <p className="mt-2 text-fg-subtle">{probe.data.detail}</p>}
-            </div>
-          )}
+          {probeIsCurrent && probe.error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{summaryOf(probe.error)}</p>}
+          {probeIsCurrent && probe.data && <LdapTestOutcome result={probe.data} insecure={insecure} />}
         </div>
       )}
     </div>

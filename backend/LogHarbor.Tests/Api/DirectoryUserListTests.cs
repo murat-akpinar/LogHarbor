@@ -117,5 +117,9 @@ public sealed class DirectoryUserListTests : IAsyncLifetime
             Task.FromResult(Role is null
                 ? LdapAuthResult.NoRole(["cn=other,ou=groups,dc=test,dc=local"])
                 : LdapAuthResult.Success(Role, ["cn=logharbor-admin,ou=groups,dc=test,dc=local"]));
+
+        public Task<IReadOnlyList<LdapAuthResult>> TestAsync(
+            LdapSettings settings, string username, string password,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

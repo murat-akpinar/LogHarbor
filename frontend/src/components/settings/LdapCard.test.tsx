@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../../i18n'
-import type { LdapCertificate, LdapSettings, LdapTestResult } from '../../types'
+import type { LdapCertificate, LdapServerTest, LdapSettings, LdapTestResult } from '../../types'
 import { forgetLoaded } from '../../hooks/useAuth'
 import { LdapCard } from './LdapCard'
 
@@ -15,6 +15,7 @@ vi.mock('../../hooks/useAuth', async (original) => ({
 const SETTINGS: LdapSettings = {
   enabled: true,
   host: 'dc01.corp.example',
+  spareHosts: [],
   port: 636,
   security: 'ldaps',
   baseDn: 'dc=corp,dc=example',
@@ -662,4 +663,82 @@ it.each<[string, string, unknown, () => void]>([
   answer()
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(client.getQueryCache().getAll().map((query) => query.state.data)).toEqual([])
+})
+
+// --- several servers ---
+
+const spareField = (name: 'Second' | 'Third') => screen.getByLabelText<HTMLInputElement>(new RegExp(`^${name} server`))
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+const savedBody = () => JSON.parse(String(callsTo('PUT', SETTINGS_PATH)[0].body)) as LdapSettings
+
+it('saves what is typed into the second and third server, and shows the answer with the gap closed', async () => {
+  await renderCard()
+  type(spareField('Third'), 'dc03.corp.example')
+  answers[`PUT ${SETTINGS_PATH}`] = () => json({ ...SETTINGS, spareHosts: ['dc03.corp.example'] })
+  fireEvent.click(button('Save directory settings'))
+
+  await screen.findByText('Saved')
+  expect(savedBody()).toEqual({ ...SETTINGS, spareHosts: ['', 'dc03.corp.example'] })
+  expect(spareField('Second').value).toBe('dc03.corp.example')
+  expect(spareField('Third').value).toBe('')
+})
+
+it('says when a further server is used, and about its certificate only while there is one', async () => {
+  await renderCard()
+  const hint = () => document.getElementById(spareField('Second').getAttribute('aria-describedby') ?? '')?.textContent
+  expect(hint()).toMatch(/One server is enough.*cannot be reached.*certificate/)
+  fireEvent.change(screen.getByLabelText('Connection'), { target: { value: 'none' } })
+  expect(hint()).toMatch(/One server is enough/)
+  expect(hint()).not.toMatch(/certificate/)
+})
+
+it('names every server in the summary', async () => {
+  answers[`GET ${SETTINGS_PATH}`] = () => json({ ...SETTINGS, spareHosts: ['dc02.corp.example'] })
+  await renderCard()
+  expect(screen.getByText(/via dc01\.corp\.example:636, dc02\.corp\.example:636\./)).toBeDefined()
+})
+
+it.each([
+  ['a save', `PUT ${SETTINGS_PATH}`, () => fireEvent.click(button('Save directory settings'))],
+  ['a test', `POST ${TEST}`, () => void runTest()],
+])('ties the error of %s to the field it is about, until a server is edited', async (_name, request, send) => {
+  answers[request] = () => json({
+    title: 'One or more validation errors occurred.',
+    errors: { 'spareHosts[1]': ['This server is already in a field above.'], baseDn: ['A base DN is required.'] },
+  }, 400)
+  await renderCard()
+  type(spareField('Third'), 'dc01.corp.example')
+  send()
+
+  const error = await screen.findByText('This server is already in a field above.')
+  expect(spareField('Third').getAttribute('aria-invalid')).toBe('true')
+  expect(spareField('Third').getAttribute('aria-describedby')?.split(' ')).toContain(error.id)
+  expect(spareField('Second').getAttribute('aria-invalid')).toBeNull()
+  // beside the button, which may be far from the field
+  expect(screen.getByText('Check the server fields above. A base DN is required.')).toBeDefined()
+
+  type(spareField('Third'), 'dc03.corp.example')
+  expect(screen.queryByText('This server is already in a field above.')).toBeNull()
+  expect(spareField('Third').getAttribute('aria-invalid')).toBeNull()
+})
+
+it('shows what each server said, and why one was not sent the password', async () => {
+  const failed = { ...SIGNED_IN_RESULT, bound: false, succeeded: false, role: null, certificateVerified: false }
+  const servers: LdapServerTest[] = [
+    { ...failed, host: 'dc01', detail: 'LDAP error 81', passwordWithheld: false },
+    { ...failed, host: 'dc02', detail: 'rejected the credentials', passwordWithheld: false },
+    { ...failed, host: 'dc03', detail: 'not sent', passwordWithheld: true },
+  ]
+  answers[`POST ${TEST}`] = () => json({ ...servers[1], servers })
+  await renderCard()
+  await runTest()
+
+  const block = async (host: string) => (await screen.findByRole('listitem', { name: host })).textContent
+  expect(await block('dc01')).toContain('LDAP error 81')
+  expect(await block('dc02')).toContain('rejected the credentials')
+  const withheld = await block('dc03')
+  expect(withheld).toMatch(/The server is ready\. The password was not sent/)
+  expect(withheld).toMatch(/certificate was not checked/)
+  expect(withheld).not.toContain('refused the sign-in')
+  expect(screen.getAllByText('rejected the credentials')).toHaveLength(1)
 })

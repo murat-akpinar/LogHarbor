@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using LogHarbor.Core.Auth;
 using LogHarbor.Core.Events;
 using LogHarbor.Core.Storage;
@@ -152,15 +153,16 @@ public static class SettingsEndpoints
             LdapSettingsRequest request, ISettingsStore store, IUserStore users,
             Auth.AuthService authService, CancellationToken cancellationToken) =>
         {
-            var settings = request.ToSettings();
+            var current = await store.GetLdapSettingsAsync(cancellationToken);
+            var settings = request.ToSettings(current);
             var errors = Validate(settings);
             if (errors.Count > 0)
             {
                 return Results.ValidationProblem(errors);
             }
+            settings = WithoutGaps(settings);
             // with no local account LDAP is all that keeps authentication on, and switching it off
             // would open the whole server; the last local admin can never be deleted, so one is enough
-            var current = await store.GetLdapSettingsAsync(cancellationToken);
             var switchedOff = current.Enabled && !settings.Enabled;
             if (switchedOff && await users.CountAdminsAsync(cancellationToken) == 0)
             {
@@ -194,8 +196,9 @@ public static class SettingsEndpoints
 
             // an unknown security value would connect without TLS and send the password in the clear.
             // Disabled on purpose: a half-filled card may be tested, and the directory's answer says more
-            if (request.Settings is not null
-                && Validate(request.Settings.ToSettings() with { Enabled = false }) is { Count: > 0 } errors)
+            var stored = await store.GetLdapSettingsAsync(cancellationToken);
+            var settings = request.Settings?.ToSettings(stored) ?? stored;
+            if (request.Settings is not null && Validate(settings with { Enabled = false }) is { Count: > 0 } errors)
             {
                 return Results.ValidationProblem(errors);
             }
@@ -215,38 +218,26 @@ public static class SettingsEndpoints
 
             // what is on screen, so the button works before saving; stored settings otherwise.
             // The certificate is not among the fields on screen, so it is added to either
-            var stored = await store.GetLdapSettingsAsync(cancellationToken);
-            var settings = (request.Settings?.ToSettings() ?? stored) with
-            {
-                CaCertificatePem = unsavedCertificate ?? stored.CaCertificatePem,
-            };
+            settings = settings with { CaCertificatePem = unsavedCertificate ?? stored.CaCertificatePem };
             // stored ones too: they may be older than the check, or saved half-filled
-            if (HostProblem(settings.Host, "Required to test a sign-in.") is { } problem)
+            var hostErrors = new Dictionary<string, string[]>();
+            AddHostErrors(hostErrors, settings, "Required to test a sign-in.");
+            if (hostErrors.Count > 0)
             {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["host"] = [problem] });
+                return Results.ValidationProblem(hostErrors);
             }
             // Enabled decides whether the login page offers LDAP, not whether a test may run
-            var result = await ldap.AuthenticateAsync(
-                settings with { Enabled = true }, request.Username, request.Password, cancellationToken);
-            // here and not in the authenticator: a login must not open a second connection
-            var detail = result.CertificateSuspected
-                ? $"{result.Failure}. {await LdapCertificateProbe.ExplainAsync(settings, cancellationToken)}"
-                : result.Failure;
-
-            return Results.Ok(new
+            settings = WithoutGaps(settings) with { Enabled = true };
+            var results = await ldap.TestAsync(settings, request.Username, request.Password, cancellationToken);
+            var servers = new List<LdapServerTest>();
+            foreach (var (host, result) in settings.Hosts.Zip(results))
             {
-                bound = result.Bound,
-                succeeded = result.Succeeded,
-                role = result.Role,
-                // groups name a person's departments and projects, and detail says exactly why
-                // a sign-in failed: both are for an admin diagnosing the card, never for the
-                // login response or the log
-                groups = result.Groups,
-                groupsOmitted = result.GroupsOmitted,
-                nestedGroupsProblem = result.NestedGroupsProblem,
-                detail,
-                certificateVerified = result.CertificateVerified,
-            });
+                servers.Add(await DescribeTestAsync(settings with { Host = host }, result, cancellationToken));
+            }
+            // the one a sign-in would stop at
+            var decisive = results.TakeWhile(result => result.Contact == LdapContact.Unreachable).Count();
+            var answer = servers[Math.Min(decisive, servers.Count - 1)];
+            return Results.Ok(new LdapTestResponse(answer) { Servers = servers.Count > 1 ? servers : null });
         });
 
         MapLdapCertificate(group);
@@ -295,6 +286,59 @@ public static class SettingsEndpoints
         });
     }
 
+    private static async Task<LdapServerTest> DescribeTestAsync(
+        LdapSettings settings, LdapAuthResult result, CancellationToken cancellationToken) => new()
+    {
+        Bound = result.Bound,
+        Succeeded = result.Succeeded,
+        Role = result.Role,
+        Groups = result.Groups,
+        GroupsOmitted = result.GroupsOmitted,
+        NestedGroupsProblem = result.NestedGroupsProblem,
+        // here and not in the authenticator: a login must not open a second connection
+        Detail = result.CertificateSuspected
+            ? $"{result.Failure}. {await LdapCertificateProbe.ExplainAsync(settings, cancellationToken)}"
+            : result.Failure,
+        CertificateVerified = result.CertificateVerified,
+        Host = result.Server,
+        PasswordWithheld = result.Contact == LdapContact.Withheld,
+    };
+
+    /// <remarks>
+    /// Groups name a person's departments and projects, and Detail says exactly why a sign-in failed:
+    /// both are for an admin diagnosing the card, never for the login response or the log.
+    /// </remarks>
+    public record LdapTestOutcome
+    {
+        public bool Bound { get; init; }
+        public bool Succeeded { get; init; }
+        public string? Role { get; init; }
+        public IReadOnlyList<string> Groups { get; init; } = [];
+        public int GroupsOmitted { get; init; }
+        public string? NestedGroupsProblem { get; init; }
+        public string? Detail { get; init; }
+        public bool CertificateVerified { get; init; }
+    }
+
+    public sealed record LdapServerTest : LdapTestOutcome
+    {
+        public string? Host { get; init; }
+
+        /// <summary>The server is ready, but one before it had not accepted the password.</summary>
+        public bool PasswordWithheld { get; init; }
+    }
+
+    /// <summary>What a sign-in would get, and each server by itself when there are several.</summary>
+    public sealed record LdapTestResponse : LdapTestOutcome
+    {
+        public LdapTestResponse(LdapTestOutcome answer) : base(answer)
+        {
+        }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<LdapServerTest>? Servers { get; init; }
+    }
+
     private static IResult CertificateProblem(LdapCertificateException exception) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { ["certificate"] = [exception.Message] });
 
@@ -318,10 +362,15 @@ public static class SettingsEndpoints
         string? AdminGroup,
         string? ViewerGroup,
         bool? NestedGroups,
-        bool? AllowInvalidCertificate)
+        bool? AllowInvalidCertificate,
+        string?[]? SpareHosts)
     {
-        public LdapSettings ToSettings() => new()
+        /// <summary>Spare hosts left out stay as they are stored: a client from before the field existed must
+        /// not drop them without a word. Empty ones are still in place here, so that an error names the
+        /// right field; see <see cref="WithoutGaps"/>.</summary>
+        public LdapSettings ToSettings(LdapSettings stored) => new()
         {
+            SpareHosts = SpareHosts is null ? stored.SpareHosts : [.. SpareHosts.Select(host => (host ?? "").Trim())],
             AllowInvalidCertificate = AllowInvalidCertificate ?? false,
             Enabled = Enabled ?? false,
             Host = (Host ?? "").Trim(),
@@ -334,6 +383,36 @@ public static class SettingsEndpoints
             ViewerGroup = (ViewerGroup ?? "").Trim(),
             NestedGroups = NestedGroups ?? false,
         };
+    }
+
+    private static LdapSettings WithoutGaps(LdapSettings settings) =>
+        settings with { SpareHosts = [.. settings.SpareHosts.Where(host => host.Length > 0)] };
+
+    private const int MaxSpareHosts = 2;
+
+    private static void AddHostErrors(Dictionary<string, string[]> errors, LdapSettings settings, string whenEmpty)
+    {
+        if (HostProblem(settings.Host, whenEmpty) is { } problem)
+        {
+            errors["host"] = [problem];
+        }
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { settings.Host };
+        for (var i = 0; i < settings.SpareHosts.Count; i++)
+        {
+            var host = settings.SpareHosts[i];
+            if (host.Length == 0)
+            {
+                continue;
+            }
+            if (HostProblem(host, whenEmpty) is { } spareProblem)
+            {
+                errors[$"spareHosts[{i}]"] = [spareProblem];
+            }
+            else if (!seen.Add(host))
+            {
+                errors[$"spareHosts[{i}]"] = ["This server is already in a field above."];
+            }
+        }
     }
 
     /// <summary>Refused rather than tidied up: dropping a pasted "ldaps://" or ":636" could silently
@@ -358,15 +437,16 @@ public static class SettingsEndpoints
         {
             errors["port"] = ["Must be between 1 and 65535."];
         }
+        if (settings.SpareHosts.Count > MaxSpareHosts)
+        {
+            errors["spareHosts"] = ["At most two further servers."];
+        }
         if (!settings.Enabled)
         {
             return errors;
         }
 
-        if (HostProblem(settings.Host, "Required when LDAP sign-in is enabled.") is { } problem)
-        {
-            errors["host"] = [problem];
-        }
+        AddHostErrors(errors, settings, "Required when LDAP sign-in is enabled.");
         if (settings.BaseDn.Length == 0)
         {
             errors["baseDn"] = ["Required when LDAP sign-in is enabled."];

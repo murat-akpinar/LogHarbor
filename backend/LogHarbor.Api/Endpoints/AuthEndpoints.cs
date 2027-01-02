@@ -168,6 +168,7 @@ public static class AuthEndpoints
             settings, request.Username!, request.Password!, cancellationToken);
         if (result.Succeeded)
         {
+            LogAnsweringServer(result, request.Username, client, logger);
             // an admin can gain nothing from the missing groups, so only the others get a line
             if (result.NestedGroupsProblem is not null && result.Role != UserRole.Admin)
             {
@@ -184,10 +185,37 @@ public static class AuthEndpoints
         // know which, or a misconfigured baseDn is indistinguishable from a typo'd password
         logger.LogWarning(
             "LDAP sign-in refused for {Username} from {Client}: {Reason}",
-            ForLog(request.Username), client, result.NestedGroupsProblem is null
-                ? result.Failure
-                : $"{result.Failure}; nested groups could not all be read: {result.NestedGroupsProblem}");
+            ForLog(request.Username), client, string.Join("; ", RefusalReasons(result)));
         return null;
+    }
+
+    private static IEnumerable<string> RefusalReasons(LdapAuthResult result)
+    {
+        foreach (var line in result.Unreachable)
+        {
+            yield return line;
+        }
+        yield return result.Server is null ? $"{result.Failure}" : $"{result.Server}: {result.Failure}";
+        if (result.NestedGroupsProblem is not null)
+        {
+            yield return $"nested groups could not all be read: {result.NestedGroupsProblem}";
+        }
+    }
+
+    /// <summary>With one server there is nothing to tell apart, and nothing is logged.</summary>
+    private static void LogAnsweringServer(LdapAuthResult result, string? username, string? client, ILogger logger)
+    {
+        if (result.Unreachable.Count > 0)
+        {
+            logger.LogWarning(
+                "LDAP sign-in for {Username} from {Client} answered by {Server}, because another could not be asked: {Reason}",
+                ForLog(username), client, result.Server, string.Join("; ", result.Unreachable));
+        }
+        else if (result.Server is not null)
+        {
+            logger.LogInformation("LDAP sign-in for {Username} from {Client} answered by {Server}",
+                ForLog(username), client, result.Server);
+        }
     }
 
     /// <summary>

@@ -608,6 +608,12 @@ export const en = {
     ldapEnableHint: 'Adds an LDAP tab to the login page. Turning this on also turns authentication on, even with no local accounts.',
     ldapHost: 'Server',
     ldapHostHint: "DNS name or IP address. It must be in the directory's certificate: Active Directory certificates usually hold only the DNS name, and then an IP address is refused.",
+    ldapSecondHost: 'Second server',
+    ldapThirdHost: 'Third server',
+    ldapSpareOptional: '(optional)',
+    ldapSparesHint: 'One server is enough. Another one of the same directory is used only when the one before it cannot be reached.',
+    ldapSparesCertificateHint: "Each name must be in that server's own certificate.",
+    ldapCheckServers: 'Check the server fields above.',
     ldapPort: 'Port',
     ldapSecurity: 'Connection',
     ldapSecurityLdaps: 'LDAPS (implicit TLS, usually 636)',
@@ -625,8 +631,8 @@ export const en = {
     ldapNestedGroupsHint: 'Active Directory only; other directories ignore it.',
     ldapAllowInvalidCertificate: 'Accept an untrusted certificate',
     ldapAllowInvalidCertificateHint: 'Only for self-signed test directories; for an internal CA, upload its certificate below instead. The connection stays encrypted but can no longer prove who is on the other end. On Linux this one setting only takes effect after a server restart.',
-    ldapSummary: (host: string, port: number, admin: string, viewer: string) =>
-      `Members of ${admin} sign in as admins, members of ${viewer} as viewers, via ${host}:${port}. No account is created in LogHarbor.`,
+    ldapSummary: (servers: string, admin: string, viewer: string) =>
+      `Members of ${admin} sign in as admins, members of ${viewer} as viewers, via ${servers}. No account is created in LogHarbor.`,
     ldapSummaryDisabled: 'Directory sign-in is off. The login page offers local accounts only.',
     ldapSave: 'Save directory settings',
     ldapCertificateTitle: 'CA certificate of the directory',
@@ -657,6 +663,8 @@ export const en = {
     ldapTestOk: (role: string) => `Signed in. This account would be a ${role}.`,
     ldapTestNoRole: 'The password was accepted, but this account is in neither group, so it could not sign in.',
     ldapTestFailed: 'The directory refused the sign-in.',
+    ldapTestWithheld:
+      'The server is ready. The password was not sent to it, because a server before it did not accept it: the directory counts every wrong attempt and could lock the account.',
     ldapTestGroupsOmitted: (count: number) => `${count} more not shown. The role was decided with all of them.`,
     ldapTestNestedGroupsProblem: (reason: string) =>
       `Not all nested groups could be read, so a role given only through them may be missing. Unless the directory is Active Directory, turn off “Follow nested groups”. Reason: ${reason}`,

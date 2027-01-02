@@ -477,8 +477,9 @@ GET /api/stats/service-status
 GET /api/settings/ldap
   Admin only, unlike the other settings: it describes somebody else's infrastructure —
   directory host, base DN, and the name of the group that grants admin.
-  200: { enabled, host, port, security, baseDn, upnSuffix, userDnPattern, adminGroup,
+  200: { enabled, host, spareHosts, port, security, baseDn, upnSuffix, userDnPattern, adminGroup,
          viewerGroup, nestedGroups, allowInvalidCertificate, usesDnBind }
+  spareHosts lists up to two more servers of the same directory, in the order they are asked.
   Holds no password by design: LogHarbor binds as the user signing in, so there is no
   service account and nothing secret to store (docs/ldap.md).
 
@@ -488,7 +489,12 @@ PUT /api/settings/ldap
   userDnPattern is set (nothing to bind as), userDnPattern has no {0}, both group names
   are blank (no directory user could earn a role), or host is not exactly one DNS name, IPv4
   or IPv6 address (errors.host; no scheme, port, brackets, zone, final dot or list, docs/ldap.md).
-  Whether enabled or not, 400 when security is not ldaps/starttls/none or port is outside 1..65535.
+  The entries of spareHosts are checked the same way, each under its own position as sent
+  (errors["spareHosts[0]"], errors["spareHosts[1]"]), which is also where a name that is already
+  above it is refused, ignoring case. Empty or null entries are dropped. Left out, spareHosts keeps what
+  is stored, so that a client from before it existed does not drop it; [] removes all.
+  Whether enabled or not, 400 when security is not ldaps/starttls/none, port is outside 1..65535 or
+  spareHosts has more than two entries.
   Saving enabled=true turns authentication on for the whole server even with no local
   accounts, and takes effect without a restart. Turning it off is a 400 while there is no
   local admin: nothing else would keep authentication on, and the server would open.
@@ -536,6 +542,11 @@ POST /api/settings/ldap/test
   When TLS fails over the certificate, `detail` says why (issuer, expiry, name, none shown); for
   that the server connects to the directory once more, without credentials and for at most 5 s.
   A directory that does not answer ends the request after about 10 s with that as its `detail`.
+  With spareHosts (left out of `settings`, the stored ones count) the answer also has
+  `servers`: [ { host, passwordWithheld, and every field above } ], one for each server in order, after at
+  most 24 s. The fields above are then those of the server a sign-in would stop at. The password is not
+  sent to any server after one that did not accept it: `passwordWithheld` true means that one was only
+  connected to, and is ready.
   `detail` names the reason a sign-in would fail — safe here and nowhere else, because
   this endpoint is admin-only. The login path answers 401 with none of it.
 

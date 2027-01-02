@@ -21,6 +21,8 @@ internal enum Silence
     AtStartTls,
     AfterStartTlsAnswer,
     AtBind,
+    /// <summary>Once a password has arrived; the anonymous bind before it is answered.</summary>
+    AtPassword,
     AtSearch,
     /// <summary>After the first bytes of its answer to a search.</summary>
     InsideSearchAnswer,
@@ -50,9 +52,14 @@ internal sealed class FakeDirectory : IDisposable
     {
     }
 
-    public FakeDirectory(IPAddress address, params DirectoryEntry[] entries)
+    public FakeDirectory(IPAddress address, params DirectoryEntry[] entries) : this(address, 0, entries)
     {
-        _listener = new TcpListener(address, 0);
+    }
+
+    /// <summary>The servers of one directory share a port, so here they differ by loopback address.</summary>
+    public FakeDirectory(IPAddress address, int port, params DirectoryEntry[] entries)
+    {
+        _listener = new TcpListener(address, port);
         _entries = entries;
         _listener.Start();
         _ = AcceptAsync();
@@ -67,6 +74,18 @@ internal sealed class FakeDirectory : IDisposable
 
     /// <summary>The result of every bind, anonymous ones included.</summary>
     public byte BindResult { get; init; }
+
+    /// <summary>The result of a bind with a password, where it differs from <see cref="BindResult"/>.</summary>
+    public byte? PasswordResult { get; init; }
+
+    /// <summary>Closes the connection instead of answering a bind with a password.</summary>
+    public bool HangsUpAtPassword { get; init; }
+
+    /// <summary>How long every answer takes.</summary>
+    public TimeSpan Delay { get; init; }
+
+    /// <summary>The passwords received so far.</summary>
+    public ConcurrentQueue<string> Passwords { get; } = new();
 
     /// <summary>The result of every search.</summary>
     public byte SearchResult { get; init; }
@@ -174,7 +193,21 @@ internal sealed class FakeDirectory : IDisposable
             while (AsnDecoder.TryReadEncodedValue(
                 buffer.AsSpan(0, filled), AsnEncodingRules.BER, out _, out _, out _, out var length))
             {
+                var password = PasswordIn(buffer.AsMemory(0, length));
                 var replies = Answer(buffer.AsMemory(0, length));
+                if (password is not null)
+                {
+                    Passwords.Enqueue(password);
+                    if (HangsUpAtPassword)
+                    {
+                        return;
+                    }
+                    if (Silence == Silence.AtPassword)
+                    {
+                        await StaySilentAsync(stream, running);
+                    }
+                }
+                await Task.Delay(Delay, running);
                 if ((Silence, Operations.Last()) is (Silence.AtBind, 0) or (Silence.AtStartTls, ExtendedRequest)
                     or (Silence.AtSearch, SearchRequest))
                 {
@@ -239,6 +272,22 @@ internal sealed class FakeDirectory : IDisposable
 
     private static Asn1Tag Application(int number) => new(TagClass.Application, number, isConstructed: true);
 
+    /// <summary>Null for anything but a simple bind with a password.</summary>
+    private static string? PasswordIn(ReadOnlyMemory<byte> message)
+    {
+        var envelope = new AsnReader(message, AsnEncodingRules.BER).ReadSequence();
+        envelope.ReadInteger();
+        if (!envelope.PeekTag().HasSameClassAndValue(Application(0)))
+        {
+            return null;
+        }
+        var bind = envelope.ReadSequence(Application(0));
+        bind.ReadInteger(); // version
+        bind.ReadOctetString(); // name
+        var password = Encoding.UTF8.GetString(bind.ReadOctetString(new Asn1Tag(TagClass.ContextSpecific, 0)));
+        return password.Length == 0 ? null : password;
+    }
+
     private List<byte[]> Answer(ReadOnlyMemory<byte> message)
     {
         var envelope = new AsnReader(message, AsnEncodingRules.BER).ReadSequence();
@@ -252,7 +301,7 @@ internal sealed class FakeDirectory : IDisposable
         }
         if (operation.TagValue == 0)
         {
-            return [Result(id, 1, BindResult)];
+            return [Result(id, 1, PasswordIn(message) is null ? BindResult : PasswordResult ?? BindResult)];
         }
         if (operation.TagValue != SearchRequest)
         {

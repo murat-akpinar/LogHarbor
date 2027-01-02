@@ -2,6 +2,23 @@ using LogHarbor.Core.Events;
 
 namespace LogHarbor.Core.Auth;
 
+/// <summary>How far one server got, which decides whether another one may be asked.</summary>
+public enum LdapContact
+{
+    /// <summary>The password was sent and not accepted, or may have been sent. Final: sent to a second
+    /// server too, one typo would count twice and could lock the account.</summary>
+    NotAccepted,
+
+    /// <summary>The server accepted the password, whatever came after.</summary>
+    Accepted,
+
+    /// <summary>The server could not be asked, and the password was not sent to it.</summary>
+    Unreachable,
+
+    /// <summary>The server is ready, and the password was kept from it on purpose. Test only.</summary>
+    Withheld,
+}
+
 /// <summary>
 /// The outcome of one directory sign-in attempt.
 /// </summary>
@@ -69,6 +86,26 @@ public sealed record LdapAuthResult
         init => field = value is null ? null : DisplayName.Clean(value, MaxTextLength);
     }
 
+    public LdapContact Contact { get; init; }
+
+    /// <summary>The server did not answer, rather than answering with a refusal.</summary>
+    internal bool TimedOut { get; init; }
+
+    /// <summary>The server this is the answer of; null when only one is configured. Safe to log.</summary>
+    public string? Server
+    {
+        get;
+        init => field = value is null ? null : DisplayName.Clean(value, MaxGroupLength);
+    }
+
+    /// <summary>The servers that could not be asked before <see cref="Server"/> was, each with the reason.
+    /// Safe to log.</summary>
+    public IReadOnlyList<string> Unreachable
+    {
+        get;
+        init => field = [.. value.Select(line => DisplayName.Clean(line, MaxTextLength))];
+    } = [];
+
     public bool Succeeded => Bound && Role is not null;
 
     public static LdapAuthResult Success(string role, IReadOnlyList<string> groups) =>
@@ -85,8 +122,16 @@ public interface ILdapAuthenticator
 {
     /// <summary>
     /// Binds as the user and reads their groups back. A bad password or an unreachable
-    /// directory comes back as a failed result rather than an exception.
+    /// directory comes back as a failed result rather than an exception. A further server is asked
+    /// only while the one before is <see cref="LdapContact.Unreachable"/>.
     /// </summary>
     Task<LdapAuthResult> AuthenticateAsync(
+        LdapSettings settings, string username, string password, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Looks at every server by itself, in the order of the settings, for the admin's Test button. Once
+    /// one has not accepted the password, the others are only connected to.
+    /// </summary>
+    Task<IReadOnlyList<LdapAuthResult>> TestAsync(
         LdapSettings settings, string username, string password, CancellationToken cancellationToken = default);
 }

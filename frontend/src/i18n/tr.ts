@@ -595,6 +595,12 @@ export const tr: Messages = {
     ldapEnableHint: 'Giriş sayfasına LDAP sekmesi ekler. Bunu açmak, hiç yerel hesap olmasa bile kimlik doğrulamayı da açar.',
     ldapHost: 'Sunucu',
     ldapHostHint: 'DNS adı ya da IP adresi. Dizinin sertifikasında da bulunmalı: Active Directory sertifikalarında genelde yalnızca DNS adı olur, o zaman IP adresi reddedilir.',
+    ldapSecondHost: 'İkinci sunucu',
+    ldapThirdHost: 'Üçüncü sunucu',
+    ldapSpareOptional: '(isteğe bağlı)',
+    ldapSparesHint: 'Tek sunucu yeterli. Aynı dizinin başka bir sunucusu, yalnızca ondan öncekine ulaşılamadığında kullanılır.',
+    ldapSparesCertificateHint: 'Her ad, o sunucunun kendi sertifikasında bulunmalı.',
+    ldapCheckServers: 'Yukarıdaki sunucu alanlarını kontrol et.',
     ldapPort: 'Port',
     ldapSecurity: 'Bağlantı',
     ldapSecurityLdaps: 'LDAPS (örtük TLS, genelde 636)',
@@ -613,8 +619,8 @@ export const tr: Messages = {
     ldapAllowInvalidCertificate: 'Güvenilmeyen sertifikayı kabul et',
     ldapAllowInvalidCertificateHint:
       'Yalnızca kendinden imzalı test dizinleri için; iç CA kullanıyorsan bunun yerine aşağıdan CA sertifikasını yükle. Bağlantı şifreli kalır ama karşı tarafın kim olduğunu artık kanıtlayamaz. Linux’ta yalnızca bu ayar, sunucu yeniden başlatıldıktan sonra etkili olur.',
-    ldapSummary: (host: string, port: number, admin: string, viewer: string) =>
-      `${admin} üyeleri yönetici, ${viewer} üyeleri izleyici olarak ${host}:${port} üzerinden giriş yapar. LogHarbor'da hesap oluşturulmaz.`,
+    ldapSummary: (servers: string, admin: string, viewer: string) =>
+      `${admin} üyeleri yönetici, ${viewer} üyeleri izleyici olarak ${servers} üzerinden giriş yapar. LogHarbor'da hesap oluşturulmaz.`,
     ldapSummaryDisabled: 'Dizin ile giriş kapalı. Giriş sayfası yalnızca yerel hesapları sunar.',
     ldapSave: 'Dizin ayarlarını kaydet',
     ldapCertificateTitle: 'Dizinin CA sertifikası',
@@ -645,6 +651,8 @@ export const tr: Messages = {
     ldapTestOk: (role: string) => `Giriş başarılı. Bu hesap ${role} olurdu.`,
     ldapTestNoRole: 'Parola kabul edildi ama bu hesap iki grupta da değil, bu yüzden giriş yapamazdı.',
     ldapTestFailed: 'Dizin girişi reddetti.',
+    ldapTestWithheld:
+      'Sunucu hazır. Parola bu sunucuya gönderilmedi, çünkü önceki sunuculardan biri kabul etmedi: dizin her yanlış denemeyi sayar ve hesabı kilitleyebilir.',
     ldapTestGroupsOmitted: (count: number) => `${count} grup daha var, gösterilmiyor. Rol hepsine bakılarak belirlendi.`,
     ldapTestNestedGroupsProblem: (reason: string) =>
       `İç içe grupların tamamı okunamadı; yalnızca onlardan gelen bir rol eksik kalmış olabilir. Dizin Active Directory değilse “İç içe grupları izle” seçeneğini kapat. Neden: ${reason}`,

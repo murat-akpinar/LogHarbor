@@ -414,6 +414,14 @@ about the event. A property whose name the filter language cannot spell (`Order-
 = 1 or B`) has no filter action either (isFieldName in lib/filterChips.ts): written into
 a filter, the name would be read as a condition or refused.
 
+--- SETTINGS: DIRECTORY SERVERS ---
+
+The card has three server fields over two settings: host, and spareHosts for the second and third. A gap
+is sent as it is and closed by the server. A 400 about one of them is shown under its field (fieldErrors in
+api/client.ts reads the server's errors, by field name) until one of the three is edited; beside the
+button it only says to check them, together with what is wrong elsewhere. With more than one server the Test
+result is a list with one entry each (LdapTestOutcome.tsx), also for one that was not sent the password.
+
 --- SETTINGS: DIRECTORY CA CERTIFICATE ---
 
 Settings -> Access -> Directory sign-in (components/settings/LdapCard.tsx) holds the

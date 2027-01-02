@@ -180,10 +180,11 @@ boyut ~2.7 GB; tavan 10 GB yapıldı ve sayfa "tavana yaklaşık 396 gün sonra 
 sayının 365 günlük saklamadan *sonra* olması, tavanın doğru boyutlandığının işareti — zaman
 politikası yönetmeye devam eder, tavan yalnızca anormal bir şey olursa devreye girer.
 
-Son kart dizin ile giriş (LDAP / Active Directory): sunucu, base DN, kullanıcı adının nasıl
+Son kart dizin ile giriş (LDAP / Active Directory): bir ile üç arası sunucu, base DN, kullanıcı adının nasıl
 bind'e dönüştüğü, ve yöneticiye/izleyiciye eşlenen iki grup. Hiçbir sır saklanmaz — LogHarbor
 giriş yapan kişinin kendisi olarak bind eder — ve bir **Test** düğmesi, tek bir kullanıcı adı
-ve parolayı dizine sorup dönen grupları ve kazandırdıkları rolü gösterir, oturum açmadan.
+ve parolayı dizine sorup dönen grupları ve kazandırdıkları rolü gösterir, oturum açmadan. Birden fazla
+sunucu varsa her biri için ayrı sonuç gösterir.
 Bu düğmeye bas: bir seviye derinde kalmış base DN'i ya da sizin domainde başka türlü yazılmış
 bir grubu, aksi halde biri giriş yapmaya çalışana kadar göremezsin — ve o an gördüğün şey,
 sebebi yazmayan bir 401 olur. Ayrıntılar: [docs/ldap.md](ldap.md).

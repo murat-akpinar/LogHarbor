@@ -624,7 +624,7 @@ public sealed class LdapCertificateEndpointsTests : IAsyncLifetime
         {
             Certificate = TestCertificates.ForLoopback(authority), BindResult = invalidCredentials,
         };
-        Assert.Equal("the directory rejected the credentials",
+        Assert.Equal("the directory refused the anonymous bind that comes before the password, so the password was not sent",
             await RefusalAsync(Settings(directory.Port, "ldaps"), authority));
         Assert.Equal(1, directory.Connections);
     }

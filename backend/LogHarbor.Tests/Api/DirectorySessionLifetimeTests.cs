@@ -185,5 +185,9 @@ public sealed class DirectorySessionLifetimeTests : IAsyncLifetime
             CancellationToken cancellationToken = default) =>
             Task.FromResult(LdapAuthResult.Success(
                 UserRole.Admin, ["cn=logharbor-admin,ou=groups,dc=test,dc=local"]));
+
+        public Task<IReadOnlyList<LdapAuthResult>> TestAsync(
+            LdapSettings settings, string username, string password,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }
