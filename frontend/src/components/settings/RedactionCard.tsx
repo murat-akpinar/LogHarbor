@@ -23,6 +23,14 @@ const SUGGESTIONS = [
   'credential',
 ]
 
+/** What the reader changed: a name to have on the list (true) or off it (false). */
+type Edits = ReadonlyMap<string, boolean>
+
+function applyEdits(saved: string[], edits: Edits): string[] {
+  const added = [...edits.keys()].filter((name) => edits.get(name) && !saved.includes(name))
+  return [...saved.filter((name) => edits.get(name) !== false), ...added]
+}
+
 /**
  * The deny-list, as a list you can read.
  *
@@ -34,32 +42,62 @@ export function RedactionCard() {
   const isAdmin = useIsAdmin()
   const queryClient = useQueryClient()
   const settings = useQuery({ queryKey: REDACTION_KEY, queryFn: getRedactionSettings })
-  // the saved list is the source of truth until the reader edits: `null` means "not editing"
-  const [draft, setDraft] = useState<string[] | null>(null)
+  // only the changes: a copy of the whole list would drop a name another admin added meanwhile,
+  // and its values would be stored in clear
+  const [edits, setEdits] = useState<Edits>(new Map())
+  // a failed save may have been stored all the same: the age of the list on screen at that moment,
+  // until a newer one is read
+  const [unknownSince, setUnknownSince] = useState<number | null>(null)
   const [entry, setEntry] = useState('')
 
-  const names = draft ?? settings.data?.properties ?? []
-  const dirty = draft !== null
+  const saved = settings.data?.properties ?? []
+  const names = applyEdits(saved, edits)
+  const dirty = edits.size > 0
 
   const save = useMutation({
-    mutationFn: (properties: string[]) => saveRedactionSettings(properties),
-    onSuccess: async (saved, sent) => {
+    // read again: the list on screen can be old. A change between this read and the write is still
+    // overwritten; that gap is accepted, since the API takes only whole lists
+    mutationFn: async (sent: Edits) =>
+      saveRedactionSettings(applyEdits((await getRedactionSettings()).properties, sent)),
+    onSuccess: async (stored, sent) => {
       // a read that started before the save would bring the old list back
       await queryClient.cancelQueries({ queryKey: REDACTION_KEY })
-      queryClient.setQueryData(REDACTION_KEY, saved)
-      setDraft((current) => (current === sent ? null : current)) // edited during the save: not saved yet
+      queryClient.setQueryData(REDACTION_KEY, stored)
+      // edited during the save: not saved yet
+      setEdits((current) => new Map([...current].filter(([name, listed]) => sent.get(name) !== listed)))
+    },
+    // the save stays pending until this read is over. Not through the query, whose retries would
+    // make that wait several timeouts long
+    onError: async () => {
+      // a read that started before the failure does not say what was stored
+      await queryClient.cancelQueries({ queryKey: REDACTION_KEY })
+      setUnknownSince(queryClient.getQueryState(REDACTION_KEY)?.dataUpdatedAt ?? null)
+      const fresh = await getRedactionSettings().catch(() => null) // the save's own error is shown
+      if (fresh) queryClient.setQueryData(REDACTION_KEY, fresh)
     },
   })
+
+  // not during a save: a list read then can be from before it
+  if (unknownSince !== null && settings.dataUpdatedAt !== unknownSince && !save.isPending) {
+    setUnknownSince(null)
+    setEdits(new Map([...edits].filter(([name, listed]) => saved.includes(name) !== listed)))
+  }
+
+  function edit(name: string, listed: boolean) {
+    const next = new Map(edits)
+    // taking an edit back leaves the name to the server again, unless a save is carrying that edit
+    // or may have stored it
+    const carried = (save.isPending || unknownSince !== null) && save.variables?.has(name)
+    if (saved.includes(name) === listed && !carried) next.delete(name)
+    else next.set(name, listed)
+    setEdits(next)
+  }
 
   function add(name: string) {
     const next = name.trim().toLowerCase()
     if (next.length === 0 || names.includes(next)) return
-    setDraft([...names, next])
+    edit(next, true)
     setEntry('')
-  }
-
-  function remove(name: string) {
-    setDraft(names.filter((existing) => existing !== name))
   }
 
   function submit(event: FormEvent) {
@@ -91,7 +129,7 @@ export function RedactionCard() {
                 {isAdmin && (
                   <button
                     type="button"
-                    onClick={() => remove(name)}
+                    onClick={() => edit(name, false)}
                     aria-label={t.settings.redactionRemove(name)}
                     className="text-fg-subtle transition-colors hover:text-level-error"
                   >
@@ -121,7 +159,7 @@ export function RedactionCard() {
               type="button"
               variant="primary"
               disabled={!dirty || save.isPending}
-              onClick={() => save.mutate(names)}
+              onClick={() => save.mutate(edits)}
             >
               {save.isPending ? t.login.saving : t.common.save}
             </Button>

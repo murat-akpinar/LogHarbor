@@ -373,6 +373,9 @@ than a text area: every entry permanently destroys data on the way in, so each o
 is its own object, added on purpose and removable on sight. The usual names are
 offered as one-click suggestions, nothing is saved until Save (typing must not
 start deleting data), and a viewer sees the list without the controls.
+The card keeps only the names added and removed. Save reads the list again and applies
+them to it, so a name another admin added meanwhile stays; if that read fails, nothing
+is sent.
 The card ends with what redaction does not reach — already-stored events, free
 text, exception stack traces — because a card that reads as "secrets cannot be
 here" would stop people looking where it cannot clean.

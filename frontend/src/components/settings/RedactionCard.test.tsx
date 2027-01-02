@@ -19,6 +19,7 @@ vi.mock('../../hooks/useAuth', () => ({ useIsAdmin: () => true }))
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.mocked(saveRedactionSettings).mockClear()
   vi.mocked(getRedactionSettings).mockResolvedValue({ properties: ['password'], enabled: true })
 })
 
@@ -110,7 +111,8 @@ it('keeps the saved list when a read from before the save answers after it', asy
   await screen.findByText('password')
   fireEvent.click(screen.getByRole('button', { name: '+ token' }))
   let finish = () => {}
-  vi.mocked(getRedactionSettings).mockImplementation(() => new Promise((resolve) => {
+  // once: the save reads the list too, and that read answers
+  vi.mocked(getRedactionSettings).mockImplementationOnce(() => new Promise((resolve) => {
     finish = () => resolve({ properties: ['password'], enabled: true })
   }))
   await readAgain()
@@ -138,4 +140,238 @@ it('keeps names added while the save was on its way', async () => {
   const save = await screen.findByRole<HTMLButtonElement>('button', { name: 'Save' })
   expect(screen.queryByText('cookie')).not.toBeNull()
   expect(save.disabled).toBe(false)
+})
+
+/** Another admin saved this list after the card read its own. */
+function savedElsewhere(properties: string[]) {
+  vi.mocked(getRedactionSettings).mockResolvedValue({ properties, enabled: properties.length > 0 })
+}
+
+const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+async function expectSent(properties: string[]) {
+  await waitFor(() => expect(vi.mocked(saveRedactionSettings)).toHaveBeenCalledOnce())
+  expect(vi.mocked(saveRedactionSettings)).toHaveBeenCalledWith(properties)
+}
+
+it('keeps a name another admin added when it saves', async () => {
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  savedElsewhere(['password', 'authorization'])
+  press('Save')
+
+  await expectSent(['password', 'authorization', 'token'])
+  expect(await screen.findByText('authorization')).toBeDefined()
+})
+
+it('does not bring back a name another admin removed', async () => {
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  savedElsewhere([])
+  press('Save')
+
+  await expectSent(['token'])
+})
+
+it('removes only the name the reader removed', async () => {
+  renderCard()
+  await screen.findByText('password')
+  press('Stop redacting password')
+  savedElsewhere(['password', 'authorization'])
+  press('Save')
+
+  await expectSent(['authorization'])
+})
+
+it('accepts that another admin already made the same changes', async () => {
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  press('Stop redacting password')
+  savedElsewhere(['token'])
+  press('Save')
+
+  await expectSent(['token'])
+})
+
+it('shows what another admin added next to the unsaved names', async () => {
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  savedElsewhere(['password', 'authorization'])
+  await readAgain()
+
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'password✕', 'authorization✕', 'token✕',
+  ])
+})
+
+it('does not count a name added and taken back as removed', async () => {
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  press('Stop redacting token')
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true)
+  press('+ cookie')
+  savedElsewhere(['password', 'token'])
+  press('Save')
+
+  await expectSent(['password', 'token', 'cookie'])
+})
+
+it('sends nothing and keeps the edits when the list cannot be read before saving', async () => {
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  vi.mocked(getRedactionSettings).mockRejectedValue(new Error('The database is locked.'))
+  press('Save')
+
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(vi.mocked(saveRedactionSettings)).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert').textContent).toContain('The database is locked.')
+  expect(screen.queryByText('token')).not.toBeNull()
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(false)
+})
+
+it('shows why the server refused the list and keeps the edits', async () => {
+  vi.mocked(saveRedactionSettings).mockRejectedValueOnce(new Error('At most 50 names.'))
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  press('Save')
+
+  expect((await screen.findByRole('alert')).textContent).toContain('At most 50 names.')
+  expect(screen.queryByText('token')).not.toBeNull()
+})
+
+it('keeps a name added back while its removal was being saved', async () => {
+  let finish = () => {}
+  vi.mocked(saveRedactionSettings).mockImplementationOnce((properties) => new Promise((resolve) => {
+    finish = () => resolve({ properties, enabled: false })
+  }))
+  renderCard()
+  await screen.findByText('password')
+  press('Stop redacting password')
+  press('Save')
+  await expectSent([])
+  press('+ password')
+  finish()
+
+  const save = await screen.findByRole<HTMLButtonElement>('button', { name: 'Save' })
+  expect(screen.queryByText('password')).not.toBeNull()
+  expect(save.disabled).toBe(false)
+})
+
+const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' })
+
+/** The server answers the next save with an error, or its answer is lost, once the test says so. */
+function holdFailingSave() {
+  let fail = () => {}
+  vi.mocked(saveRedactionSettings).mockImplementationOnce(() => new Promise((_, reject) => {
+    fail = () => reject(new Error('The server did not answer.'))
+  }))
+  return () => fail()
+}
+
+it('shows what the server stored when the answer to a save was lost', async () => {
+  const fail = holdFailingSave()
+  renderCard()
+  await screen.findByText('password')
+  press('Stop redacting password')
+  press('Save')
+  await expectSent([])
+  savedElsewhere([]) // stored after all
+  fail()
+  await screen.findByText('The server did not answer.')
+  expect(saveButton().disabled).toBe(true)
+
+  press('+ password')
+  expect(saveButton().disabled).toBe(false)
+  expect(screen.queryByText('The server did not answer.')).not.toBeNull()
+})
+
+it('keeps a name added back while nobody knows whether its removal was stored', async () => {
+  const fail = holdFailingSave()
+  renderCard()
+  await screen.findByText('password')
+  press('Stop redacting password')
+  press('Save')
+  await expectSent([])
+  vi.mocked(getRedactionSettings).mockRejectedValue(new Error('The database is locked.'))
+  fail()
+  await screen.findByText('The server did not answer.')
+  press('+ password')
+  expect(saveButton().disabled).toBe(false)
+
+  // the next read says it was stored, so the name is still to be saved
+  savedElsewhere([])
+  await readAgain()
+  expect(screen.queryByText('password')).not.toBeNull()
+  expect(saveButton().disabled).toBe(false)
+})
+
+it('forgets a name taken back during a save that failed', async () => {
+  const fail = holdFailingSave()
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  press('Save')
+  await expectSent(['password', 'token'])
+  press('Stop redacting token')
+  fail()
+  await screen.findByText('The server did not answer.')
+  expect(saveButton().disabled).toBe(true)
+
+  savedElsewhere(['password', 'token'])
+  await readAgain()
+  expect(screen.queryByText('token')).not.toBeNull()
+})
+
+it('forgets it at the next read when the one after the failure failed too', async () => {
+  const fail = holdFailingSave()
+  renderCard()
+  await screen.findByText('password')
+  press('+ token')
+  press('Save')
+  await expectSent(['password', 'token'])
+  press('Stop redacting token')
+  vi.mocked(getRedactionSettings).mockRejectedValue(new Error('The database is locked.'))
+  fail()
+  await screen.findByText('The server did not answer.')
+  expect(saveButton().disabled).toBe(false)
+
+  savedElsewhere(['password'])
+  await readAgain()
+  expect(saveButton().disabled).toBe(true)
+  savedElsewhere(['password', 'token'])
+  await readAgain()
+  expect(screen.queryByText('token')).not.toBeNull()
+})
+
+it('keeps a name added back during a second save when an old list is read meanwhile', async () => {
+  const failFirst = holdFailingSave()
+  renderCard()
+  await screen.findByText('password')
+  press('Stop redacting password')
+  press('Save')
+  await expectSent([])
+  vi.mocked(getRedactionSettings).mockRejectedValueOnce(new Error('The database is locked.'))
+  failFirst()
+  await screen.findByText('The server did not answer.')
+
+  let finish = () => {}
+  vi.mocked(saveRedactionSettings).mockImplementationOnce((properties) => new Promise((resolve) => {
+    finish = () => resolve({ properties, enabled: false })
+  }))
+  press('Save')
+  await waitFor(() => expect(vi.mocked(saveRedactionSettings)).toHaveBeenCalledTimes(2))
+  press('+ password')
+  await readAgain()
+  finish()
+
+  await screen.findByRole('button', { name: 'Save' })
+  expect(screen.queryByText('password')).not.toBeNull()
+  expect(saveButton().disabled).toBe(false)
 })
