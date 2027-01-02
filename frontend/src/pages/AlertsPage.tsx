@@ -134,7 +134,7 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
 function RulesTab() {
   const { t } = useI18n()
   const { data: alerts, isLoading, error, refetch } = useAlerts()
-  const { data: signals } = useSignals()
+  const { data: signals, error: signalsError, isPending: signalsPending, refetch: refetchSignals } = useSignals()
   const createAlert = useCreateAlert()
   const isAdmin = useIsAdmin()
 
@@ -148,6 +148,12 @@ function RulesTab() {
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-3xl text-xs leading-relaxed text-fg-muted">{t.alerts.description}</p>
+
+      {/* said once for the page: the rows lose the names of their signals, the forms the choice of one */}
+      {signalsPending && <div data-signals-pending><Skeleton className="h-6 w-24" /></div>}
+      {signalsError && (
+        <ErrorState message={`${t.signals.title}: ${signalsError.message}`} onRetry={() => void refetchSignals()} />
+      )}
 
       {isAdmin && (
         <SectionBlock icon="alerts" title={t.alerts.newRule} index={0}>

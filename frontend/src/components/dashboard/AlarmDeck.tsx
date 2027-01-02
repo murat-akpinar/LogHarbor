@@ -7,6 +7,7 @@ import { formatRelative } from '../../lib/dates'
 import { ACKNOWLEDGE_DURATIONS } from '../../lib/alertDurations'
 import { useI18n } from '../../i18n'
 import { visibleLine } from '../../lib/visibleText'
+import { ErrorState, Skeleton } from '../ui/States'
 
 interface AlarmDeckProps {
   /** Already filtered to the rules that are alarming, most recently fired first. */
@@ -28,7 +29,8 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
   const isAdmin = useIsAdmin()
   const acknowledge = useAcknowledgeAlert()
   // only fetched while something is alarming: this component is not mounted otherwise
-  const { data: signals } = useSignals()
+  const { data: signals, error: signalsError, isPending: signalsPending, refetch: refetchSignals } = useSignals()
+  const needsSignals = firing.some((rule) => rule.signalId !== null)
 
   function signalOf(rule: AlertRule) {
     return rule.signalId === null ? undefined : signals?.find((signal) => signal.id === rule.signalId)
@@ -125,6 +127,15 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
         })}
       </ul>
 
+      {/* without the signal a rule has neither its name nor the filter that "Open events" opens */}
+      {signalsPending && needsSignals && <div data-signals-pending><Skeleton className="mt-2 h-6 w-24" /></div>}
+      {signalsError && needsSignals && (
+        <ErrorState
+          className="mt-2"
+          message={`${t.signals.title}: ${signalsError.message}`}
+          onRetry={() => void refetchSignals()}
+        />
+      )}
       {acknowledge.error && <p className="mt-2 text-xs text-level-error">{acknowledge.error.message}</p>}
       <Link to="/alerts" className="mt-2 inline-block text-xs text-fg-muted hover:text-fg">
         {t.dashboard.alarmAllRules} →

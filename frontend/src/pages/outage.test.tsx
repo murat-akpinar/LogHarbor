@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
 import { shouldRetry } from '../api/client'
+import { AlertsPage } from './AlertsPage'
 import { DashboardPage } from './DashboardPage'
 import { ErrorsPage } from './ErrorsPage'
 import { EventsPage } from './EventsPage'
@@ -483,4 +484,70 @@ it('offers one retry for the events and their chart when both failed', async () 
   await pass(2)
   expect(isShown(new RegExp(SERVER_DOWN))).toBe(false)
   expect(screen.queryByLabelText(/5 events/)).not.toBeNull()
+})
+
+const RULE = {
+  id: 1, title: 'Too slow', signalId: SIGNAL.id, filter: null, thresholdCount: 10, windowMinutes: 5,
+  webhookUrl: 'https://example.com/hook', isEnabled: true, createdAt: CALL.timestamp, lastTriggeredAt: CALL.timestamp,
+  lastError: null, payloadFormat: 'generic', condition: 'at-least', acknowledgedUntil: null, acknowledgedBy: null,
+}
+const SIGNALS_FAILED = `Signals: ${SERVER_DOWN}`
+
+/** One rule that is firing and watches a signal; `signals` answers for the list its name comes from. */
+const answerWithRule = (signals: Answer): Answer => async (url, signal) => {
+  const { pathname } = new URL(url, 'http://localhost')
+  if (pathname === '/api/alerts') return Response.json([RULE])
+  if (pathname === '/api/signals') return signals(url, signal)
+  if (pathname === '/api/auth/status') return answerAllButPath('', refuse)(url, signal)
+  return answerAllBut(() => false, refuse)(url, signal)
+}
+const answerWithSignal: Answer = async () => Response.json([SIGNAL])
+
+/** The dashboard has other skeletons, so this looks for the one in the place of the error. */
+const isListLoading = () => document.querySelector('[data-signals-pending] [data-skeleton]') !== null
+
+it('says why an alert rule has no signal name, and names it after a retry', async () => {
+  answer = answerWithRule(refuse)
+  renderPage(AlertsPage, '/alerts')
+  await pass(9) // three retries take seven
+  expect(isShown(SIGNALS_FAILED)).toBe(true)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown(SIGNALS_FAILED) || isListLoading()).toBe(true)
+
+  answer = answerWithRule(answerWithSignal)
+  await pass(8)
+  expect(isShown(/^Slow orders —/)).toBe(true)
+  expect(isShown(SIGNALS_FAILED)).toBe(false)
+})
+
+// without an option for it the browser shows the first one, "Filter": another rule than the one saved
+it.each<[string, Answer]>([
+  ['the list failed', refuse],
+  ['the signal is not in the list', async () => Response.json([])],
+])('shows which signal an edited rule watches when %s', async (_, signals) => {
+  answer = answerWithRule(signals)
+  renderPage(AlertsPage, '/alerts')
+  await pass(9)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+  const watches = screen.getAllByTitle<HTMLSelectElement>('What this rule watches').at(-1)!
+  expect(watches.selectedOptions[0].text).toBe('#4')
+})
+
+it('says why an alarm cannot open its events, and can after a retry', async () => {
+  answer = answerWithRule(refuse)
+  renderPage(DashboardPage)
+  await pass(9)
+  expect(isShown('Too slow')).toBe(true)
+  expect(isShown(SIGNALS_FAILED)).toBe(true)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown(SIGNALS_FAILED) || isListLoading()).toBe(true)
+
+  answer = answerWithRule(answerWithSignal)
+  await pass(8)
+  expect(screen.queryByRole('link', { name: 'Open events' })).not.toBeNull()
+  expect(isShown(SIGNALS_FAILED)).toBe(false)
 })

@@ -44,6 +44,9 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const watchesOwnFilter = form.signalId === null
+  // a list that is late, failed or without this signal still needs an option for it: the browser
+  // would show the first one, and the rule would read as watching its own filter
+  const isUnlisted = form.signalId !== null && !signals?.some((signal) => signal.id === form.signalId)
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -122,8 +125,9 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
           disabled={isSubmitting}
         >
           <option value={OWN_FILTER}>{t.alerts.watchOwnFilter}</option>
-          {(signals ?? []).length > 0 && (
+          {((signals ?? []).length > 0 || isUnlisted) && (
             <optgroup label={t.alerts.watchSignalGroup}>
+              {isUnlisted && <option value={watchedValue(form)}>#{form.signalId}</option>}
               {(signals ?? []).map((signal) => (
                 <option key={signal.id} value={`signal:${signal.id}`}>
                   {visibleLine(signal.title)}
