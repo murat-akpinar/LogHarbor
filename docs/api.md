@@ -55,6 +55,8 @@ POST /api/auth/logout    204
 POST /api/auth/password  body { currentPassword, newPassword }  changes the caller's own password
                          and ends the account's other sessions; this one gets a new cookie
                          204 | 400 (newPassword under 8 chars, or same as the current one)
+                         403 for a directory session, before any password is checked: its password is
+                             in the directory, and a local account of the same name is another account
                          401 (no session, or currentPassword wrong) | 429, rate limited like login
 A refused sign-in or a wrong currentPassword is one warning in the server log: the username, cut to
 64 characters, and the client address, never the password. The address names X-Forwarded-For too when
@@ -63,9 +65,11 @@ that succeeds as viewer is one warning too when not all nested groups could be r
 
 GET  /api/auth/status    200: { "authRequired": bool, "authenticated": bool, "username": string|null,
                                 "role": "admin"|"viewer", "mustChangePassword": bool,
-                                "ldapEnabled": bool }
+                                "ldapEnabled": bool, "source": "local"|"ldap"|null }
                          ldapEnabled is readable unauthenticated on purpose: the login page has
                          to know whether to offer the directory tab before anyone has signed in.
+                         source is where the session was signed in, named as in /api/users; null when
+                         nobody is signed in or authentication is off.
 
 --- USERS (admin only) ---
 

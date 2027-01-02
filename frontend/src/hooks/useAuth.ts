@@ -35,20 +35,37 @@ export function useLogin() {
   })
 }
 
+/** The password change that is on its way, if any. Its answer carries a new session cookie, which would
+ *  sign somebody back in who had signed out meanwhile.
+ *  ponytail: this tab only; a sign-out in another one would need navigator.locks, which needs HTTPS */
+let changeUnderWay: Promise<unknown> = Promise.resolve()
+
+/** Not a mutation: React Query would keep both passwords in its cache as the variables of one. */
 export function useChangePassword() {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
-      changePassword(currentPassword, newPassword),
+  return async (currentPassword: string, newPassword: string): Promise<void> => {
+    try {
+      const change = changePassword(currentPassword, newPassword)
+      // a sign-out waits for the answer, whatever it is; the form is what reports a failure
+      changeUnderWay = Promise.allSettled([change])
+      await change
+    } catch (error) {
+      // the refusal may mean that this is another session by now, one signed in through the directory
+      void queryClient.invalidateQueries({ queryKey: AUTH_KEY }, { cancelRefetch: false })
+      throw error
+    }
     // clears mustChangePassword, which is what the rest of the app is gated on
-    onSuccess: () => queryClient.invalidateQueries(),
-  })
+    await queryClient.invalidateQueries()
+  }
 }
 
 export function useLogout() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: logout,
+    mutationFn: async () => {
+      await changeUnderWay
+      return logout()
+    },
     onSuccess: () => queryClient.invalidateQueries(),
     // the button is a bare icon in the bar on every page: there is no line beside it to fill
     onError: (error) => window.alert(error.message),

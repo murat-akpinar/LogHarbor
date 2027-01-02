@@ -27,6 +27,7 @@ import { displayName } from '../lib/serviceMap'
 import { visibleLine } from '../lib/visibleText'
 import type { ApiKey, ArchiveSettings, CreatedApiKey } from '../types'
 import { ArchiveSegments } from '../components/ArchiveSegments'
+import { PasswordForm } from '../components/PasswordForm'
 import { Figure } from '../components/ui/Figure'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
@@ -455,6 +456,9 @@ export function SettingsPage() {
     { id: 'ingestion', label: t.settings.tabIngestion },
     { id: 'storage', label: t.settings.tabStorage },
     ...(isAdmin ? [{ id: 'access', label: t.settings.tabAccess }] : []),
+    ...(authStatus?.authRequired && authStatus.authenticated
+      ? [{ id: 'account', label: t.settings.tabAccount }]
+      : []),
   ]
   // a link to a tab this account cannot open falls back to the first one rather than 404ing
   const requested = searchParams.get(TAB_PARAM) ?? ''
@@ -539,6 +543,19 @@ export function SettingsPage() {
               <LdapCard />
             </SettingsSection>
           </>
+        )}
+
+        {active === 'account' && (
+          <SettingsSection title={t.settings.password} index={0}>
+            {authStatus?.source === 'local' && (
+              <div className="max-w-sm">
+                <PasswordForm submitLabel={t.settings.changePassword} />
+              </div>
+            )}
+            {authStatus?.source === 'ldap' && (
+              <p className="text-sm text-fg-muted">{t.settings.passwordInDirectory}</p>
+            )}
+          </SettingsSection>
         )}
       </div>
     </div>

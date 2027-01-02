@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
-import type { ComponentPropsWithoutRef, FormEvent, ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { forgetLoaded, useAuthStatus, useChangePassword, useLogin } from '../hooks/useAuth'
+import { forgetLoaded, useAuthStatus, useLogin } from '../hooks/useAuth'
 import { useI18n } from '../i18n'
 import type { Level, LoginMethod } from '../types'
 import { LEVEL_CODE, LEVEL_TEXT } from '../lib/levels'
 import { Button } from './ui/Button'
-import { Input } from './ui/Input'
+import { Field } from './ui/Field'
 import { Card } from './ui/Card'
 import { ErrorState } from './ui/States'
+import { PasswordForm } from './PasswordForm'
 
 /** The tabs select a mode for this form, so they have to point at it. */
 const LOGIN_FORM_ID = 'login-form'
@@ -158,20 +159,13 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }
   if (isSomebodyElse) return null
   if (status.mustChangePassword) {
-    return <PasswordChangeForm />
+    return (
+      <Shell title={t.login.setPassword} subtitle={t.login.defaultPasswordNotice}>
+        <PasswordForm submitLabel={t.login.setPassword} autoFocus />
+      </Shell>
+    )
   }
   return <>{children}</>
-}
-
-/** A field label above its input: the card has room for it, and a placeholder that doubles as
- *  the label disappears exactly when the user needs it. */
-function Field({ label, ...rest }: { label: string } & ComponentPropsWithoutRef<typeof Input>) {
-  return (
-    <label className="mb-3 block">
-      <span className="mb-1.5 block text-xs font-medium text-fg-muted">{label}</span>
-      <Input {...rest} className="w-full" />
-    </label>
-  )
 }
 
 /** Both tabs stay visible before a directory exists, so the LDAP side can say what is missing
@@ -273,62 +267,6 @@ function LoginForm() {
         {!unconfigured && active === 'ldap' && (
           <p className="mt-3 text-xs leading-relaxed text-fg-muted">{t.login.ldapHint}</p>
         )}
-        {error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{error}</p>}
-      </form>
-    </Shell>
-  )
-}
-
-function PasswordChangeForm() {
-  const { t } = useI18n()
-  const changeMutation = useChangePassword()
-  const [currentPassword, setCurrentPassword] = useState('')
-  const [newPassword, setNewPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault()
-    setError(null)
-    if (newPassword !== confirmPassword) {
-      setError(t.login.passwordMismatch)
-      return
-    }
-    try {
-      await changeMutation.mutateAsync({ currentPassword, newPassword })
-    } catch (changeError) {
-      setError(changeError instanceof Error ? changeError.message : t.login.passwordChangeFailed)
-    }
-  }
-
-  return (
-    <Shell title={t.login.setPassword} subtitle={t.login.defaultPasswordNotice}>
-      <form onSubmit={handleSubmit}>
-        <Field
-          label={t.login.currentPassword}
-          type="password"
-          value={currentPassword}
-          onChange={(event) => setCurrentPassword(event.target.value)}
-          autoFocus
-          autoComplete="current-password"
-        />
-        <Field
-          label={t.login.newPassword}
-          type="password"
-          value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
-          autoComplete="new-password"
-        />
-        <Field
-          label={t.login.confirmNewPassword}
-          type="password"
-          value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
-          autoComplete="new-password"
-        />
-        <Button type="submit" variant="primary" disabled={changeMutation.isPending} className="mt-1 w-full py-2">
-          {changeMutation.isPending ? t.login.saving : t.login.setPassword}
-        </Button>
         {error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{error}</p>}
       </form>
     </Shell>

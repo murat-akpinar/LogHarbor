@@ -327,6 +327,10 @@ carries the date they last came in, and shows the role the directory answered *a
 sign-in*. It has no Delete button, because there is nothing there to revoke — access is added
 and removed in the directory, and the row would come back on their next login anyway.
 
+Somebody signed in through the directory cannot change a password in LogHarbor: **Settings -> My
+account** says that it is changed in the directory, and the server refuses the request, also when a
+local account has the same username.
+
 Local accounts carry the same "last sign-in" column, which is empty until the first successful
 one. A rejected password stamps nothing.
 

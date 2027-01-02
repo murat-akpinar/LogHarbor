@@ -23,6 +23,7 @@ public sealed class AuthDisabledTests : IDisposable
 
         Assert.False(status.GetProperty("authRequired").GetBoolean());
         Assert.True(status.GetProperty("authenticated").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("source").ValueKind);
     }
 
     [Fact]

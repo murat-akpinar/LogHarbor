@@ -12,7 +12,7 @@ const authStatus: AuthStatus = {
   authenticated: true,
   username: 'admin',
   role: 'admin',
-  mustChangePassword: false, ldapEnabled: false,
+  mustChangePassword: false, ldapEnabled: false, source: 'local',
 }
 
 vi.mock('../api/settings', () => ({

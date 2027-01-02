@@ -46,7 +46,7 @@ public static partial class UserEndpoints
                 user.Role,
                 user.CreatedAt,
                 user.LastLoginAt,
-                source = "local",
+                source = AuthEndpoints.LocalSource,
             })
             .Concat(directory.Select(user => new
             {
@@ -55,7 +55,7 @@ public static partial class UserEndpoints
                 Role = user.LastRole,
                 CreatedAt = user.FirstSeenAt,
                 LastLoginAt = (string?)user.LastLoginAt,
-                source = "ldap",
+                source = AuthEndpoints.DirectorySource,
             }));
 
         return Results.Ok(users);

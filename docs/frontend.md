@@ -31,7 +31,7 @@ React 19 + TypeScript + Vite + Tailwind CSS. SPA served by the backend in produc
              edit, delete signals
 /settings    API key management, archive/retention settings, backup download
              (admin only), user management (admin only), directory sign-in
-             (LDAP, admin only), health status, sign out
+             (LDAP, admin only), health status, sign out, own password (?tab=account)
 
 The nav bar scrolls itself horizontally when eight links do not fit; the page below
 never scrolls sideways with it.
@@ -432,6 +432,20 @@ same placeholder, so filtering by it would select the redactions rather than any
 about the event. A property whose name the filter language cannot spell (`Order-Id`, `A
 = 1 or B`) has no filter action either (isFieldName in lib/filterChips.ts): written into
 a filter, the name would be read as a condition or refused.
+
+--- SETTINGS: MY ACCOUNT ---
+
+Settings -> My account (?tab=account, the last tab) is offered to every signed-in account while
+authentication is on. Which view it shows follows source of GET /api/auth/status: the password form for
+"local", one sentence for "ldap", neither for anything else. The form is components/PasswordForm.tsx, the same
+one the login gate shows for a seeded password. What the client can know (length, same as before, repeated
+wrongly, a 401 or a 429) it says itself in the reader's language.
+A 401 here means a wrong current password or a session that is gone. The client asks for the status after
+every 401, and its answer decides whether the login gate takes the form away.
+The passwords are in the form's own state and nowhere else: useChangePassword is not a mutation, because
+React Query keeps the variables of one in its cache.
+A sign-out waits for a change that is under way (same file): the answer to the change carries a new session
+cookie, which would sign the user back in. That covers one browser tab, not a sign-out in another.
 
 --- SETTINGS: DIRECTORY SERVERS ---
 

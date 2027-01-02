@@ -21,6 +21,10 @@ public static class AuthEndpoints
 
     public const string LdapMethod = "ldap";
 
+    /// <summary>Where a user came from, as the users list and the status name it.</summary>
+    public const string LocalSource = "local";
+    public const string DirectorySource = "ldap";
+
     private const int MaxLoggedUsernameLength = 64;
 
     private const int Ipv6NetworkBytes = 64 / 8;
@@ -51,6 +55,10 @@ public static class AuthEndpoints
                     ? context.User.FindFirstValue(ClaimTypes.Role)
                     : UserRole.Admin, // no accounts yet: everyone can do everything
                 mustChangePassword = AuthPolicy.MustChangePassword(context),
+                // whose password this is, so Settings offers a change only to a local account
+                source = enabled && authenticated
+                    ? AuthService.IsDirectorySession(context.User) ? DirectorySource : LocalSource
+                    : null,
                 // unauthenticated on purpose: the login page has to know whether to offer the
                 // directory tab before anyone has signed in, and "this server can talk to a
                 // directory" is not something an attacker learns anything from
@@ -255,6 +263,14 @@ public static class AuthEndpoints
         if (context.User.Identity?.IsAuthenticated != true || username is null)
         {
             return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Authentication required");
+        }
+        // the store knows accounts by name, and a local account may have the same one: with its
+        // password, this session would change somebody else's account and then become it
+        if (AuthService.IsDirectorySession(context.User))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status403Forbidden,
+                title: "Password is kept in the directory",
+                detail: "This session was signed in through the directory; change the password there.");
         }
         if (string.IsNullOrEmpty(request.CurrentPassword) || string.IsNullOrEmpty(request.NewPassword))
         {

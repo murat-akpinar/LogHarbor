@@ -193,6 +193,11 @@ Bu düğmeye bas: bir seviye derinde kalmış base DN'i ya da sizin domainde ba�
 bir grubu, aksi halde biri giriş yapmaya çalışana kadar göremezsin — ve o an gördüğün şey,
 sebebi yazmayan bir 401 olur. Ayrıntılar: [docs/ldap.md](ldap.md).
 
+**Hesabım** sekmesi, izleyiciler dahil giriş yapmış herkese açık. Yerel bir hesap kendi parolasını
+burada değiştirir: önce mevcut parola, sonra iki kez yenisi, en az 8 karakter. Bu, hesabın diğer
+oturumlarını kapatır, bu oturum açık kalır. Dizin ile giriş yapan bir hesap burada form görmez,
+çünkü parolası dizinde tutulur ve orada değiştirilir.
+
 ## Log gönder (`/send`)
 
 Veriyi içeri nasıl alacağını anlatan sayfa — manuel değil, bir seçim olarak. Üst çubuktan her

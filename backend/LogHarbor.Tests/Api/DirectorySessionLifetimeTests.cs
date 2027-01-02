@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using LogHarbor.Api.Endpoints;
 using LogHarbor.Core.Auth;
 using LogHarbor.Core.Storage;
@@ -176,6 +177,63 @@ public sealed class DirectorySessionLifetimeTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await SendAsync(HttpMethod.Get, "/api/signals", cookie: null)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/signals", alice)).StatusCode);
+    }
+
+    /// <summary>The name alone does not say whose password it is: the directory's alice and a local
+    /// alice are two people as far as LogHarbor knows.</summary>
+    [Fact]
+    public async Task ADirectorySession_CannotChangeThePasswordOfTheLocalAccountWithItsName()
+    {
+        const string localPassword = "password123";
+        await _factory.Services.GetRequiredService<IUserStore>()
+            .CreateAsync("alice", localPassword, UserRole.Viewer, mustChangePassword: false);
+        var directory = SessionCookie(await LoginAsync(new { username = "alice", password = "whatever", method = "ldap" }));
+
+        var refused = await SendAsync(HttpMethod.Post, "/api/auth/password", directory,
+            new { currentPassword = localPassword, newPassword = "another-password" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
+        // no new cookie: this stays the directory's session, with the role the directory gave it
+        Assert.False(refused.Headers.Contains("Set-Cookie"));
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(HttpMethod.Get, "/api/users", directory)).StatusCode);
+        await LoginAsync(new { username = "alice", password = localPassword });
+    }
+
+    /// <summary>A wrong password gets the same answer, or the endpoint would tell the two apart.</summary>
+    [Fact]
+    public async Task ADirectorySession_IsRefusedBeforeAnyPasswordIsChecked()
+    {
+        await _factory.Services.GetRequiredService<IUserStore>()
+            .CreateAsync("alice", "password123", UserRole.Viewer, mustChangePassword: false);
+        var directory = SessionCookie(await LoginAsync(new { username = "alice", password = "whatever", method = "ldap" }));
+
+        var refused = await SendAsync(HttpMethod.Post, "/api/auth/password", directory,
+            new { currentPassword = "not-the-password", newPassword = "another-password" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task Status_SaysWhereTheSessionCameFrom_AndNothingToAnAnonymousCaller()
+    {
+        // same name and role, so neither can be what the answer is taken from
+        await _factory.Services.GetRequiredService<IUserStore>()
+            .CreateAsync("alice", "password123", UserRole.Admin, mustChangePassword: false);
+        var directory = SessionCookie(await LoginAsync(new { username = "alice", password = "whatever", method = "ldap" }));
+        var local = SessionCookie(await LoginAsync(new { username = "alice", password = "password123" }));
+
+        Assert.Equal("ldap", await SourceAsync(directory));
+        Assert.Equal("local", await SourceAsync(local));
+        Assert.Null(await SourceAsync(cookie: null));
+
+        async Task<string?> SourceAsync(string? cookie)
+        {
+            var status = await (await SendAsync(HttpMethod.Get, "/api/auth/status", cookie))
+                .Content.ReadFromJsonAsync<JsonElement>();
+            Assert.True(status.TryGetProperty("source", out var source), "no source in the status");
+            return source.GetString();
+        }
     }
 
     private sealed class StubDirectory : ILdapAuthenticator

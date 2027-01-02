@@ -182,13 +182,18 @@ the free disk. On the instance this was written against: 25 MB/day, hot for 90 d
 396 days". That number being *past* the 365-day retention is the sign it is sized right — the
 time policy still governs, and the ceiling only ever engages if something abnormal happens.
 
-The last card, on the Access tab, is directory sign-in (LDAP / Active Directory): one to three servers, base DN, how the
+The last card on the Access tab is directory sign-in (LDAP / Active Directory): one to three servers, base DN, how the
 username becomes a bind, and the two groups that map to admin and viewer. Nothing secret is
 stored — LogHarbor binds as the person signing in — and a **Test** button asks the directory
 about one username and password and shows the groups it returned and the role they earn,
 without creating a session. With several servers it shows a result for each. Press it: a base DN one level too deep or a group spelled
 differently in your domain is otherwise invisible until someone tries to sign in, and then it
 is a 401 with no reason attached. Details in [docs/ldap.md](ldap.md).
+
+The **My account** tab is there for everybody who is signed in, viewers included. A local account
+changes its own password in it: the current one, then the new one twice, at least 8 characters.
+That signs out the account's other sessions and keeps this one. An account that signed in through
+the directory has no form here, because its password is kept and changed in the directory.
 
 ## Send logs (`/send`)
 

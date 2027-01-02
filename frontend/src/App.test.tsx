@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { onlineManager } from '@tanstack/react-query'
 import { api } from './api/client'
 import { getEvents, validateFilter } from './api/events'
-import { getAuthStatus, login } from './api/settings'
+import { changePassword, getAuthStatus, login, logout } from './api/settings'
 import { deleteSignal, getSignals } from './api/signals'
 import { getSummary } from './api/stats'
 import App from './App'
@@ -21,7 +21,7 @@ vi.mock('./api/settings', () => ({
     authenticated: true,
     username: 'admin',
     role: 'admin',
-    mustChangePassword: false, ldapEnabled: false,
+    mustChangePassword: false, ldapEnabled: false, source: 'local',
   })),
   login: vi.fn(),
   logout: vi.fn(),
@@ -30,6 +30,8 @@ vi.mock('./api/settings', () => ({
   getApiKeys: vi.fn(async () => []),
   getHealth: vi.fn(async () => ({ status: 'ok', eventCount: 1, dbSizeBytes: 0, freeDiskBytes: 0 })),
   revokeApiKey: vi.fn(),
+  BACKUP_URL: '/api/admin/backup',
+  checkBackup: vi.fn(),
 }))
 
 vi.mock('./api/stats', () => ({
@@ -116,7 +118,7 @@ beforeEach(() => {
     authenticated: true,
     username: 'admin',
     role: 'admin',
-    mustChangePassword: false, ldapEnabled: false,
+    mustChangePassword: false, ldapEnabled: false, source: 'local',
   })
 })
 
@@ -169,7 +171,7 @@ describe('App', () => {
       authenticated: false,
       username: null,
       role: null,
-      mustChangePassword: false, ldapEnabled: false,
+      mustChangePassword: false, ldapEnabled: false, source: null,
     })
 
     renderApp('/events')
@@ -184,7 +186,7 @@ describe('App', () => {
       authenticated: true,
       username: 'admin',
       role: 'admin',
-      mustChangePassword: true, ldapEnabled: false,
+      mustChangePassword: true, ldapEnabled: false, source: 'local',
     })
 
     renderApp('/')
@@ -199,7 +201,7 @@ describe('App', () => {
     username: null,
     role: null,
     mustChangePassword: false,
-    ldapEnabled,
+    ldapEnabled, source: null,
   })
 
   // the tab stays visible before a directory exists so the feature has a home, but it must not
@@ -266,7 +268,7 @@ describe('App', () => {
 describe('a session that ended while the page was open', () => {
   const SIGNED_OUT = {
     authRequired: true, authenticated: false, username: null, role: null,
-    mustChangePassword: false, ldapEnabled: false,
+    mustChangePassword: false, ldapEnabled: false, source: null,
   }
 
   // the real client against the server's real answer, so the error is the one a page really gets
@@ -417,7 +419,7 @@ describe('a server that does not say who is signed in', () => {
 
     vi.mocked(getAuthStatus).mockResolvedValue({
       authRequired: true, authenticated: true, username: 'admin', role: 'admin',
-      mustChangePassword: false, ldapEnabled: false,
+      mustChangePassword: false, ldapEnabled: false, source: 'local',
     })
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeDefined()
@@ -438,7 +440,7 @@ describe('a browser that reports being offline', () => {
   it('still sends a change', async () => {
     vi.mocked(getAuthStatus).mockResolvedValue({
       authRequired: true, authenticated: false, username: null, role: null,
-      mustChangePassword: false, ldapEnabled: false,
+      mustChangePassword: false, ldapEnabled: false, source: null,
     })
     onlineManager.setOnline(true) // the form loads first, so only the change is in question
     renderApp('/')
@@ -462,5 +464,174 @@ describe('a browser that reports being offline', () => {
     act(() => onlineManager.setOnline(true))
     await waitFor(() => expect(screen.queryByText('The server could not be reached.')).toBeNull())
     expect(getSignals).toHaveBeenCalledTimes(5)
+  })
+})
+
+describe('the own account in Settings', () => {
+  const status = (username: string, role: 'admin' | 'viewer', source: 'local' | 'ldap') => ({
+    authRequired: true, authenticated: true, username, role, source, mustChangePassword: false, ldapEnabled: true,
+  })
+  const SIGNED_OUT = {
+    authRequired: true, authenticated: false, username: null, role: null, source: null,
+    mustChangePassword: false, ldapEnabled: true,
+  }
+  const LABELS = ['Current password', 'New password', 'Confirm new password']
+  const typed = () => LABELS.map((label) => screen.getByLabelText<HTMLInputElement>(label).value)
+  const type = (...values: string[]) => values.forEach((value, index) =>
+    fireEvent.change(screen.getByLabelText(LABELS[index]), { target: { value } }))
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+  /** The real client against a refusal of the server. */
+  function refuse(code: number, title: string) {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ title, status: code }), { status: code })))
+    vi.mocked(changePassword).mockImplementation((currentPassword, newPassword) =>
+      api.post('/api/auth/password', { currentPassword, newPassword }))
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(['admin', 'viewer'] as const)('lets a local %s change the password, and says what that ended', async (role) => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', role, 'local'))
+    renderApp('/settings')
+    await screen.findByRole('tab', { name: 'Server' })
+    const last = screen.getAllByRole('tab').at(-1)!
+    expect(last.textContent).toBe('My account')
+    fireEvent.click(last)
+    expect(window.location.search).toBe('?tab=account')
+    expect(LABELS.map((label) => screen.getByLabelText<HTMLInputElement>(label).autocomplete))
+      .toEqual(['current-password', 'new-password', 'new-password'])
+
+    type('old-secret', 'new-secret', 'new-secret')
+    press('Change password')
+
+    expect(await screen.findByText('Password changed. The other sessions of this account were signed out.')).toBeDefined()
+    expect(changePassword).toHaveBeenCalledWith('old-secret', 'new-secret')
+    expect(typed()).toEqual(['', '', ''])
+    expect(window.location.search).toBe('?tab=account')
+  })
+
+  it('shows a directory account where its password is, and no form', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'admin', 'ldap'))
+    renderApp('/settings?tab=account')
+
+    expect(await screen.findByText('Your password is kept in the directory and is changed there.')).toBeDefined()
+    expect(screen.queryByLabelText('New password')).toBeNull()
+  })
+
+  it('shows neither for a source it does not know', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'admin', 'kerberos' as 'ldap'))
+    renderApp('/settings?tab=account')
+
+    await screen.findByRole('tab', { name: 'My account', selected: true })
+    expect(screen.queryByLabelText('New password')).toBeNull()
+    expect(screen.queryByText(/kept in the directory/)).toBeNull()
+  })
+
+  it('is not offered while authentication is off', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue({
+      ...status('', 'admin', 'local'), authRequired: false, username: null, source: null,
+    })
+    renderApp('/settings?tab=account')
+
+    await screen.findByRole('tab', { name: 'Server', selected: true })
+    expect(screen.queryByRole('tab', { name: 'My account' })).toBeNull()
+  })
+
+  it('keeps somebody with a wrong current password signed in and on the form', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'local'))
+    refuse(401, 'Invalid credentials')
+    renderApp('/settings?tab=account')
+    await screen.findByLabelText('Current password')
+    type('wrong-one', 'new-secret', 'new-secret')
+    press('Change password')
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The current password is not correct.')
+    // the client asks who is signed in after every 401; the answer must not take the form away
+    await waitFor(() => expect(vi.mocked(getAuthStatus).mock.calls.length).toBeGreaterThan(1))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(typed()).toEqual(['wrong-one', 'new-secret', 'new-secret'])
+    expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull()
+  })
+
+  // somebody signed in through the directory in another tab, under the same name
+  it('turns into the directory sentence when the server says the session is one', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'local'))
+    refuse(403, 'Password is kept in the directory')
+    renderApp('/settings?tab=account')
+    await screen.findByLabelText('Current password')
+    type('old-secret', 'new-secret', 'new-secret')
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'ldap'))
+    press('Change password')
+
+    expect(await screen.findByText('Your password is kept in the directory and is changed there.')).toBeDefined()
+    expect(screen.queryByLabelText('New password')).toBeNull()
+  })
+
+  it('forgets what was typed when the tab is left', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'local'))
+    renderApp('/settings?tab=account')
+    await screen.findByLabelText('Current password')
+    type('old-secret', 'new-secret', 'new-secret')
+    fireEvent.click(screen.getByRole('tab', { name: 'Server' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'My account' }))
+
+    expect(typed()).toEqual(['', '', ''])
+  })
+
+  it('forgets what was typed at a sign-out, also for the same account', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'local'))
+    renderApp('/settings?tab=account')
+    await screen.findByLabelText('Current password')
+    type('old-secret', 'new-secret', 'new-secret')
+    vi.mocked(getAuthStatus).mockResolvedValue(SIGNED_OUT)
+    vi.mocked(logout).mockResolvedValue(undefined)
+    // the bar has one on every page, Settings has its own
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0])
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'murat' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'old-secret' } })
+    vi.mocked(login).mockImplementation(async () => {
+      vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'local'))
+      return { authenticated: true, username: 'murat', role: 'viewer', mustChangePassword: false }
+    })
+    press('Sign in →')
+
+    await screen.findByLabelText('Current password')
+    expect(typed()).toEqual(['', '', ''])
+  })
+
+  // the answer to a change carries a new session cookie: after the sign-out it would undo it
+  it.each(['succeeds', 'fails'])('signs out only after a change under way is answered, when it %s', async (outcome) => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'local'))
+    vi.mocked(logout).mockReset().mockResolvedValue(undefined)
+    let answer = () => {}
+    vi.mocked(changePassword).mockImplementation(() => new Promise((resolve, reject) => {
+      answer = () => (outcome === 'succeeds' ? resolve() : reject(new Error('Server error')))
+    }))
+    renderApp('/settings?tab=account')
+    await screen.findByLabelText('Current password')
+    type('old-secret', 'new-secret', 'new-secret')
+    press('Change password')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sign out' })[0])
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(logout).not.toHaveBeenCalled()
+
+    answer()
+    await waitFor(() => expect(logout).toHaveBeenCalledOnce())
+  })
+
+  // the cookie is shared: another tab signed somebody else in, and a 401 here is what shows it
+  it('forgets what was typed when another account takes over', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue(status('murat', 'viewer', 'local'))
+    refuse(401, 'Invalid credentials')
+    renderApp('/settings?tab=account')
+    await screen.findByLabelText('Current password')
+    type('old-secret', 'new-secret', 'new-secret')
+    vi.mocked(getAuthStatus).mockResolvedValue(status('ayse', 'viewer', 'local'))
+    press('Change password')
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    fireEvent.click(await screen.findByRole('link', { name: /Settings/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: 'My account' }))
+
+    expect(typed()).toEqual(['', '', ''])
   })
 })

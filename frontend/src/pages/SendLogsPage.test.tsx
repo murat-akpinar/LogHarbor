@@ -25,7 +25,7 @@ let authStatus: AuthStatus = {
   username: 'admin',
   role: 'admin',
   mustChangePassword: false,
-  ldapEnabled: false,
+  ldapEnabled: false, source: 'local',
 }
 
 vi.mock('../api/settings', () => ({

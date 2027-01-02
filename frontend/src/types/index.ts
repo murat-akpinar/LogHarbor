@@ -343,6 +343,9 @@ export interface CreatedApiKey extends Omit<ApiKey, 'isActive'> {
 
 export type UserRole = 'admin' | 'viewer'
 
+/** Where an account lives: the local user table, or the directory. */
+export type UserSource = 'local' | 'ldap'
+
 export interface AuthStatus {
   authRequired: boolean
   authenticated: boolean
@@ -357,6 +360,8 @@ export interface AuthStatus {
   mustChangePassword: boolean
   /** Whether an admin has configured a directory, so the login page knows to offer the choice. */
   ldapEnabled: boolean
+  /** Whose password the session was opened with. Null when nobody is signed in or auth is off. */
+  source: UserSource | null
 }
 
 /** How a sign-in is authenticated: the local user table, or the configured directory. */
@@ -427,7 +432,7 @@ export interface User {
   /** Created, for a local account; first signed in, for a directory one. */
   createdAt: string
   lastLoginAt: string | null
-  source: 'local' | 'ldap'
+  source: UserSource
 }
 
 export type AlertPayloadFormat = 'generic' | 'slack' | 'discord'

@@ -23,6 +23,9 @@ public sealed class AuthService
     /// table. Local ids start at 1, so it can never collide with a real account.</summary>
     public const string DirectoryPrincipalId = "0";
 
+    public static bool IsDirectorySession(ClaimsPrincipal principal) =>
+        principal.FindFirstValue(ClaimTypes.NameIdentifier) == DirectoryPrincipalId;
+
     private readonly IUserStore _users;
     private readonly ISettingsStore _settings;
 
@@ -83,7 +86,7 @@ public sealed class AuthService
         // request after the one that logged them in. Their membership was checked at login and is
         // re-checked at the next one, so what is left to ask is whether the directory still decides
         // who gets in at all: with LDAP turned off, nobody could sign in this way again.
-        if (principal.FindFirstValue(ClaimTypes.NameIdentifier) == DirectoryPrincipalId)
+        if (IsDirectorySession(principal))
         {
             var directory = facts.Directory ??= await _settings.GetLdapSettingsAsync(cancellationToken);
             return directory.Enabled && principal.FindFirstValue(SessionStampClaim) == directory.SessionStamp;

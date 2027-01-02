@@ -16,8 +16,13 @@ class RefusedError extends Error {}
 /** The session is gone: it ran out, or the account or its password changed. */
 export class UnauthorizedError extends RefusedError {}
 
+/** Too many for now. It passes by itself, so asking again is fine. */
+export class RateLimitedError extends Error {}
+
+const TOO_MANY_REQUESTS = 429
+
 /** The two refusals that pass by themselves: too slow this time, too many for now. */
-const PASSING_REFUSALS = [408, 429]
+const PASSING_REFUSALS = [408, TOO_MANY_REQUESTS]
 
 const AUTH_STATUS = '/api/auth/status'
 let sessionEnded = () => {}
@@ -89,7 +94,9 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     if (response.status !== 401) {
       const isRefusal = response.status < 500 && !PASSING_REFUSALS.includes(response.status)
       // the answer travels along: /healthz says what is wrong in fields of its own
-      throw isRefusal ? new RefusedError(message, { cause: problem }) : new Error(message, { cause: problem })
+      if (isRefusal) throw new RefusedError(message, { cause: problem })
+      const Passing = response.status === TOO_MANY_REQUESTS ? RateLimitedError : Error
+      throw new Passing(message, { cause: problem })
     }
     // not for the question itself: refused, it would be asked again without end
     if (path !== AUTH_STATUS) sessionEnded()
