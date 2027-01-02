@@ -24,7 +24,12 @@ import { LanguageProvider } from './i18n'
 // reader had been on seconds earlier — work the answer to which had not changed yet.
 function makeQueryClient() {
   return new QueryClient({
-    defaultOptions: { queries: { staleTime: 10_000, retry: shouldRetry } },
+    defaultOptions: {
+      // "always": a browser without internet still reaches a server on the local network. That mode
+      // turns refetchOnReconnect off, and an error should still go by itself when the network is back
+      queries: { staleTime: 10_000, retry: shouldRetry, networkMode: 'always', refetchOnReconnect: true },
+      mutations: { networkMode: 'always' },
+    },
   })
 }
 

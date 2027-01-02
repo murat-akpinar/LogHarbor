@@ -26,6 +26,8 @@ export const en = {
     retry: 'Try again',
     notLoaded: 'Not loaded',
     requestTimedOut: (seconds: number) => `No answer from the server in ${seconds} seconds.`,
+    serverUnreachable: 'The server could not be reached.',
+    requestFailed: (status: number) => `Request failed: ${status}`,
   },
   onboarding: {
     title: 'Send your first log',
@@ -668,6 +670,9 @@ export const en = {
     status: 'Status',
     events: 'Events',
     dbSize: 'Database size',
+    healthNotWritable: 'The server cannot write to its database.',
+    healthDiskFull: 'The disk is too full to store new events.',
+    healthWriteFailed: 'The server recently failed to store events.',
     apiKeys: 'API keys',
     redaction: 'Redaction',
     redactionHint:
@@ -680,6 +685,7 @@ export const en = {
     redactionAddLabel: 'Property name to redact',
     redactionPlaceholder: 'password',
     redactionSuggestions: 'Common ones:',
+    redactionListed: (name: string) => `Already on the list: ${name}`,
     redactionRemove: (name: string) => `Stop redacting ${name}`,
     redactionLimits:
       'Applies to events arriving from now on — it cannot clean what is already stored. It reads '

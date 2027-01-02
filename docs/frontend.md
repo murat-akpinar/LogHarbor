@@ -391,7 +391,8 @@ is its own object, added on purpose and removable on sight. The usual names are
 offered as one-click suggestions, nothing is saved until Save (typing must not
 start deleting data), and a viewer sees the list without the controls. A name typed with
 İ is listed with a plain i, and one that differs from a listed name only in case or in the
-form of an i is not added: the server matches them as one.
+form of an i is not added: the server matches them as one. The card then names the entry that is
+already there and keeps what was typed.
 The card keeps only the names added and removed. Save reads the list again and applies
 them to it, so a name another admin added meanwhile stays; if that read fails, nothing
 is sent.
@@ -865,12 +866,19 @@ not look like a failed change; the token of a new API key never goes into that l
 after the account has changed is not put into the cache, neither there nor in the directory settings: the
 next account may not be allowed to see it. The health card asks every 30 s while the tab is visible. It
 keeps its last numbers under the error; its status stays while a poll is on its way, and turns into a dash
-when the poll fails or the last answer is over a minute old. A failed sign-out is an alert(), since its button
+when the poll fails or the last answer is over a minute old. A 503 of /healthz is shown as what its
+fields say is wrong (healthReason in SettingsPage.tsx). A failed sign-out is an alert(), since its button
 has no room for a message.
 
 The reason shown is the server's or a proxy's own text. It is cleaned of control and direction
 characters and cut to 1000 (visibleReason in lib/visibleText.ts) where it enters: api/client.ts for
 every request, hooks/useLiveTail.ts for the live tail. What shows an error does not clean it again.
+Where there is no such text, api/client.ts writes its own in the reader's language: no connection, no
+answer in 30 seconds, or the bare status.
+
+Requests are sent and retried also while the browser reports being offline (`networkMode` in App.tsx):
+the server is usually on the local network, which that report says nothing about. Going back online still
+reads again what is old or failed.
 
 --- NUMBERS ---
 

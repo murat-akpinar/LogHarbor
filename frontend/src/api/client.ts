@@ -50,6 +50,12 @@ function problemMessage(problem: ProblemDetails | null): string {
   return visibleReason(problem?.detail) || visibleReason([...reasons].join(' ')) || visibleReason(problem?.title)
 }
 
+/** No component is at hand to ask for the language; this reads the choice they all follow. */
+const messages = () => (detectLang() === 'tr' ? tr : en).common
+
+/** A browser says it in English and each in its own words. */
+const unreachable = (cause: unknown) => new Error(messages().serverUnreachable, { cause })
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   // covers reading the body too: the signal stays attached to the response
   const signal = AbortSignal.timeout(TIMEOUT_SECONDS * 1000)
@@ -57,9 +63,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     return await send<T>(path, { ...init, signal })
   } catch (error) {
     if (!signal.aborted) throw error
-    // no component is at hand to ask for the language; this reads the choice they all follow
-    const messages = detectLang() === 'tr' ? tr : en
-    throw new RequestTimeoutError(messages.common.requestTimedOut(TIMEOUT_SECONDS), { cause: error })
+    throw new RequestTimeoutError(messages().requestTimedOut(TIMEOUT_SECONDS), { cause: error })
   }
 }
 
@@ -67,13 +71,16 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init.headers },
+  }).catch((cause: unknown) => {
+    throw unreachable(cause)
   })
   if (!response.ok) {
     const problem: ProblemDetails | null = await response.json().catch(() => null)
-    const message = problemMessage(problem) || `Request failed: ${response.status}`
+    const message = problemMessage(problem) || messages().requestFailed(response.status)
     if (response.status !== 401) {
       const isRefusal = response.status < 500 && !PASSING_REFUSALS.includes(response.status)
-      throw isRefusal ? new RefusedError(message) : new Error(message)
+      // the answer travels along: /healthz says what is wrong in fields of its own
+      throw isRefusal ? new RefusedError(message) : new Error(message, { cause: problem })
     }
     // not for the question itself: refused, it would be asked again without end
     if (path !== AUTH_STATUS) sessionEnded()
@@ -83,6 +90,8 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
     return undefined as T
   }
   return response.json().catch((cause: Error) => {
+    // the connection was lost halfway; what cannot be parsed is a SyntaxError
+    if (cause instanceof TypeError) throw unreachable(cause)
     // a browser quotes the body it could not parse
     throw new Error(visibleReason(cause.message), { cause })
   }) as Promise<T>

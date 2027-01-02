@@ -64,10 +64,34 @@ it('says so in the language of the page', async () => {
   expect(await failure).toMatchObject({ message: 'Sunucu 30 saniye içinde yanıt vermedi.' })
 })
 
-it('leaves other failures as they are', async () => {
-  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
-  expect(await failureOf(api.get('/api/events'))).toMatchObject({ message: 'Failed to fetch' })
+// the browser's own text for it is English in every browser, and different in each
+it.each([
+  ['en', 'The server could not be reached.'],
+  ['tr', 'Sunucuya ulaşılamadı.'],
+])('says in the language of the page (%s) that the server could not be reached', async (lang, message) => {
+  localStorage.setItem('logharbor-lang', lang)
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('NetworkError when attempting to fetch resource.') }))
+  const failure = await failureOf(api.post('/api/signals', {}))
 
+  expect(failure).toMatchObject({ message })
+  expect(shouldRetry(0, failure as Error)).toBe(true)
+})
+
+it('says the same when the connection drops in the middle of an answer', async () => {
+  const body = new ReadableStream({ start: (stream) => stream.error(new TypeError('network error')) })
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(body)))
+
+  expect(await failureOf(api.get('/api/events'))).toMatchObject({ message: 'The server could not be reached.' })
+})
+
+it('gives the status in the language of the page when the answer holds no reason', async () => {
+  localStorage.setItem('logharbor-lang', 'tr')
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{"status":"degraded"}', { status: 503 })))
+
+  expect(await failureOf(api.get('/healthz'))).toMatchObject({ message: 'İstek başarısız oldu: 503' })
+})
+
+it('leaves other failures as they are', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{"detail":"Bad filter"}', { status: 400 })))
   expect(await failureOf(api.get('/api/events'))).toMatchObject({ message: 'Bad filter' })
 })

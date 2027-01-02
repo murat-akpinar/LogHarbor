@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { onlineManager } from '@tanstack/react-query'
 import { api } from './api/client'
 import { getEvents, validateFilter } from './api/events'
 import { getAuthStatus, login } from './api/settings'
@@ -420,5 +421,46 @@ describe('a server that does not say who is signed in', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeDefined()
+  })
+})
+
+// the server is usually on the local network, which a browser without internet still reaches
+describe('a browser that reports being offline', () => {
+  beforeEach(() => onlineManager.setOnline(false))
+  afterEach(() => onlineManager.setOnline(true))
+
+  it('still loads the page', async () => {
+    renderApp('/')
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeDefined()
+    await waitFor(() => expect(getSummary).toHaveBeenCalled())
+  })
+
+  it('still sends a change', async () => {
+    vi.mocked(getAuthStatus).mockResolvedValue({
+      authRequired: true, authenticated: false, username: null, role: null,
+      mustChangePassword: false, ldapEnabled: false,
+    })
+    onlineManager.setOnline(true) // the form loads first, so only the change is in question
+    renderApp('/')
+    fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'murat' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } })
+    onlineManager.setOnline(false)
+    fireEvent.click(screen.getByRole('button', { name: /Sign in/ }))
+    await waitFor(() => expect(login).toHaveBeenCalled())
+  })
+
+  it('retries, then says what went wrong, and asks again once back online', async () => {
+    vi.mocked(getSignals).mockRejectedValue(new Error('The server could not be reached.'))
+    onlineManager.setOnline(true)
+    renderApp('/alerts?tab=signals')
+    await waitFor(() => expect(getSignals).toHaveBeenCalledTimes(1))
+    onlineManager.setOnline(false)
+    expect(await screen.findByText('The server could not be reached.', {}, { timeout: 12_000 })).toBeDefined()
+    expect(getSignals).toHaveBeenCalledTimes(4)
+
+    vi.mocked(getSignals).mockResolvedValue([])
+    act(() => onlineManager.setOnline(true))
+    await waitFor(() => expect(screen.queryByText('The server could not be reached.')).toBeNull())
+    expect(getSignals).toHaveBeenCalledTimes(5)
   })
 })

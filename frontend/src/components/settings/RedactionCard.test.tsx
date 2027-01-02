@@ -398,3 +398,38 @@ it('keeps a name added back during a second save when an old list is read meanwh
   expect(screen.queryByText('password')).not.toBeNull()
   expect(saveButton().disabled).toBe(false)
 })
+
+function addName(name: string) {
+  const input = screen.getByLabelText<HTMLInputElement>('Property name to redact')
+  fireEvent.change(input, { target: { value: name } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  return input
+}
+
+it('says which entry already covers a name, and keeps what was typed', async () => {
+  vi.mocked(getRedactionSettings).mockResolvedValue({ properties: ['ap\u0131_key\u202e'], enabled: true })
+  renderCard()
+  await screen.findByText(/^ap\u0131_key/)
+  const input = addName(' API_KEY\u202e ')
+
+  expect(screen.getByRole('alert').textContent).toBe('Already on the list: ap\u0131_key')
+  expect(input.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id)
+  expect(input.value).toBe(' API_KEY\u202e ')
+})
+
+it('takes the message away once the name is changed, or its entry removed', async () => {
+  renderCard()
+  await screen.findByText('password')
+  const input = addName('PASSWORD')
+  expect(screen.getByRole('alert').textContent).toBe('Already on the list: password')
+  fireEvent.change(input, { target: { value: 'PASSWORD2' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  // typing it again is not yet asking for it
+  fireEvent.change(input, { target: { value: 'PASSWORD' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  addName('PASSWORD')
+  expect(screen.getByRole('alert')).toBeDefined()
+  fireEvent.click(screen.getByRole('button', { name: 'Stop redacting password' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+})

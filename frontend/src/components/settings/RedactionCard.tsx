@@ -3,12 +3,14 @@ import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRedactionSettings, saveRedactionSettings } from '../../api/settings'
 import { useIsAdmin } from '../../hooks/useAuth'
+import { visibleLine } from '../../lib/visibleText'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { EmptyState, ErrorState, Skeleton } from '../ui/States'
 import { useI18n } from '../../i18n'
 
 const REDACTION_KEY = ['redaction-settings']
+const LISTED_ID = 'redaction-listed'
 
 /** The names worth offering: what a middleware, an auth library or a form actually calls the
  *  fields nobody wants stored. One click each, and nothing is saved until Save. */
@@ -52,10 +54,12 @@ export function RedactionCard() {
   // until a newer one is read
   const [unknownSince, setUnknownSince] = useState<number | null>(null)
   const [entry, setEntry] = useState('')
+  const [isRefused, setIsRefused] = useState(false)
 
   const saved = settings.data?.properties ?? []
   const names = applyEdits(saved, edits)
-  const isListed = (name: string) => names.some((listed) => fold(listed) === fold(name))
+  const findListed = (name: string) => names.find((listed) => fold(listed) === fold(name))
+  const blocking = isRefused ? findListed(entry.trim()) : undefined
   const dirty = edits.size > 0
 
   const save = useMutation({
@@ -99,7 +103,11 @@ export function RedactionCard() {
 
   function add(name: string) {
     const next = name.trim().toLowerCase().replaceAll('i\u0307', 'i')
-    if (next.length === 0 || isListed(next)) return
+    if (next.length === 0) return
+    if (findListed(next) !== undefined) {
+      setIsRefused(true)
+      return
+    }
     edit(next, true)
     setEntry('')
   }
@@ -151,7 +159,12 @@ export function RedactionCard() {
           <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
             <Input
               value={entry}
-              onChange={(event) => setEntry(event.target.value)}
+              onChange={(event) => {
+                setEntry(event.target.value)
+                setIsRefused(false)
+              }}
+              aria-invalid={blocking !== undefined}
+              aria-describedby={blocking === undefined ? undefined : LISTED_ID}
               aria-label={t.settings.redactionAddLabel}
               placeholder={t.settings.redactionPlaceholder}
               className="w-56 font-mono text-sm"
@@ -167,11 +180,16 @@ export function RedactionCard() {
             >
               {save.isPending ? t.login.saving : t.common.save}
             </Button>
+            {blocking !== undefined && (
+              <p id={LISTED_ID} role="alert" className="min-w-0 text-xs wrap-anywhere text-level-error">
+                {t.settings.redactionListed(visibleLine(blocking))}
+              </p>
+            )}
           </form>
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs text-fg-subtle">{t.settings.redactionSuggestions}</span>
-            {SUGGESTIONS.filter((name) => !isListed(name)).map((name) => (
+            {SUGGESTIONS.filter((name) => findListed(name) === undefined).map((name) => (
               <button
                 key={name}
                 type="button"

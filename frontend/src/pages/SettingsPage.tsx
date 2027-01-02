@@ -38,6 +38,7 @@ import { RedactionCard } from '../components/settings/RedactionCard'
 import { Input } from '../components/ui/Input'
 import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n'
+import type { Messages } from '../i18n/en'
 
 const API_KEYS_KEY = ['apikeys']
 const ARCHIVE_SETTINGS_KEY = ['archive-settings']
@@ -50,6 +51,18 @@ const HEALTH_MAX_AGE_MS = HEALTH_POLL_MS + 31_000
 const TH_CLASS = 'pb-2 font-medium'
 const TD_CLASS = 'py-2 text-fg'
 
+/** What a 503 of /healthz says is wrong (HealthEndpoints.cs); empty when it does not say. */
+function healthReason({ cause }: Error, t: Messages): string {
+  const found = (cause ?? {}) as { writable?: unknown; roomForABatch?: unknown; lastWriteFailure?: unknown }
+  const reasons = [
+    found.writable === false && t.settings.healthNotWritable,
+    found.roomForABatch === false && t.settings.healthDiskFull,
+  ].filter(Boolean)
+  // may be an old failure, so it is the reason only when there is no other
+  if (reasons.length === 0 && found.lastWriteFailure) return t.settings.healthWriteFailed
+  return reasons.join(' ')
+}
+
 function HealthCard() {
   const { t, lang } = useI18n()
   const { data: health, error, refetch, fetchStatus, failureCount, dataUpdatedAt } = useHealth(HEALTH_POLL_MS)
@@ -60,7 +73,7 @@ function HealthCard() {
 
   return (
     <div className="flex flex-col gap-3">
-      {error && <ErrorState message={error.message} onRetry={() => void refetch()} />}
+      {error && <ErrorState message={healthReason(error, t) || error.message} onRetry={() => void refetch()} />}
       <KeyValueList
         items={[
           { label: t.settings.status, value: (isCurrent && health?.status) || '—' },

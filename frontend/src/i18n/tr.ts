@@ -28,6 +28,8 @@ export const tr: Messages = {
     retry: 'Yeniden dene',
     notLoaded: 'Yüklenemedi',
     requestTimedOut: (seconds: number) => `Sunucu ${seconds} saniye içinde yanıt vermedi.`,
+    serverUnreachable: 'Sunucuya ulaşılamadı.',
+    requestFailed: (status: number) => `İstek başarısız oldu: ${status}`,
   },
   onboarding: {
     title: 'İlk logunu gönder',
@@ -656,6 +658,9 @@ export const tr: Messages = {
     status: 'Durum',
     events: 'Olaylar',
     dbSize: 'Veritabanı boyutu',
+    healthNotWritable: 'Sunucu veritabanına yazamıyor.',
+    healthDiskFull: 'Diskte yeni eventleri saklayacak yer kalmadı.',
+    healthWriteFailed: 'Sunucu kısa süre önce eventleri saklayamadı.',
     apiKeys: 'API anahtarları',
     redaction: 'Maskeleme',
     redactionHint:
@@ -668,6 +673,7 @@ export const tr: Messages = {
     redactionAddLabel: 'Maskelenecek property adı',
     redactionPlaceholder: 'password',
     redactionSuggestions: 'Sık kullanılanlar:',
+    redactionListed: (name: string) => `Zaten listede: ${name}`,
     redactionRemove: (name: string) => `${name} maskelemesini kaldır`,
     redactionLimits:
       'Bundan sonra gelen olaylar için geçerlidir; hâlihazırda kayıtlı olanı temizlemez. Property '

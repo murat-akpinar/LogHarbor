@@ -1157,3 +1157,24 @@ it('does not show an old "ok" while it asks again', async () => {
   expect(isShown('ok')).toBe(false)
   expect(isShown('5')).toBe(true)
 })
+
+// what HealthEndpoints.cs sends with a 503; signed out it is the status alone
+it.each([
+  ['a database it cannot write to', { writable: false }, 'The server cannot write to its database.'],
+  ['a full disk', { roomForABatch: false }, 'The disk is too full to store new events.'],
+  ['both', { writable: false, roomForABatch: false },
+    'The server cannot write to its database. The disk is too full to store new events.'],
+  ['a write that failed', { lastWriteFailure: '2027-01-02T09:59:00.000Z' },
+    'The server recently failed to store events.'],
+  ['nothing more', { writable: undefined, roomForABatch: undefined }, 'Request failed: 503'],
+])('says on the health card why the server is not healthy: %s', async (_, found, reason) => {
+  const health = {
+    status: 'degraded', writable: true, roomForABatch: true, lastWriteFailure: null,
+    eventCount: 5, dbSizeBytes: 1, freeDiskBytes: 1, ...found,
+  }
+  answer = answerAllButPath(HEALTH_PATH, async () => Response.json(health, { status: 503 }))
+  renderPage(SettingsPage, '/settings')
+  await pass(9) // three retries take seven
+  expect(isShown(reason)).toBe(true)
+  expect(isShown('ok')).toBe(false)
+})
