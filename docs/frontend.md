@@ -87,7 +87,9 @@ frontend/src/
                 answers or the reader picks another filter or window; a rolling window is a new query
                 every 10 seconds, and the error would leave with the old one (useStandingError). On the
                 stats pages it takes the place of the numbers once the retries are over or the window
-                moves on, so old numbers do not pass for current ones (useStatsQuery in useStats). The
+                moves on, so old numbers do not pass for current ones (useStatsQuery in useStats). Another
+                filter or window, pausing included, then starts from a skeleton: numbers of the one before
+                fill in only if nothing has failed since the last answer. The
                 last calls of a query and the latest occurrence of an exception do the same (useLatestEvents).
                 A row's sparkline says "Not loaded" in the space of its bars, with the reason in its title
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)

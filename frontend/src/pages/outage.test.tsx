@@ -378,6 +378,109 @@ it('keeps the error of a request that was on its way when the window was paused'
   expect(await secondsWithout(isSaid)).toBe(0)
 })
 
+const pressLive = () => fireEvent.click(screen.getByRole('button', { name: /live/i }))
+
+// Pausing asks a new question, and the server has not answered since the old numbers.
+it.each<[string, Answer]>([
+  ['refuses', refuse],
+  ['never answers', neverAnswer],
+])('does not put old numbers back when the window is paused while the server %s', async (_, failing) => {
+  answer = answerWithUser('alice')
+  renderPage(UsersPage)
+  await pass(5)
+  answer = refuse
+  await pass(14) // the window moves after five, and its retries take seven
+  expect(isShown(SERVER_DOWN)).toBe(true)
+  answer = failing
+  await pass(3) // the window at 20 s is on its way
+  pressLive()
+  const reason = failing === refuse ? SERVER_DOWN : TIMED_OUT
+  expect(await secondsWithout(() => !isShown('alice') && (isLoadingShown() || isShown(reason)))).toBe(0)
+  expect(isShown(reason)).toBe(true)
+
+  answer = answerWithUser('bob')
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown('bob')).toBe(true)
+})
+
+it('drops old numbers when a request from before the pause times out', async () => {
+  answer = answerWithUser('alice')
+  renderPage(UsersPage)
+  await pass(5)
+  answer = neverAnswer // the window at 10 s gives up at 40 s, the one held by the pause at 60 s
+  await pass(34)
+  pressLive()
+  expect(isShown('alice')).toBe(true)
+  await pass(3)
+  expect(isShown('alice')).toBe(false)
+  expect(isLoadingShown()).toBe(true)
+})
+
+it('keeps the numbers when the window is paused during a failure that a retry makes good', async () => {
+  answer = answerWithUser('alice')
+  renderPage(UsersPage)
+  await pass(9)
+  answer = refuse
+  await pass(3)
+  pressLive()
+  const isUntouched = () => isShown('alice') && !isLoadingShown() && !isShown(SERVER_DOWN)
+  expect(isUntouched()).toBe(true)
+  await pass(2)
+  expect(isUntouched()).toBe(true)
+  answer = answerWithUser('alice')
+  expect(await secondsWithout(isUntouched)).toBe(0)
+})
+
+/** The routes of every status come from `all`; those of 5xx always come. */
+const answerWithRoutes = (all: Answer): Answer => (url, signal) => {
+  const isRoutes = (asked: URL) => asked.pathname.endsWith('/operations')
+  const isNarrowed = new URL(url, 'http://localhost').searchParams.has('filter')
+  return answerAllBut(isRoutes, isNarrowed ? answerWithRoute('/only-5xx') : all)(url, signal)
+}
+const answerWithRoute = (route: string): Answer => async () =>
+  Response.json({
+    operations: [{ template: route, route, method: null, folded: false, total: 9, errorCount: 9, p95ElapsedMs: 5, trend: [] }],
+  })
+const press5xx = () => fireEvent.click(screen.getByRole('button', { name: /5xx/ }))
+
+it('does not show the 5xx routes as all routes after the request for all of them timed out', async () => {
+  answer = answerWithRoutes(neverAnswer)
+  renderPage(PerformancePage, '/performance')
+  pressLive() // the window stands still, so switching back asks the same request
+  await pass(2)
+  press5xx()
+  await pass(2)
+  expect(isShown('/only-5xx')).toBe(true)
+  press5xx()
+  await pass(28)
+  expect(isShown(TIMED_OUT)).toBe(true)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await secondsWithout(() => isShown(TIMED_OUT) && !isShown('/only-5xx'))).toBe(0)
+
+  answer = answerWithRoutes(answerWithRoute('/every-route'))
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown('/every-route')).toBe(true)
+  expect(isShown(TIMED_OUT)).toBe(false)
+})
+
+it('does not show the 5xx routes as all routes when the reader returns to a request that failed', async () => {
+  answer = answerWithRoutes(refuse)
+  renderPage(PerformancePage, '/performance')
+  pressLive()
+  await pass(9)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+  press5xx()
+  await pass(2)
+  expect(isShown('/only-5xx')).toBe(true)
+
+  press5xx()
+  expect(await secondsWithout(() => !isShown('/only-5xx') && (isLoadingShown() || isShown(SERVER_DOWN)))).toBe(0)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+})
+
 const SIGNAL = { id: 4, title: 'Slow orders', filter: "Service = 'orders'" }
 const SEGMENT = {
   day: '2026-12-01', filePath: '2026-12-01.br', eventCount: 7, sizeBytes: 100, uncompressedBytes: 900,
