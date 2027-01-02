@@ -393,6 +393,9 @@ start deleting data), and a viewer sees the list without the controls. A name ty
 İ is listed with a plain i, and one that differs from a listed name only in case or in the
 form of an i is not added: the server matches them as one. The card then names the entry that is
 already there and keeps what was typed.
+Characters in a listed name that nobody sees, and unusual spaces, are spelled out (`pass\u200bword`,
+spellOutName in lib/visibleText.ts, the same set as on the server): dropped, the entry would read as a name it does not match. The server refuses a
+list with such a name, and the card shows its message.
 The card keeps only the names added and removed. Save reads the list again and applies
 them to it, so a name another admin added meanwhile stays; if that read fails, nothing
 is sent.

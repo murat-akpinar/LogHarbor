@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using LogHarbor.Core.Storage;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace LogHarbor.Tests.Api;
 
@@ -356,6 +358,128 @@ public sealed class RedactionEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, put.StatusCode);
     }
 
+    /// <summary>Such an entry reads as the plain name and does not match it, so the property would
+    /// be stored in clear while the list says it is masked. The answer shows where the character is.</summary>
+    [Theory]
+    [InlineData("shoe\u200bsize", @"shoe\u200bsize")]  // zero-width space
+    [InlineData("\ufeffshoesize", @"\ufeffshoesize")]  // byte order mark, which Trim leaves
+    [InlineData("shoe\u00adsize", @"shoe\u00adsize")]  // soft hyphen
+    [InlineData("shoe\u202esize", @"shoe\u202esize")]  // direction override
+    [InlineData("shoe\u0001size", @"shoe\u0001size")]
+    [InlineData("shoe\u2028size", @"shoe\u2028size")]  // line separator
+    [InlineData("shoe\u00a0size", @"shoe\u00a0size")]  // no-break space
+    [InlineData("shoe\u3164size", @"shoe\u3164size")]  // Hangul filler, a letter to Unicode
+    [InlineData("shoe\u2800size", @"shoe\u2800size")]  // blank Braille pattern
+    [InlineData("shoe\ufe0fsize", @"shoe\ufe0fsize")]  // variation selector, a mark to Unicode
+    [InlineData("shoe\u034fsize", @"shoe\u034fsize")]  // combining grapheme joiner
+    [InlineData("shoe\U000e0061size", @"shoe\udb40\udc61size")]  // tag letter
+    [InlineData("shoe\U000e0100size", @"shoe\udb40\udd00size")]  // variation selector beyond the BMP
+    public async Task Saving_RejectsANameWithACharacterNobodySees(string name, string spelledOut)
+    {
+        var put = await _client.PutAsJsonAsync("/api/settings/redaction",
+            new { properties = new[] { "token", name } });
+
+        Assert.Equal(HttpStatusCode.BadRequest, put.StatusCode);
+        var problem = await put.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains($"'{spelledOut}'", problem.GetProperty("errors").GetProperty("properties")[0].GetString());
+        var settings = await _client.GetFromJsonAsync<JsonElement>("/api/settings/redaction");
+        Assert.Equal(0, settings.GetProperty("properties").GetArrayLength());
+    }
+
+    /// <summary>A body without the list is a mistake, and taking it for an empty one would stop all
+    /// masking. Only an explicit empty list does that.</summary>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"properties":null}""")]
+    [InlineData("""{"properties":[null]}""")]
+    [InlineData("""{"properties":["token",null]}""")]
+    public async Task Saving_RefusesABodyWithoutAListOfNames(string body)
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "shoesize" } });
+
+        var put = await _client.PutAsync("/api/settings/redaction",
+            new StringContent(body, Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, put.StatusCode);
+        Assert.Equal("application/problem+json", put.Content.Headers.ContentType?.MediaType);
+        var settings = await _client.GetFromJsonAsync<JsonElement>("/api/settings/redaction");
+        Assert.Equal("shoesize", settings.GetProperty("properties")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Saving_AnEmptyListClearsIt()
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "shoesize" } });
+
+        var put = await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = Array.Empty<string>() });
+
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        var settings = await _client.GetFromJsonAsync<JsonElement>("/api/settings/redaction");
+        Assert.Equal(0, settings.GetProperty("properties").GetArrayLength());
+    }
+
+    /// <summary>A name may really hold such a character (a Persian one with U+200C): taking it out
+    /// would match nothing, and the part on either side of it does match.</summary>
+    [Theory]
+    [InlineData("\u0645\u06cc")]
+    [InlineData("\u0634\u0648\u062f")]
+    public async Task ANameThatReallyHoldsAnUnseenCharacter_IsCoveredByThePartBesideIt(string part)
+    {
+        const string name = "\u0645\u06cc\u200c\u0634\u0648\u062f";
+        var refused = await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { name } });
+        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains("list the part before or after it",
+            problem.GetProperty("errors").GetProperty("properties")[0].GetString());
+
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { part } });
+        await IngestAsync(JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["@t"] = "2026-07-31T10:00:00Z", ["@m"] = "measured", [name] = "forty-two",
+        }));
+        Assert.DoesNotContain("forty-two", await _client.GetStringAsync("/api/events"));
+    }
+
+    [Theory]
+    [InlineData("shoe size")]
+    [InlineData("пароль")]
+    [InlineData("密码")]
+    [InlineData("पासवर्ड")]
+    [InlineData("รหัสผ่าน")]
+    [InlineData("كَلِمة")]
+    [InlineData("비밀번호")]
+    [InlineData("cafe\u0301")]
+    [InlineData("\U00020bb7野")]
+    public async Task Saving_AcceptsTheLettersAndMarksOfAnyLanguage(string name)
+    {
+        var put = await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { name } });
+
+        var saved = await put.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(name, saved.GetProperty("properties")[0].GetString());
+    }
+
+    /// <summary>A list from before the check keeps matching, and is repaired by taking the entry off.</summary>
+    [Fact]
+    public async Task AStoredNameWithACharacterNobodySees_StillMatchesAndCanBeRemoved()
+    {
+        const string stored = "shoe\u200bsize";
+        await _factory.Services.GetRequiredService<ISettingsStore>()
+            .SaveRedactionSettingsAsync(new RedactionSettings { Properties = [stored] });
+        await IngestAsync(JsonSerializer.Serialize(new Dictionary<string, string>
+        {
+            ["@t"] = "2026-07-31T10:00:00Z", ["@m"] = "measured", [stored] = "forty-two", ["shoesize"] = "forty-three",
+        }));
+        var events = await _client.GetStringAsync("/api/events");
+        Assert.Contains("[redacted]", events);
+        Assert.DoesNotContain("forty-two", events);
+        Assert.Contains("forty-three", events);
+
+        var added = await _client.PutAsJsonAsync("/api/settings/redaction",
+            new { properties = new[] { stored, "token" } });
+        Assert.Equal(HttpStatusCode.BadRequest, added.StatusCode);
+        var removed = await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { "token" } });
+        Assert.Equal(HttpStatusCode.OK, removed.StatusCode);
+    }
+
     [Fact]
     public async Task Saving_RejectsANameLongerThanAnyProperty()
     {
@@ -363,5 +487,17 @@ public sealed class RedactionEndpointsTests : IDisposable
             new { properties = new[] { new string('x', 65) } });
 
         Assert.Equal(HttpStatusCode.BadRequest, put.StatusCode);
+    }
+
+    [Fact]
+    public async Task Saving_QuotesATooLongNameReadably()
+    {
+        var put = await _client.PutAsJsonAsync("/api/settings/redaction",
+            new { properties = new[] { "\u202e" + new string('x', 62) + "\U0001f45f and more" } });
+
+        var problem = await put.Content.ReadFromJsonAsync<JsonElement>();
+        // the 64th unit is the first half of the shoe
+        Assert.Equal($@"'\u202e{new string('x', 62)}…' is longer than 64 characters.",
+            problem.GetProperty("errors").GetProperty("properties")[0].GetString());
     }
 }

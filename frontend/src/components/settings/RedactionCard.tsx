@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getRedactionSettings, saveRedactionSettings } from '../../api/settings'
 import { useIsAdmin } from '../../hooks/useAuth'
-import { visibleLine } from '../../lib/visibleText'
+import { spellOutName } from '../../lib/visibleText'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { EmptyState, ErrorState, Skeleton } from '../ui/States'
@@ -136,13 +136,15 @@ export function RedactionCard() {
         <ul className="flex flex-wrap gap-1.5">
           {names.map((name) => (
             <li key={name}>
-              <span className="flex items-center gap-1.5 rounded-full border border-border bg-surface-inset px-2.5 py-1 font-mono text-xs text-fg">
-                {name}
+              <span className="flex items-center gap-1.5 rounded-full border border-border bg-surface-inset px-2.5 py-1 font-mono text-xs whitespace-pre-wrap text-fg">
+                {/* spelled out, not dropped: without it the entry would read as the plain name,
+                    which it does not match */}
+                {spellOutName(name)}
                 {isAdmin && (
                   <button
                     type="button"
                     onClick={() => edit(name, false)}
-                    aria-label={t.settings.redactionRemove(name)}
+                    aria-label={t.settings.redactionRemove(spellOutName(name))}
                     className="text-fg-subtle transition-colors hover:text-level-error"
                   >
                     ✕
@@ -182,7 +184,7 @@ export function RedactionCard() {
             </Button>
             {blocking !== undefined && (
               <p id={LISTED_ID} role="alert" className="min-w-0 text-xs wrap-anywhere text-level-error">
-                {t.settings.redactionListed(visibleLine(blocking))}
+                {t.settings.redactionListed(spellOutName(blocking))}
               </p>
             )}
           </form>

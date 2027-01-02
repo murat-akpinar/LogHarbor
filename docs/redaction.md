@@ -123,8 +123,14 @@ cannot be here" stops people looking at the places it cannot clean:
 
 PUT trims, lowercases and deduplicates before saving — the match is
 case-insensitive, so two entries differing only in case, or in the form of an i, are
-one rule wearing two hats; the first one is kept. At most 50 names, each at most 64 characters, no control characters
-(400 with a ProblemDetails otherwise). Reading is open to any session; saving is a
+one rule wearing two hats; the first one is kept. At most 50 names, each at most 64 characters, no
+character that cannot be seen and no space other than the ordinary one (400 with a ProblemDetails
+otherwise). "pass\u200bword", pasted from a web page with a zero-width space in it, would read as
+"password" in the list and not match it, so the answer writes the character out. If a
+property's name really has such a character (U+200C in Persian), list the part before or after it:
+names match as fragments. An entry saved before
+this rule keeps matching what it matched, and has to be removed before the list can be saved again.
+An empty list turns redaction off; a body without the list is refused, not taken for an empty one. Reading is open to any session; saving is a
 mutation, so it needs the admin role like every other setting.
 
 --- IF YOU NEED MORE THAN THIS ---

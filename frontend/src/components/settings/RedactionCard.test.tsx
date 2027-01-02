@@ -412,7 +412,7 @@ it('says which entry already covers a name, and keeps what was typed', async () 
   await screen.findByText(/^ap\u0131_key/)
   const input = addName(' API_KEY\u202e ')
 
-  expect(screen.getByRole('alert').textContent).toBe('Already on the list: ap\u0131_key')
+  expect(screen.getByRole('alert').textContent).toBe('Already on the list: ap\u0131_key\\u202e')
   expect(input.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id)
   expect(input.value).toBe(' API_KEY\u202e ')
 })
@@ -432,4 +432,31 @@ it('takes the message away once the name is changed, or its entry removed', asyn
   expect(screen.getByRole('alert')).toBeDefined()
   fireEvent.click(screen.getByRole('button', { name: 'Stop redacting password' }))
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+// shown as plain "shoesize", it would claim to mask a property that is stored in clear
+it('spells out an invisible character in a stored name, and can remove that name', async () => {
+  vi.mocked(getRedactionSettings).mockResolvedValue({ properties: ['shoe\u200bsize', 'token'], enabled: true })
+  renderCard()
+  await screen.findByText('token')
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['shoe\\u200bsize✕', 'token✕'])
+
+  press('Stop redacting shoe\\u200bsize')
+  press('Save')
+  await expectSent(['token'])
+})
+
+it.each([
+  ['\ufe0f', '\\ufe0f'],
+  ['\u3164', '\\u3164'],
+  ['\u00a0', '\\u00a0'],
+  ['\u2800', '\\u2800'],
+  ['\u{e0100}', '\\udb40\\udd00'],
+])('spells out every character the server refuses as unseen (%#)', async (unseen, spelledOut) => {
+  vi.mocked(getRedactionSettings).mockResolvedValue({ properties: [`shoe${unseen}size`, 'caf\u0065\u0301 size'], enabled: true })
+  renderCard()
+  await screen.findAllByRole('listitem')
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    `shoe${spelledOut}size✕`, 'caf\u0065\u0301 size✕',
+  ])
 })

@@ -31,7 +31,17 @@ export function visibleReason(reason: unknown): string {
 
 /** The same characters spelled out (U+202E as \u202e), for the raw view that shows what arrived. */
 export function escapeInvisible(text: string): string {
-  return text.replace(INVISIBLE, (char) =>
-    char.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''),
-  )
+  return text.replace(INVISIBLE, spellOut)
+}
+
+const spellOut = (char: string): string =>
+  char.split('').map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')
+
+// what DisplayName.SpellOutUnseen on the server covers. Too wide for log text, where an emoji holds
+// U+FE0F and a no-break space is ordinary
+const UNSEEN_IN_NAME = /(?! )[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}\u2800]/gu
+
+/** A name that has to match exactly, with everything spelled out that would make it read as another. */
+export function spellOutName(name: string): string {
+  return name.replace(UNSEEN_IN_NAME, spellOut)
 }

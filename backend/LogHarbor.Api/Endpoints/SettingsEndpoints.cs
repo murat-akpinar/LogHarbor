@@ -9,7 +9,7 @@ public static class SettingsEndpoints
     public sealed record ArchiveSettingsRequest(
         int? CompressAfterDays, int? HydrationKeepDays, int? RetentionDays, long? MaxDatabaseBytes);
 
-    public sealed record RedactionSettingsRequest(string[]? Properties);
+    public sealed record RedactionSettingsRequest(string?[]? Properties);
 
     /// <summary>A deny-list is read by a person; past a screenful nobody can say what it does.</summary>
     public const int MaxRedactedProperties = 50;
@@ -97,11 +97,20 @@ public static class SettingsEndpoints
         group.MapPut("/redaction", async (
             RedactionSettingsRequest request, ISettingsStore store, CancellationToken cancellationToken) =>
         {
+            // not taken for an empty list: that would stop all masking without anybody asking for it
+            if (request.Properties is not { } sent || sent.Contains(null))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["properties"] = ["Must be a list of names. Send an empty list to redact nothing."],
+                });
+            }
+
             // trimmed, lowercased and deduplicated here rather than at match time: the list is
             // read by a person and matched case-insensitively, so two entries differing only in
             // case, or in the form of an i, are one rule wearing two hats
-            var names = (request.Properties ?? [])
-                .Select(name => name.Trim().ToLowerInvariant())
+            var names = sent
+                .Select(name => name!.Trim().ToLowerInvariant())
                 .Where(name => name.Length > 0)
                 .DistinctBy(DeniedNames.Fold)
                 .ToArray();
@@ -113,14 +122,18 @@ public static class SettingsEndpoints
             }
             else if (Array.Find(names, name => name.Length > MaxRedactedNameLength) is { } tooLong)
             {
+                // half of a surrogate pair is no character
+                var end = MaxRedactedNameLength - (char.IsHighSurrogate(tooLong[MaxRedactedNameLength - 1]) ? 1 : 0);
                 errors["properties"] = [
-                    $"'{tooLong[..MaxRedactedNameLength]}…' is longer than {MaxRedactedNameLength} characters."];
+                    $"'{DisplayName.SpellOutUnseen(tooLong[..end])}…' is longer than {MaxRedactedNameLength} characters."];
             }
-            // a control character cannot appear in a JSON property name that any sink writes, so
-            // one in the list is a paste accident that would silently match nothing
-            else if (Array.Find(names, name => name.Any(char.IsControl)) is not null)
+            // a paste accident: the list would show the plain name while the property of that name
+            // is stored in clear
+            else if (Array.Find(names, name => DisplayName.SpellOutUnseen(name) != name) is { } unseen)
             {
-                errors["properties"] = ["Names cannot contain control characters."];
+                errors["properties"] = [
+                    $"'{DisplayName.SpellOutUnseen(unseen)}' contains an invisible character or an unusual space, written here as \\u and its code. "
+                    + "If it was pasted by accident, remove it; if the property's name really has it, list the part before or after it."];
             }
             if (errors.Count > 0)
             {
