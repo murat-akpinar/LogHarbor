@@ -308,6 +308,15 @@ try
             "LogHarbor__Archive__CompressAfterDays.",
             archive.RetentionDays, archive.CompressAfterDays, archive.RetentionDays);
     }
+    else if (archive.CompressAfterDays < 0)
+    {
+        // never a saved value: a negative one in the stored row throws above
+        archivingLogger.LogWarning(
+            "LogHarbor__Archive__CompressAfterDays is {CompressAfterDays}, so archiving is off: days stay " +
+            "uncompressed until retention deletes them. If that is intended, set it to 0; otherwise set the " +
+            "number of days after which events are compressed.",
+            archive.CompressAfterDays);
+    }
 }
 catch (Exception ex)
 {

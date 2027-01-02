@@ -164,6 +164,8 @@ A RetentionDays below CompressAfterDays that comes from appsettings, the environ
 does not stop startup, it logs a warning: events are deleted at RetentionDays and never archived.
 Setting only CompressAfterDays=730 does this, because RetentionDays stays 365; raise both. The check
 uses the settings in effect, so saved values win, and CompressAfterDays=0 never warns.
+A negative CompressAfterDays from appsettings or the environment also turns archiving off. The server
+starts and, while no saved values replace it, logs a warning; 0 is the value for "off".
 The three day counts go up to 36500 (a hundred years): the API refuses more, and a larger
 value from appsettings, the environment or an older save is read as 36500.
 RetentionDays or HydrationKeepDays below 1, or a MaxDatabaseBytes above 0 but under 64 MB, stops

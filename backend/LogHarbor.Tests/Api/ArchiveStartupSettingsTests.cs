@@ -82,6 +82,18 @@ public sealed class ArchiveStartupSettingsTests
     }
 
     [Fact]
+    public void NegativeCompression_WarnsThatArchivingIsOff()
+    {
+        using var factory = new LogHarborApiFactory();
+
+        var warning = Assert.Single(WarningsAtStart(factory, compress: "-1", retention: null));
+
+        Assert.Contains("LogHarbor__Archive__CompressAfterDays is -1", warning);
+        Assert.Contains("archiving is off", warning);
+        Assert.Contains("set it to 0", warning);
+    }
+
+    [Fact]
     public async Task SavedSettings_DecideTheWarning_NotTheEnvironment()
     {
         using var factory = new LogHarborApiFactory();
@@ -89,6 +101,7 @@ public sealed class ArchiveStartupSettingsTests
 
         await store.SaveArchiveSettingsAsync(new ArchiveSettings { CompressAfterDays = 90, RetentionDays = 365 });
         Assert.Empty(WarningsAtStart(factory, compress: "730", retention: null));
+        Assert.Empty(WarningsAtStart(factory, compress: "-1", retention: null));
 
         await store.SaveArchiveSettingsAsync(new ArchiveSettings { CompressAfterDays = 500, RetentionDays = 400 });
         var warning = Assert.Single(WarningsAtStart(factory, compress: "90", retention: "365"));
@@ -134,6 +147,7 @@ public sealed class ArchiveStartupSettingsTests
             builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(logs));
         });
         using var client = server.CreateClient();
-        return logs.Messages.FindAll(message => message.Contains("RetentionDays") || message.Contains("archive settings"));
+        return logs.Messages.FindAll(message => message.Contains("RetentionDays")
+            || message.Contains("CompressAfterDays") || message.Contains("archive settings"));
     }
 }

@@ -165,7 +165,7 @@ Environment variables (or `appsettings.json` under `LogHarbor:`):
 | `LogHarbor__IngestRateLimitPerMinute` | 1200 | Per-API-key ingestion rate limit |
 | `LogHarbor__LoginRateLimitPerMinute` | 10 | Login attempt limit per minute, per IPv4 address or IPv6 /64 |
 | `LogHarbor__RetentionDays` | 365 | Delete logs, archives and traces older than N days. At least 1, or startup stops; there is no "unlimited", the longest is 36500 |
-| `LogHarbor__Archive__CompressAfterDays` | 90 | Compress events older than N days (0 = off). Above `LogHarbor__RetentionDays`, events are deleted before they are archived, and startup logs a warning |
+| `LogHarbor__Archive__CompressAfterDays` | 90 | Compress events older than N days (0 = off; a negative value also turns it off, and startup logs a warning). Above `LogHarbor__RetentionDays`, events are deleted before they are archived, and startup logs a warning |
 | `LogHarbor__Archive__HydrationKeepDays` | 1 | Keep an extracted archive day in the cache for N days. At least 1, or startup stops |
 | `LogHarbor__Archive__MaxDatabaseBytes` | 0 (off) | Hard ceiling on the database file; over it the oldest days in the database are dropped whatever their age; compressed archive files stay. In bytes: a positive value under 67108864 (64 MB) stops startup |
 | `LogHarbor__ArchivePath` | `archive/` next to the database | Where compressed daily segments are written |
