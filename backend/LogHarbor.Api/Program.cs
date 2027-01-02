@@ -292,6 +292,29 @@ BackupEndpoints.DeleteLeftovers(
     Path.GetTempPath(),
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LogHarbor.Backup"));
 
+// The Settings page refuses this pair; the environment only gets a warning, because RetentionDays=30
+// next to the default compression delay is a fair thing to set.
+var archivingLogger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LogHarbor.Archiving");
+try
+{
+    var archive = await app.Services.GetRequiredService<ISettingsStore>().GetMaintenanceSettingsAsync();
+    if (archive.ArchivingEnabled && archive.RetentionDays < archive.CompressAfterDays)
+    {
+        archivingLogger.LogWarning(
+            "RetentionDays is {RetentionDays} and CompressAfterDays is {CompressAfterDays}: events are deleted at " +
+            "{DeletedAtDays} days, so they are never archived. To keep them longer, raise RetentionDays; otherwise " +
+            "lower CompressAfterDays to at most RetentionDays, or set it to 0 (no archiving). Values saved on the " +
+            "Settings page win; while none are saved there, set LogHarbor__RetentionDays and " +
+            "LogHarbor__Archive__CompressAfterDays.",
+            archive.RetentionDays, archive.CompressAfterDays, archive.RetentionDays);
+    }
+}
+catch (Exception ex)
+{
+    // a stored row that cannot be used stops maintenance, not the server: the Settings page repairs it
+    archivingLogger.LogWarning(ex, "The archive settings could not be checked at startup");
+}
+
 // Has to happen here, before anything opens an LDAP connection: on Linux the underlying libldap
 // reads this once, the first time it initialises, so a per-connection setting is ignored. The
 // consequence is the one thing about this feature that needs a restart — see docs/ldap.md.

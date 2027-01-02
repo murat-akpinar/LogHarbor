@@ -1,5 +1,8 @@
 using System.Net;
+using LogHarbor.Core.Storage;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace LogHarbor.Tests.Api;
 
@@ -44,5 +47,93 @@ public sealed class ArchiveStartupSettingsTests
         using var response = await client.GetAsync("/healthz");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
+    // null leaves the default: 90 days to compression, 365 to deletion
+    [InlineData("730", null, 730, 365)]
+    [InlineData(null, "30", 90, 30)]
+    [InlineData("366", "365", 366, 365)]
+    public void CompressionLaterThanRetention_WarnsThatNothingIsArchived(
+        string? compress, string? retention, int compressInEffect, int retentionInEffect)
+    {
+        using var factory = new LogHarborApiFactory();
+
+        var warning = Assert.Single(WarningsAtStart(factory, compress, retention));
+
+        Assert.Contains($"RetentionDays is {retentionInEffect} ", warning);
+        Assert.Contains($"CompressAfterDays is {compressInEffect}:", warning);
+        Assert.Contains($"deleted at {retentionInEffect} days, so they are never archived", warning);
+        Assert.Contains("LogHarbor__RetentionDays", warning);
+        Assert.Contains("LogHarbor__Archive__CompressAfterDays", warning);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("0", null)]
+    [InlineData("0", "30")]
+    // the Settings page accepts equal values
+    [InlineData("365", "365")]
+    public void CompressionOffOrWithinRetention_DoesNotWarn(string? compress, string? retention)
+    {
+        using var factory = new LogHarborApiFactory();
+
+        Assert.Empty(WarningsAtStart(factory, compress, retention));
+    }
+
+    [Fact]
+    public async Task SavedSettings_DecideTheWarning_NotTheEnvironment()
+    {
+        using var factory = new LogHarborApiFactory();
+        var store = factory.Services.GetRequiredService<ISettingsStore>();
+
+        await store.SaveArchiveSettingsAsync(new ArchiveSettings { CompressAfterDays = 90, RetentionDays = 365 });
+        Assert.Empty(WarningsAtStart(factory, compress: "730", retention: null));
+
+        await store.SaveArchiveSettingsAsync(new ArchiveSettings { CompressAfterDays = 500, RetentionDays = 400 });
+        var warning = Assert.Single(WarningsAtStart(factory, compress: "90", retention: "365"));
+        Assert.Contains("RetentionDays is 400 ", warning);
+        Assert.Contains("CompressAfterDays is 500:", warning);
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    // invalid, so maintenance deletes nothing: "deleted at 0 days" would be untrue
+    [InlineData("""{"compressAfterDays":90,"retentionDays":0}""")]
+    public void UnusableSavedSettings_StillStart_AndSayTheyWereNotChecked(string stored)
+    {
+        using var factory = new LogHarborApiFactory();
+        using (var connection = factory.Services.GetRequiredService<LogHarborDb>().OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO settings (key, value) VALUES ('archive', @value);";
+            command.Parameters.AddWithValue("@value", stored);
+            command.ExecuteNonQuery();
+        }
+
+        var warning = Assert.Single(WarningsAtStart(factory, compress: null, retention: null));
+
+        Assert.Contains("could not be checked", warning);
+    }
+
+    /// <summary>Starts a server on the factory's database; only Warning and above is captured.</summary>
+    private static List<string> WarningsAtStart(LogHarborApiFactory factory, string? compress, string? retention)
+    {
+        using var logs = new CapturingLoggerProvider();
+        using var server = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Logging:LogLevel:LogHarbor", "Warning");
+            if (compress is not null)
+            {
+                builder.UseSetting("LogHarbor:Archive:CompressAfterDays", compress);
+            }
+            if (retention is not null)
+            {
+                builder.UseSetting("LogHarbor:RetentionDays", retention);
+            }
+            builder.ConfigureServices(services => services.AddSingleton<ILoggerProvider>(logs));
+        });
+        using var client = server.CreateClient();
+        return logs.Messages.FindAll(message => message.Contains("RetentionDays") || message.Contains("archive settings"));
     }
 }

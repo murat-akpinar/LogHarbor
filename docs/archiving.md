@@ -160,6 +160,10 @@ LogHarbor:RetentionDays               default 365  (deletes archive segments AND
                                                 compress a day to a file and delete it on
                                                 the same pass, and the Settings page
                                                 rejects it)
+A RetentionDays below CompressAfterDays that comes from appsettings, the environment or a stored row
+does not stop startup, it logs a warning: events are deleted at RetentionDays and never archived.
+Setting only CompressAfterDays=730 does this, because RetentionDays stays 365; raise both. The check
+uses the settings in effect, so saved values win, and CompressAfterDays=0 never warns.
 The three day counts go up to 36500 (a hundred years): the API refuses more, and a larger
 value from appsettings, the environment or an older save is read as 36500.
 RetentionDays or HydrationKeepDays below 1, or a MaxDatabaseBytes above 0 but under 64 MB, stops
