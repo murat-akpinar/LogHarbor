@@ -35,8 +35,11 @@ public interface IArchiveStore
     Task<IReadOnlyList<string>> GetArchivableDaysAsync(
         string cutoffDay, CancellationToken cancellationToken = default);
 
-    /// <summary>Hot rows of one UTC day, id ascending.</summary>
-    Task<IReadOnlyList<Event>> ReadDayAsync(string day, CancellationToken cancellationToken = default);
+    /// <summary>Hot rows of one UTC day, id ascending, as they were when the first one was read. One at a
+    /// time, because a day can be larger than the memory. The read transaction lasts until the enumerator
+    /// is disposed: it does not hold up writers, but the WAL grows by what they write meanwhile. Reading the
+    /// first row throws <see cref="FormatException"/> when the day is not a real date.</summary>
+    IAsyncEnumerable<Event> ReadDayAsync(string day, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Records the segment and deletes its hot rows in one transaction. Only rows with

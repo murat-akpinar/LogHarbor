@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using LogHarbor.Core.Analysis;
 using LogHarbor.Core.Events;
@@ -315,6 +316,153 @@ public sealed class FindingScannerTests : IDisposable
     }
 
     // --- the layer as a whole -------------------------------------------------------------
+
+    /// <summary>The SQLite provider does its work before it hands back a task, so awaiting the four
+    /// together still ran them one after another, and a 24 h range took the sum of all four.</summary>
+    [Fact]
+    public async Task TheDetectorsRunAtTheSameTime()
+    {
+        var events = DispatchProxy.Create<IEventStore, MeetingStore>();
+        using var firstReads = new Barrier(4);
+        ((MeetingStore)(object)events).Setup(_events, firstReads);
+
+        await new FindingScanner(events).ScanAsync(From, To, "Path", "Method");
+
+        Assert.Equal(1, firstReads.CurrentPhaseNumber);
+    }
+
+    /// <summary>A scan keeps four threads busy for seconds on a wide range, and taking in events needs the
+    /// same CPU. Those over the limit wait, and one that gives up waiting takes no place.</summary>
+    [Fact]
+    public async Task OnlyTwoScansRunAtOnce_TheOthersWait_AndCancellingAWaitingOneTakesNoPlace()
+    {
+        var (scanner, store) = HeldScanner();
+        using var givingUp = new CancellationTokenSource();
+
+        var running = Enumerable.Range(0, 2).Select(_ => ScanWith(scanner)).ToList();
+        await WaitUntilAsync(() => store.Started == 2);
+        var cancelled = ScanWith(scanner, givingUp.Token);
+        var waiting = Enumerable.Range(0, 3).Select(_ => ScanWith(scanner)).ToList();
+        await Task.Delay(300);
+        Assert.Equal(2, store.Started);
+
+        givingUp.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled.WaitAsync(TimeSpan.FromSeconds(10)));
+        await Task.Delay(300);
+        Assert.Equal(2, store.Started); // giving up freed no place that was never held
+
+        store.Open.SetResult();
+        await Task.WhenAll([.. running, .. waiting]).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal("started 5, at once 2", $"started {store.Started}, at once {store.MostAtOnce}");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AScanThatFailsOrIsCancelledWhileRunning_GivesItsPlaceBack(bool cancel)
+    {
+        var (scanner, store) = HeldScanner();
+        using var stopping = new CancellationTokenSource();
+        var running = Enumerable.Range(0, 2).Select(_ => ScanWith(scanner, stopping.Token)).ToList();
+        await WaitUntilAsync(() => store.Started == 2);
+
+        if (cancel)
+        {
+            stopping.Cancel();
+        }
+        else
+        {
+            store.Open.SetException(new InvalidOperationException("the read failed"));
+        }
+        foreach (var scan in running)
+        {
+            var error = await Record.ExceptionAsync(() => scan.WaitAsync(TimeSpan.FromSeconds(10)));
+            Assert.True(cancel ? error is OperationCanceledException : error is InvalidOperationException, $"{error}");
+        }
+
+        store.Open = new TaskCompletionSource();
+        store.Open.SetResult();
+        await Task.WhenAll(ScanWith(scanner), ScanWith(scanner)).WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    private static Task<IReadOnlyList<Finding>> ScanWith(
+        FindingScanner scanner, CancellationToken cancellationToken = default) =>
+        scanner.ScanAsync(From, To, "Path", "Method", cancellationToken);
+
+    private (FindingScanner Scanner, HeldStore Store) HeldScanner()
+    {
+        var events = DispatchProxy.Create<IEventStore, HeldStore>();
+        var store = (HeldStore)(object)events;
+        store.Inner = _events;
+        return (new FindingScanner(events), store);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            await Task.Delay(20);
+        }
+        Assert.True(condition(), "waited 10 s");
+    }
+
+    /// <summary>The real store, except that the one exceptions read each scan starts with waits for Open.</summary>
+    public class HeldStore : DispatchProxy
+    {
+        private int _started;
+        private int _running;
+        private int _mostAtOnce;
+
+        public IEventStore Inner { get; set; } = null!;
+        public TaskCompletionSource Open { get; set; } = new();
+        public int Started => Volatile.Read(ref _started);
+        public int MostAtOnce => Volatile.Read(ref _mostAtOnce);
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod!.Name == nameof(IEventStore.GetTopExceptionsAsync)
+                ? HoldAsync((Func<Task<IReadOnlyList<TopException>>>)(
+                    () => (Task<IReadOnlyList<TopException>>)targetMethod.Invoke(Inner, args)!), (CancellationToken)args![^1]!)
+                : targetMethod.Invoke(Inner, args);
+
+        private async Task<IReadOnlyList<TopException>> HoldAsync(
+            Func<Task<IReadOnlyList<TopException>>> read, CancellationToken cancellationToken)
+        {
+            lock (this)
+            {
+                _started++;
+                _mostAtOnce = Math.Max(_mostAtOnce, ++_running);
+            }
+            try
+            {
+                await Open.Task.WaitAsync(cancellationToken);
+                return await read();
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _running);
+            }
+        }
+    }
+
+    /// <summary>The real store, except that the first read of each detector waits for the other three.</summary>
+    public class MeetingStore : DispatchProxy
+    {
+        private IEventStore _inner = null!;
+        private Barrier _firstReads = null!;
+        private int _reads;
+
+        public void Setup(IEventStore inner, Barrier firstReads) => (_inner, _firstReads) = (inner, firstReads);
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (Interlocked.Increment(ref _reads) <= _firstReads.ParticipantCount
+                && !_firstReads.SignalAndWait(TimeSpan.FromSeconds(10)))
+            {
+                throw new TimeoutException("the other detectors did not start");
+            }
+            return targetMethod!.Invoke(_inner, args);
+        }
+    }
 
     [Fact]
     public async Task AnEmptyServer_FindsNothing()

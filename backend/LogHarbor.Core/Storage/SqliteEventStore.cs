@@ -893,8 +893,8 @@ public sealed class SqliteEventStore : IEventStore
         // safe to embed: property is restricted to [A-Za-z0-9_.] at the API boundary;
         // the quoted step keeps dots literal
         var extract = $"json_extract(properties, '$.\"{property}\"')";
-        // shared prefix: SQLite CTEs do not span statements, so it is re-declared in both below
-        var cte =
+        // one statement for the rows and the counts: as two, each scanned the whole window again
+        command.CommandText =
             "WITH v AS (" +
             $"SELECT message_template AS tmpl, CAST({extract} AS REAL) AS ms, " +
             "CASE WHEN timestamp < @split THEN 0 ELSE 1 END AS cur " +
@@ -903,21 +903,22 @@ public sealed class SqliteEventStore : IEventStore
             "r AS (SELECT tmpl, cur, ms, " +
             "ROW_NUMBER() OVER (PARTITION BY tmpl, cur ORDER BY ms) AS rn, " +
             "COUNT(*) OVER (PARTITION BY tmpl, cur) AS n FROM v), " +
-            "p AS (SELECT tmpl, cur, MAX(n) AS n, MIN(ms) FILTER (WHERE rn >= 0.95 * n) AS p95 " +
-            "FROM r GROUP BY tmpl, cur) ";
-        command.CommandText =
-            cte +
-            "SELECT b.tmpl, b.p95 AS base_p95, c.p95 AS cur_p95, c.n AS cur_n " +
+            "p AS MATERIALIZED (SELECT tmpl, cur, MAX(n) AS n, MIN(ms) FILTER (WHERE rn >= 0.95 * n) AS p95 " +
+            "FROM r GROUP BY tmpl, cur), " +
+            "slow AS (SELECT b.tmpl AS tmpl, b.p95 AS base_p95, c.p95 AS cur_p95, c.n AS cur_n " +
             "FROM p b JOIN p c ON c.tmpl = b.tmpl AND b.cur = 0 AND c.cur = 1 " +
             "WHERE b.n >= @minSamples AND c.n >= @minSamples AND b.p95 >= @floorMs AND b.p95 > 0 " +
             "AND c.p95 >= b.p95 * @factor " +
-            "ORDER BY c.p95 / b.p95 DESC, c.p95 DESC LIMIT @limit; " +
-            // counts over the same CTE: timed = any current-window sample (not gated by minSamples);
+            "ORDER BY c.p95 / b.p95 DESC, c.p95 DESC LIMIT @limit), " +
+            // timed = any current-window sample (not gated by minSamples);
             // comparable = >= minSamples in both windows (no floorMs/factor)
-            cte +
-            "SELECT (SELECT COUNT(*) FROM p WHERE cur = 1) AS timed, " +
+            "counts AS (SELECT (SELECT COUNT(*) FROM p WHERE cur = 1) AS timed, " +
             "(SELECT COUNT(*) FROM p b JOIN p c ON c.tmpl = b.tmpl AND b.cur = 0 AND c.cur = 1 " +
-            "WHERE b.n >= @minSamples AND c.n >= @minSamples) AS comparable;";
+            "WHERE b.n >= @minSamples AND c.n >= @minSamples) AS comparable) " +
+            // LEFT JOIN: the counts come back even when nothing is slow, in one row without a template
+            "SELECT counts.timed, counts.comparable, slow.tmpl, slow.base_p95, slow.cur_p95, slow.cur_n " +
+            "FROM counts LEFT JOIN slow ON 1 " +
+            "ORDER BY slow.cur_p95 / slow.base_p95 DESC, slow.cur_p95 DESC;";
         command.Parameters.AddWithValue("@split", splitUtc);
         command.Parameters.AddWithValue("@minSamples", minSamples);
         command.Parameters.AddWithValue("@floorMs", floorMs);
@@ -925,17 +926,17 @@ public sealed class SqliteEventStore : IEventStore
         command.Parameters.AddWithValue("@limit", limit);
 
         var rows = new List<SlowOperation>();
+        long timed = 0, comparable = 0;
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            rows.Add(new SlowOperation(
-                reader.GetString(0), reader.GetDouble(1), reader.GetDouble(2), reader.GetInt64(3)));
-        }
-        long timed = 0, comparable = 0;
-        if (await reader.NextResultAsync(cancellationToken) && await reader.ReadAsync(cancellationToken))
-        {
             timed = reader.GetInt64(0);
             comparable = reader.GetInt64(1);
+            if (!reader.IsDBNull(2))
+            {
+                rows.Add(new SlowOperation(
+                    reader.GetString(2), reader.GetDouble(3), reader.GetDouble(4), reader.GetInt64(5)));
+            }
         }
         return new SlowOperationsResult(rows, timed, comparable);
     }

@@ -120,7 +120,7 @@ public sealed class Archiver
                 try
                 {
                     // the day list and the day's rows are read on separate connections, so a retention
-                    // pass or a manual delete in between can empty it; skipping beats dying on events[^1]
+                    // pass or a manual delete in between can empty it; skipping beats failing on it
                     if (await ArchiveDayAsync(day, cancellationToken) is { } segment)
                     {
                         created.Add(segment);
@@ -399,8 +399,10 @@ public sealed class Archiver
     /// <summary>Null when the day turned out to hold no events — no segment row, no file.</summary>
     private async Task<ArchiveSegment?> ArchiveDayAsync(string day, CancellationToken cancellationToken)
     {
-        var events = await _store.ReadDayAsync(day, cancellationToken);
-        if (events.Count == 0)
+        await using var events = _store.ReadDayAsync(day, cancellationToken).GetAsyncEnumerator(cancellationToken);
+        // before anything touches the folder: this read also refuses a day that is not a real date, and
+        // the day names the file
+        if (!await events.MoveNextAsync())
         {
             return null;
         }
@@ -421,16 +423,18 @@ public sealed class Archiver
         // leftovers of an interrupted run: without a segment row the file is not authoritative
         File.Delete(finalPath);
 
-        long uncompressedBytes;
+        WrittenSegment written;
         try
         {
-            uncompressedBytes = WriteSegmentFile(tempPath, events);
+            written = await WriteSegmentFileAsync(tempPath, events);
+            // ends the read transaction, so the WAL can be folded back while the file is verified
+            await events.DisposeAsync();
 
             var verifiedCount = CountVerifiedEvents(tempPath);
-            if (verifiedCount != events.Count)
+            if (verifiedCount != written.Count)
             {
                 throw new ArchiveVerificationException(
-                    $"day {day}: wrote {events.Count} events but the segment file has {verifiedCount} lines.");
+                    $"day {day}: wrote {written.Count} events but the segment file has {verifiedCount} lines.");
             }
             File.Move(tempPath, finalPath);
         }
@@ -440,12 +444,11 @@ public sealed class Archiver
         }
 
         var segment = new ArchiveSegment(
-            day, fileName, events.Count, new FileInfo(finalPath).Length, uncompressedBytes,
+            day, fileName, written.Count, new FileInfo(finalPath).Length, written.UncompressedBytes,
             SegmentStatus.Cold, HydratedAt: null, LastAccessedAt: null);
         try
         {
-            // events are id-ordered, so [^1] is the largest exported id
-            await _store.CommitSegmentAsync(segment, events[^1].Id, cancellationToken);
+            await _store.CommitSegmentAsync(segment, written.MaxId, cancellationToken);
         }
         catch
         {
@@ -455,21 +458,34 @@ public sealed class Archiver
         return segment;
     }
 
-    private static long WriteSegmentFile(string path, IReadOnlyList<Event> events)
+    /// <summary>What went into a segment file, counted from the rows written: the delete goes by it.</summary>
+    private readonly record struct WrittenSegment(long Count, long MaxId, long UncompressedBytes);
+
+    /// <summary>Writes the row <paramref name="events"/> is on and every row after it.</summary>
+    private static async Task<WrittenSegment> WriteSegmentFileAsync(string path, IAsyncEnumerator<Event> events)
     {
         using var file = File.Create(path);
-        using var brotli = new BrotliStream(file, CompressionLevel.Optimal);
-        using var writer = new StreamWriter(brotli, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-        long uncompressedBytes = 0;
-        foreach (var item in events)
+        var written = new WrittenSegment(0, long.MinValue, 0);
+        // closed before the flush below: Brotli writes its last block only when it is disposed
+        using (var brotli = new BrotliStream(file, CompressionLevel.Optimal, leaveOpen: true))
+        using (var writer = new StreamWriter(brotli, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)))
         {
-            var line = JsonSerializer.Serialize(item, LineOptions);
-            writer.Write(line);
-            writer.Write('\n');
-            uncompressedBytes += Encoding.UTF8.GetByteCount(line) + 1;
+            do
+            {
+                var item = events.Current;
+                var line = JsonSerializer.Serialize(item, LineOptions);
+                writer.Write(line);
+                writer.Write('\n');
+                written = new WrittenSegment(
+                    written.Count + 1,
+                    Math.Max(written.MaxId, item.Id),
+                    written.UncompressedBytes + Encoding.UTF8.GetByteCount(line) + 1);
+            }
+            while (await events.MoveNextAsync());
         }
-        return uncompressedBytes;
+        // the day's rows are deleted next: after a power cut the delete must not be on the disk alone
+        file.Flush(flushToDisk: true);
+        return written;
     }
 
     /// <summary>

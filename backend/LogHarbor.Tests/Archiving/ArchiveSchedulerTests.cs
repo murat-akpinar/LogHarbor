@@ -212,8 +212,11 @@ public sealed class ArchiveSchedulerTests : IDisposable
 
         await _scheduler.StartAsync(CancellationToken.None);
 
-        await WaitUntilAsync(() => Count("archive_segments") == 0, "the expired segment to be removed");
+        // the row goes first: stopping once it is gone could cancel the pass before it logs
+        await WaitUntilAsync(
+            () => Logged("1 expired archive file(s) were not found"), "the missing file to be reported");
         await _scheduler.StopAsync(CancellationToken.None);
+        Assert.Equal(0, Count("archive_segments"));
         AssertLogged("1 expired archive file(s) were not found");
     }
 

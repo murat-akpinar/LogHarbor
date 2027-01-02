@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using LogHarbor.Core.Events;
 
@@ -76,7 +77,8 @@ public sealed class SqliteArchiveStore : IArchiveStore
         return days;
     }
 
-    public async Task<IReadOnlyList<Event>> ReadDayAsync(string day, CancellationToken cancellationToken = default)
+    public async IAsyncEnumerable<Event> ReadDayAsync(
+        string day, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         // the day also names the segment file, and the text of a damaged row must not get that far
         if (!IsRealDay(day))
@@ -89,13 +91,11 @@ public sealed class SqliteArchiveStore : IArchiveStore
         command.CommandText = $"SELECT {EventColumns} FROM events WHERE {OfDay} ORDER BY id;";
         command.Parameters.AddWithValue("@day", day);
 
-        var events = new List<Event>();
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            events.Add(EventRow.Read(reader));
+            yield return EventRow.Read(reader);
         }
-        return events;
     }
 
     public async Task CommitSegmentAsync(

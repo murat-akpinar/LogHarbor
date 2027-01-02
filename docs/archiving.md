@@ -92,7 +92,10 @@ restored on its own lists days it cannot produce, and the Settings page marks su
 1. Find full UTC days older than CompressAfterDays still in the events table
 2. Per day: export rows as JSON lines (all columns INCLUDING original id),
    compress with Brotli -> data/archive/events-YYYY-MM-DD.jsonl.br
-3. Verify segment (line count matches), then delete those rows from events + FTS;
+   The rows go from the database into the file one at a time, so the day does not have to fit
+   in memory: 500,000 events (605 MB) peaked at 97 MB, against 1.4 GB when the day was read
+   first. Events can be written meanwhile; the WAL keeps what they add until the read ends
+3. Flush the file to the disk, verify the segment (line count matches), then delete those rows from events + FTS;
    the segment insert and the row delete are one transaction that rolls back
    (keeping hot data and discarding the file) if the counts disagree
 4. Record segment in archive_segments table (day, path, event_count, size_bytes)
@@ -115,7 +118,7 @@ hourly pass), including a pass at startup so frequently
 restarted servers still archive. Segments stuck in 'hydrating' after a
 crash are returned to cold at startup.
 
-A day that cannot be archived (a damaged row, a day too large for the memory) is skipped: its events
+A day that cannot be archived (a damaged row, for example) is skipped: its events
 stay in the database, no file is left for it, and the other due days are archived. The log names
 such days (the first ten, then how many more) with their reasons on every pass until they succeed or
 RetentionDays deletes them.
@@ -140,7 +143,7 @@ a warning says so: if the archive folder was only unmounted, those files have to
 
 Trigger: user extracts a day from the Settings page archive list, or POST
 /api/archive/hydrate
-1. Decompress requested segments
+1. Decompress requested segments; unlike archiving, this holds the whole day in memory
 2. Bulk insert into events_cache table (same schema as events + segment_day column,
    original ids kept); events_cache has its own FTS table (events_cache_fts) so
    free-text search works over hydrated data too

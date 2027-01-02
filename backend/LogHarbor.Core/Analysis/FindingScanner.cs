@@ -46,6 +46,13 @@ public sealed class FindingScanner
     private const double SlowFloorMs = 50;
     private const double SlowFactor = 2;
 
+    /// <summary>Scans that may run at once, for the whole server. Each keeps up to four threads
+    /// busy, for seconds on a wide range, and ingestion needs the same CPU. Two and not one, so that a
+    /// single wide range does not hold up everybody else's dashboard.</summary>
+    private const int MaxConcurrentScans = 2;
+
+    private readonly SemaphoreSlim _places = new(MaxConcurrentScans);
+
     private readonly IEventStore _events;
 
     public FindingScanner(IEventStore events) => _events = events;
@@ -76,16 +83,29 @@ public sealed class FindingScanner
         // Baseline.Windows — the quiet detector divides by it to get a per-window rate
         var baselineWindows = baselineSpan / span;
 
-        // the four are independent and each store call opens its own connection, so the pass costs
-        // the slowest detector rather than the sum of all of them. Awaited one after another, this
-        // was seven queries deep and the band arrived visibly after the rest of the dashboard.
-        var detectors = await Task.WhenAll(
-            WentQuietAsync(baselineWindows, baselineFromUtc, baselineToUtc, fromUtc, toUtc, cancellationToken),
-            NewExceptionsAsync(baselineToUtc, fromUtc, toUtc, cancellationToken),
-            FailingRoutesAsync(
-                baselineFromUtc, baselineToUtc, fromUtc, toUtc, routeProperty, methodProperty, cancellationToken),
-            SlowerThanUsualAsync(
-                from, to, baselineFromUtc, fromUtc, toUtc, routeProperty, methodProperty, cancellationToken));
+        await _places.WaitAsync(cancellationToken);
+        IEnumerable<Finding>[] detectors;
+        try
+        {
+            // the four are independent and each store call opens its own connection, so the pass costs
+            // the slowest detector rather than the sum of all of them
+            detectors = await Task.WhenAll(
+                OnItsOwnThread(() => WentQuietAsync(
+                    baselineWindows, baselineFromUtc, baselineToUtc, fromUtc, toUtc, cancellationToken), cancellationToken),
+                OnItsOwnThread(() => NewExceptionsAsync(
+                    baselineToUtc, fromUtc, toUtc, cancellationToken), cancellationToken),
+                OnItsOwnThread(() => FailingRoutesAsync(
+                    baselineFromUtc, baselineToUtc, fromUtc, toUtc, routeProperty, methodProperty, cancellationToken),
+                    cancellationToken),
+                OnItsOwnThread(() => SlowerThanUsualAsync(
+                    from, to, baselineFromUtc, fromUtc, toUtc, routeProperty, methodProperty, cancellationToken),
+                    cancellationToken));
+        }
+        finally
+        {
+            // WhenAll ends only when all four have, also after a failure, so no thread outlives the place
+            _places.Release();
+        }
 
         return detectors
             .SelectMany(found => found)
@@ -94,6 +114,14 @@ public sealed class FindingScanner
             .Take(MaxFindings)
             .ToList();
     }
+
+    /// <summary>The SQLite provider's async calls finish before they return: awaited together the detectors
+    /// would run one after another, and on the thread pool they would block it. On a server with two CPUs
+    /// that kept ingestion waiting for seconds.</summary>
+    private static Task<IEnumerable<Finding>> OnItsOwnThread(
+        Func<Task<IEnumerable<Finding>>> detector, CancellationToken cancellationToken) =>
+        Task.Factory.StartNew(
+            detector, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
 
     /// <summary>How far past normal a finding is, for ordering within its kind. A new exception
     /// has no "normal" to be past, so its own count is the only thing that ranks it.</summary>

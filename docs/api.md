@@ -438,6 +438,7 @@ GET /api/stats/findings
   range is four days, which measured 9.9 s on a 494k-event server — longer than the dashboard's
   10 s live tick, so the band could never settle — and "usual" meaning the last four days is a
   claim any midweek deploy already falsifies.
+  At most two scans run at once on the whole server; further requests wait for their turn.
   200: { "findings": [ { kind, subject, filter, now, baseline, count } ] }, at most 12.
   `filter` opens exactly the events the finding came from, and is what "make this an alert"
   hands to a rule (which no longer needs a saved signal — see ALERTS).

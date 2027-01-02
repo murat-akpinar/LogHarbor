@@ -835,13 +835,15 @@ public sealed class ArchiverTests : IDisposable
         private IArchiveStore _inner = null!;
         private Action<string>? _onRead;
         private Action? _onCommit;
+        private Action<Event>? _onRow;
 
         public static (IArchiveStore Store, IReadOnlyList<string> Reads) Wrap(
-            IArchiveStore inner, Action<string>? onRead = null, Action? onCommit = null)
+            IArchiveStore inner, Action<string>? onRead = null, Action? onCommit = null,
+            Action<Event>? onRow = null)
         {
             var store = Create<IArchiveStore, WatchedStore>();
             var watched = (WatchedStore)(object)store;
-            (watched._inner, watched._onRead, watched._onCommit) = (inner, onRead, onCommit);
+            (watched._inner, watched._onRead, watched._onCommit, watched._onRow) = (inner, onRead, onCommit, onRow);
             return (store, watched._reads);
         }
 
@@ -856,8 +858,88 @@ public sealed class ArchiverTests : IDisposable
             {
                 _onCommit?.Invoke();
             }
-            return targetMethod.Invoke(_inner, args);
+            var result = targetMethod.Invoke(_inner, args);
+            return result is IAsyncEnumerable<Event> rows && _onRow is not null ? WatchAsync(rows) : result;
         }
+
+        private async IAsyncEnumerable<Event> WatchAsync(IAsyncEnumerable<Event> rows)
+        {
+            await foreach (var row in rows)
+            {
+                _onRow!(row);
+                yield return row;
+            }
+        }
+    }
+
+    /// <summary>The day goes from the database into the file row by row. One that stops half-way, for an
+    /// error or a shutdown, must leave nothing that looks archived, and every row in the database.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunArchive_WhenADayStopsHalfWay_LeavesNoFileNoSegment_AndEveryRow(bool shutdown)
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        using var stopping = new CancellationTokenSource();
+        var filesMeanwhile = new List<string?>();
+        var (store, _) = WatchedStore.Wrap(_archiveStore, onRow: row =>
+        {
+            if (row.Message != "last of day one")
+            {
+                return;
+            }
+            filesMeanwhile.AddRange(Directory.Exists(_archiveDir)
+                ? Directory.GetFiles(_archiveDir).Select(Path.GetFileName)
+                : []);
+            if (!shutdown)
+            {
+                throw new SqliteException("SQLite Error 11: 'database disk image is malformed'.", 11);
+            }
+            stopping.Cancel();
+        });
+        var archiver = new Archiver(store, new SqliteSpanStore(_db), _settingsStore, _archiveDir);
+
+        var error = await Record.ExceptionAsync(() => archiver.RunArchiveAsync(Now, stopping.Token));
+
+        Assert.Equal(["events-2026-05-01.jsonl.br.tmp"], filesMeanwhile);
+        // a shutdown ends the run; a day that fails is skipped and the next one is archived
+        string[] archived = shutdown ? [] : ["2026-05-02"];
+        Assert.Equal(archived, (await _archiveStore.ListAsync()).Select(s => s.Day));
+        Assert.Equal(archived.Select(day => $"events-{day}.jsonl.br"),
+            Directory.GetFiles(_archiveDir).Select(Path.GetFileName));
+        Assert.Equal(3L, Scalar("SELECT COUNT(*) FROM events WHERE timestamp LIKE '2026-05-01%';"));
+        if (shutdown)
+        {
+            Assert.IsAssignableFrom<OperationCanceledException>(error);
+        }
+        else
+        {
+            Assert.Equal(["2026-05-01"], Assert.IsType<ArchiveDaysFailedException>(error).FailedDays.Keys);
+        }
+    }
+
+    /// <summary>Ingestion goes on while a day is read. An event that arrives for that very day is not in
+    /// the file, so it must be neither counted nor deleted.</summary>
+    [Fact]
+    public async Task RunArchive_AnEventArrivingWhileItsDayIsRead_IsWrittenAtOnce_AndStaysHot()
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        var (store, _) = WatchedStore.Wrap(_archiveStore, onRow: row =>
+        {
+            if (row.Message == "connection refused by peer")
+            {
+                _eventStore.WriteBatchAsync([MakeEvent("2026-05-01T10:00:00.0000000Z", "late arrival")])
+                    .GetAwaiter().GetResult();
+            }
+        });
+        var archiver = new Archiver(store, new SqliteSpanStore(_db), _settingsStore, _archiveDir);
+
+        var created = await archiver.RunArchiveAsync(Now);
+
+        Assert.Equal([3L, 2L], created.Select(s => s.EventCount));
+        Assert.Equal("late arrival", Scalar("SELECT group_concat(message) FROM events WHERE timestamp < '2026-07';"));
+        await HydrateAsync("2026-05-01");
+        Assert.Equal(3L, Scalar("SELECT COUNT(*) FROM events_cache;"));
     }
 
     /// <summary>A folder that refuses writes or a full disk fails every day alike, and reading them all
