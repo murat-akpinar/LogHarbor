@@ -3,7 +3,7 @@ using Microsoft.Data.Sqlite;
 namespace LogHarbor.Core.Storage;
 
 /// <summary>
-/// Large deletes and vacuums in steps, each its own transaction, with a pause after each. SQLite has one
+/// Large deletes, inserts and vacuums in steps, each its own transaction, with a pause after each. SQLite has one
 /// writer: on a real disk a day of 500,000 events deleted at once held it for 28 s, and an ingestion
 /// request fails after 30. What is done stays done when a step fails or the server stops, so callers
 /// must be able to start again where it ended.
@@ -12,7 +12,7 @@ internal sealed class ShortTransactions(LogHarborDb db, TimeProvider? time)
 {
     // measured with 500,000 events on NVMe: with 4000, one write in a hundred waited 0.4 s instead of 0.1
     // ponytail: a fixed count, so a day of very large events holds the lock longer; go by time if that shows
-    private const int RowsPerStep = 1000;
+    public const int RowsPerStep = 1000;
     private const int PagesPerStep = 1000;
 
     /// <summary>A waiting writer is not queued, it looks again every so often. Without a pause the next
@@ -20,6 +20,9 @@ internal sealed class ShortTransactions(LogHarborDb db, TimeProvider? time)
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(50);
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    /// <summary>Lets other writers in. For steps that are written elsewhere, after each of them.</summary>
+    public Task PauseAsync(CancellationToken cancellationToken) => Task.Delay(Pause, _time, cancellationToken);
 
     /// <summary>Deletes the rows of <paramref name="table"/> that match; returns how many. The table needs an
     /// id column. Both texts go into the statement as they are: constants only, values are parameters.</summary>
@@ -44,7 +47,7 @@ internal sealed class ShortTransactions(LogHarborDb db, TimeProvider? time)
             {
                 return total;
             }
-            await Task.Delay(Pause, _time, cancellationToken);
+            await PauseAsync(cancellationToken);
         }
     }
 
@@ -68,7 +71,7 @@ internal sealed class ShortTransactions(LogHarborDb db, TimeProvider? time)
                 return;
             }
             free = left;
-            await Task.Delay(Pause, _time, cancellationToken);
+            await PauseAsync(cancellationToken);
         }
     }
 }

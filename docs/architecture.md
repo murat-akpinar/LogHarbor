@@ -38,8 +38,8 @@ Event Store:
   Single writer: concurrent ingestion requests serialize on the write lock
   (busy_timeout 5s absorbs bursts); if ingestion volume ever outgrows this,
   funnel writes through one background channel — not needed for V1
-  A write that waits about 30 s fails (500), so maintenance deletes and vacuums in short
-  transactions with pauses in between (docs/archiving.md)
+  A write that waits about 30 s fails (500), so maintenance deletes and vacuums, and
+  extraction inserts, in short transactions with pauses in between (docs/archiving.md)
 
 Archive Engine:
   Compresses events older than CompressAfterDays into daily Brotli segments (docs/archiving.md)

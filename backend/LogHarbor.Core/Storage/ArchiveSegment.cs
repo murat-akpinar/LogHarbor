@@ -63,14 +63,24 @@ public interface IArchiveStore
     /// rows are not all deleted yet.</summary>
     Task<bool> TryBeginHydrationAsync(string day, CancellationToken cancellationToken = default);
 
-    /// <summary>Replaces the segment's cache rows and marks it hydrated, in one transaction.</summary>
-    Task CompleteHydrationAsync(
-        string day, IReadOnlyList<Event> events, string nowUtc, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Writes the events of a claimed segment to the cache in short transactions, then marks it hydrated.
+    /// Until then no search shows them. The events are read as they are written, so the day does not have
+    /// to fit in memory. Rows an earlier attempt left are deleted first.
+    /// False when the segment stopped being 'hydrating' meanwhile, or was claimed a second time: it was
+    /// evicted or deleted, and this changes nothing more. Throws
+    /// <see cref="ArchiveVerificationException"/> when the number of events differs from the segment's event
+    /// count. After that or any other failure, <see cref="AbortHydrationAsync"/> removes what was written.
+    /// </summary>
+    Task<bool> CompleteHydrationAsync(
+        string day, IEnumerable<Event> events, string nowUtc, CancellationToken cancellationToken = default);
 
-    /// <summary>Clears any cache rows and returns the segment to cold (failed or interrupted hydration).</summary>
+    /// <summary>Returns a segment that is 'hydrating' to cold and deletes its cache rows in short transactions
+    /// (failed or interrupted hydration). A hydrated segment keeps its rows.</summary>
     Task AbortHydrationAsync(string day, CancellationToken cancellationToken = default);
 
-    /// <summary>Returns segments stuck in 'hydrating' to cold; used at startup after a crash.</summary>
+    /// <summary>Returns segments stuck in 'hydrating' to cold and deletes what was written of them; used at
+    /// startup after a crash.</summary>
     Task<IReadOnlyList<string>> ResetInterruptedHydrationsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Hydrated segments whose last_accessed_at is older than the given UTC timestamp, and those

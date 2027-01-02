@@ -222,7 +222,8 @@ delete_up_to_id    INTEGER   nullable; largest event id in the file, set until t
 
 events_cache: same columns as events (including trace_id/span_id) + segment_day TEXT (hydrated data, transient);
 has its own FTS table events_cache_fts so free-text search covers hydrated data,
-and the same partial trace_id index as events (ix_events_cache_trace)
+and the same partial trace_id index as events (ix_events_cache_trace). Its rows count only while their
+segment is 'hydrated': the other states can have part of a day here, and every read leaves those out
 
 --- DATABASE SIZE SAMPLE ---
 

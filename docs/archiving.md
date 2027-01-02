@@ -25,8 +25,9 @@ that deletes history should not arrive unannounced.
 
 Extracted days go before any of that. They sit in the same file but only duplicate segments that
 stay on disk, so over the ceiling all of them return to cold, however recently they were read,
-and a day is dropped only if the file still does not fit. An extraction near the ceiling can
-therefore be undone within the hour; extract the day again or raise the ceiling.
+and a day is dropped only if the file still does not fit. A day that is still being extracted returns to
+cold too, and its extraction stops. An extraction near the ceiling can therefore be undone within the
+hour; extract the day again or raise the ceiling.
 
 Days already past CompressAfterDays go next: they are archived on the spot instead of waiting for
 the daily job, and a day is dropped only if the file still does not fit. If archiving
@@ -94,7 +95,8 @@ restored on its own lists days it cannot produce, and the Settings page marks su
    compress with Brotli -> data/archive/events-YYYY-MM-DD.jsonl.br
    The rows go from the database into the file one at a time, so the day does not have to fit
    in memory: 500,000 events (605 MB) peaked at 97 MB, against 1.4 GB when the day was read
-   first. Events can be written meanwhile; the WAL keeps what they add until the read ends
+   first. The ids are sorted, not the rows, which took a temporary file of 507 MB for that day and now
+   takes 3. Events can be written meanwhile; the WAL keeps what they add until the read ends
 3. Flush the file to the disk and verify the segment (line count matches)
 4. Record the segment in archive_segments (day, path, event_count, size_bytes, and delete_up_to_id,
    the largest id in the file). The same transaction counts those rows in the database and rolls back,
@@ -151,26 +153,39 @@ a warning says so: if the archive folder was only unmounted, those files have to
 
 SQLite has one writer, so ingestion waits while maintenance writes. A request that cannot write for about
 30 seconds is answered with 500 and its events are not stored. So archiving, retention, the size ceiling
-and eviction delete 1,000 rows at a time and vacuum 1,000 pages at a time, each step its own transaction,
+and eviction delete 1,000 rows at a time and vacuum 1,000 pages at a time, and extraction inserts 1,000 rows
+at a time or about 4 million characters, whichever comes first, each step its own transaction,
 with a pause of 50 ms in between for other writers. Measured on an NVMe disk with 500,000 events of one
 day: deleted in one transaction they kept a writer waiting for 28 seconds, in steps for 0.4 at worst (2
 in any of these jobs). The delete itself went from 30 to 43 seconds.
 
 A delete that is interrupted keeps what it has done, and the next pass goes on from there if the rows are still due.
 
-Extraction is the exception: the day is still inserted in one transaction, which took 30 to 84 seconds for
-the same day, and ingestion can fail meanwhile.
+Extraction, measured the same way while another writer stored one event after the other, three runs each:
+inserted in one transaction, the day kept that writer waiting for 31 seconds every time and writes failed in
+two of the runs; in steps the longest wait was 0.7 seconds and none failed. It took 59 to 85 seconds instead of
+39 to 83, and 97 MB of memory instead of 1.2 GB.
 
 --- HYDRATION ---
 
 Trigger: user extracts a day from the Settings page archive list, or POST
 /api/archive/hydrate
-1. Decompress requested segments; unlike archiving, this holds the whole day in memory
-2. Bulk insert into events_cache table (same schema as events + segment_day column,
-   original ids kept); events_cache has its own FTS table (events_cache_fts) so
-   free-text search works over hydrated data too
-3. Segment marked hydrated; searches over that range read events UNION events_cache
+1. Delete what an interrupted eviction left of the day in events_cache
+2. Decompress the segment and insert it into the events_cache table step by step (same schema as
+   events + segment_day column, original ids kept); only one step is in memory at a time.
+   events_cache has its own FTS table (events_cache_fts) so free-text search works over hydrated data too
+3. Count the day's rows, and mark the segment hydrated if they are as many as event_count; searches
+   over that range read events UNION events_cache
 4. last_accessed_at updated on every query that touches the segment
+
+Every read of events_cache takes only rows of hydrated days, checked in the same statement. A day that is
+half written or half evicted is therefore in no result, and is listed under archivedDays.
+
+Each step first checks, in its own transaction, that the segment is still 'hydrating'. Retention, eviction
+and the size ceiling stop an extraction by deleting the segment or returning it to cold; the log has a
+warning, not an error. A file that is damaged or has another number of events fails the extraction: what was
+written is deleted and the day is cold again. A shutdown or crash leaves the rows, unseen, until the next
+start deletes them. In all these cases the day can be extracted again.
 
 Eviction job (hourly): a segment whose last_accessed_at is older than HydrationKeepDays reverts
 to cold, then its events_cache rows are deleted. An interrupted eviction is finished by the next one.

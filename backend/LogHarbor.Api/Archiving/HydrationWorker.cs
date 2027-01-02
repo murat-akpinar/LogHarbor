@@ -34,8 +34,16 @@ public sealed class HydrationWorker : BackgroundService
         {
             try
             {
-                await _archiver.HydrateAsync(day, stoppingToken);
-                _logger.LogInformation("Hydrated archive segment {Day}", day);
+                if (await _archiver.HydrateAsync(day, stoppingToken))
+                {
+                    _logger.LogInformation("Hydrated archive segment {Day}", day);
+                }
+                else
+                {
+                    _logger.LogWarning(
+                        "Extraction of {Day} stopped: the size ceiling, eviction or retention took the day back, "
+                        + "or it is extracted already", day);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -44,7 +52,17 @@ public sealed class HydrationWorker : BackgroundService
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Hydration of {Day} failed; segment returned to cold", day);
-                await _archiveStore.AbortHydrationAsync(day, CancellationToken.None);
+                try
+                {
+                    await _archiveStore.AbortHydrationAsync(day, CancellationToken.None);
+                }
+                catch (Exception cleanup)
+                {
+                    // an error that leaves this method stops the whole server
+                    _logger.LogError(cleanup,
+                        "What was extracted of {Day} could not be removed yet. It is not shown; the hourly "
+                        + "maintenance or the next start removes it", day);
+                }
             }
         }
     }

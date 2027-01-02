@@ -17,6 +17,11 @@ public sealed class SqliteArchiveStore : IArchiveStore
     /// no next day. Shared, so that archiving deletes the rows it has read and no others.</summary>
     private const string OfDay = "timestamp >= @day AND timestamp < @day || '~'";
 
+    /// <summary>The ids come first, from the timestamp index alone. ORDER BY id on the rows themselves sorted
+    /// them whole: a temporary file of 507 MB for a day of 605 MB.</summary>
+    public const string ReadDaySql =
+        $"SELECT {EventColumns} FROM events WHERE id IN (SELECT id FROM events WHERE {OfDay}) ORDER BY id;";
+
     private readonly LogHarborDb _db;
     private readonly ShortTransactions _steps;
 
@@ -93,7 +98,7 @@ public sealed class SqliteArchiveStore : IArchiveStore
 
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT {EventColumns} FROM events WHERE {OfDay} ORDER BY id;";
+        command.CommandText = ReadDaySql;
         command.Parameters.AddWithValue("@day", day);
 
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -191,18 +196,96 @@ public sealed class SqliteArchiveStore : IArchiveStore
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
     }
 
-    public async Task CompleteHydrationAsync(
-        string day, IReadOnlyList<Event> events, string nowUtc, CancellationToken cancellationToken = default)
+    public async Task<bool> CompleteHydrationAsync(
+        string day, IEnumerable<Event> events, string nowUtc, CancellationToken cancellationToken = default)
+    {
+        // an eviction that was interrupted left rows here, with the same ids
+        await _steps.DeleteAsync(
+            "events_cache",
+            "segment_day = @day AND EXISTS (SELECT 1 FROM archive_segments WHERE day = @day AND status = @hydrating)",
+            cancellationToken, ("@day", day), ("@hydrating", SegmentStatus.Hydrating));
+
+        long written = 0;
+        foreach (var batch in InSteps(events))
+        {
+            if (!await InsertCacheRowsAsync(day, batch, cancellationToken))
+            {
+                return false;
+            }
+            written += batch.Count;
+            await _steps.PauseAsync(cancellationToken);
+        }
+
+        using (var connection = _db.OpenConnection())
+        using (var mark = connection.CreateCommand())
+        {
+            mark.CommandText =
+                "UPDATE archive_segments SET status = @hydrated, hydrated_at = @now, last_accessed_at = @now " +
+                "WHERE day = @day AND status = @hydrating " +
+                "AND event_count = (SELECT COUNT(*) FROM events_cache WHERE segment_day = @day);";
+            mark.Parameters.AddWithValue("@hydrated", SegmentStatus.Hydrated);
+            mark.Parameters.AddWithValue("@hydrating", SegmentStatus.Hydrating);
+            mark.Parameters.AddWithValue("@now", nowUtc);
+            mark.Parameters.AddWithValue("@day", day);
+            if (await mark.ExecuteNonQueryAsync(cancellationToken) == 1)
+            {
+                return true;
+            }
+        }
+
+        var segment = await FindAsync(day, cancellationToken);
+        // everything was written and some of it is gone: the day was evicted and claimed again meanwhile. It
+        // stays claimed, because whoever claimed it extracts it from the start
+        if (segment?.Status != SegmentStatus.Hydrating || written == segment.EventCount)
+        {
+            return false;
+        }
+        throw new ArchiveVerificationException(
+            $"day {day}: segment file has {written} events, expected {segment.EventCount}.");
+    }
+
+    /// <summary>What one step writes, read and parsed before its transaction starts. The text counts too: one
+    /// event can hold 256 KB, and a thousand of those would hold the lock as long as a whole day did.</summary>
+    private static IEnumerable<IReadOnlyList<Event>> InSteps(IEnumerable<Event> events)
+    {
+        const int charactersPerStep = 4_000_000;
+        var batch = new List<Event>();
+        var characters = 0;
+        foreach (var item in events)
+        {
+            batch.Add(item);
+            characters += item.Message.Length + (item.MessageTemplate?.Length ?? 0)
+                + (item.Properties?.Length ?? 0) + (item.Exception?.Length ?? 0);
+            if (batch.Count == ShortTransactions.RowsPerStep || characters >= charactersPerStep)
+            {
+                yield return batch;
+                batch = [];
+                characters = 0;
+            }
+        }
+        if (batch.Count > 0)
+        {
+            yield return batch;
+        }
+    }
+
+    /// <summary>False, with nothing written, when the day is no longer being extracted.</summary>
+    private async Task<bool> InsertCacheRowsAsync(
+        string day, IReadOnlyList<Event> events, CancellationToken cancellationToken)
     {
         using var connection = _db.OpenConnection();
         using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
 
-        using (var clear = connection.CreateCommand())
+        using (var claim = connection.CreateCommand())
         {
-            clear.Transaction = transaction;
-            clear.CommandText = "DELETE FROM events_cache WHERE segment_day = @day;";
-            clear.Parameters.AddWithValue("@day", day);
-            await clear.ExecuteNonQueryAsync(cancellationToken);
+            claim.Transaction = transaction;
+            claim.CommandText = "SELECT 1 FROM archive_segments WHERE day = @day AND status = @hydrating;";
+            claim.Parameters.AddWithValue("@day", day);
+            claim.Parameters.AddWithValue("@hydrating", SegmentStatus.Hydrating);
+            if (await claim.ExecuteScalarAsync(cancellationToken) is null)
+            {
+                return false;
+            }
         }
 
         using (var insert = connection.CreateCommand())
@@ -241,23 +324,12 @@ public sealed class SqliteArchiveStore : IArchiveStore
             }
         }
 
-        using (var mark = connection.CreateCommand())
-        {
-            mark.Transaction = transaction;
-            mark.CommandText =
-                "UPDATE archive_segments SET status = @hydrated, hydrated_at = @now, last_accessed_at = @now " +
-                "WHERE day = @day;";
-            mark.Parameters.AddWithValue("@hydrated", SegmentStatus.Hydrated);
-            mark.Parameters.AddWithValue("@now", nowUtc);
-            mark.Parameters.AddWithValue("@day", day);
-            await mark.ExecuteNonQueryAsync(cancellationToken);
-        }
-
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     public Task AbortHydrationAsync(string day, CancellationToken cancellationToken = default) =>
-        EvictAsync(day, cancellationToken);
+        ReturnToColdAsync(day, "AND status = 'hydrating'", cancellationToken);
 
     public async Task<IReadOnlyList<string>> ResetInterruptedHydrationsAsync(
         CancellationToken cancellationToken = default)
@@ -306,7 +378,11 @@ public sealed class SqliteArchiveStore : IArchiveStore
         return days;
     }
 
-    public async Task EvictAsync(string day, CancellationToken cancellationToken = default)
+    public Task EvictAsync(string day, CancellationToken cancellationToken = default) =>
+        ReturnToColdAsync(day, "", cancellationToken);
+
+    /// <param name="onlyIf">Goes into the statement as it is: a constant only.</param>
+    private async Task ReturnToColdAsync(string day, string onlyIf, CancellationToken cancellationToken)
     {
         // cold before the first row goes, so that no search takes what is left for the whole day
         using (var connection = _db.OpenConnection())
@@ -314,7 +390,7 @@ public sealed class SqliteArchiveStore : IArchiveStore
         {
             command.CommandText =
                 "UPDATE archive_segments SET status = @cold, hydrated_at = NULL, last_accessed_at = NULL " +
-                "WHERE day = @day;";
+                $"WHERE day = @day {onlyIf};";
             command.Parameters.AddWithValue("@cold", SegmentStatus.Cold);
             command.Parameters.AddWithValue("@day", day);
             await command.ExecuteNonQueryAsync(cancellationToken);

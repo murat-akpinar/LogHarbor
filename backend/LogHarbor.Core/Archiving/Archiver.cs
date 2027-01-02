@@ -194,21 +194,18 @@ public sealed class Archiver
     /// <summary>
     /// Loads a claimed (hydrating) segment's file into events_cache and marks it hydrated.
     /// The caller claims the segment via <see cref="IArchiveStore.TryBeginHydrationAsync"/> first.
+    /// False when the day is not being extracted, or no longer: the size ceiling, eviction or retention
+    /// took it back, and nothing of it is left to clean up.
     /// </summary>
-    public async Task HydrateAsync(string day, CancellationToken cancellationToken = default)
+    public async Task<bool> HydrateAsync(string day, CancellationToken cancellationToken = default)
     {
-        var segment = await _store.FindAsync(day, cancellationToken)
-            ?? throw new InvalidOperationException($"no archive segment for day {day}");
-
-        var events = ReadSegmentFile(SegmentPathOf(segment.FilePath));
-        if (events.Count != segment.EventCount)
+        if (await _store.FindAsync(day, cancellationToken) is not { Status: SegmentStatus.Hydrating } segment)
         {
-            throw new ArchiveVerificationException(
-                $"day {day}: segment file has {events.Count} events, expected {segment.EventCount}.");
+            return false;
         }
-
         var now = ClefParser.FormatTimestamp(DateTimeOffset.UtcNow);
-        await _store.CompleteHydrationAsync(day, events, now, cancellationToken);
+        return await _store.CompleteHydrationAsync(
+            day, ReadSegment(SegmentPathOf(segment.FilePath)), now, cancellationToken);
     }
 
     /// <summary>Evicts hydrated segments not read for HydrationKeepDays. Returns the evicted days.</summary>
@@ -305,7 +302,8 @@ public sealed class Archiver
     /// oldest history without freeing a byte of it. RetentionDays is what removes them.
     ///
     /// Extracted days go first and cost nothing: each is a second copy of a file that stays. Any
-    /// viewer may extract, so without this, reading old days deleted the archive for good.
+    /// viewer may extract, so without this, reading old days deleted the archive for good. So do days whose
+    /// extraction or eviction is not finished: their rows count in the size as well.
     ///
     /// Days already due for compression are archived before any day is dropped: this runs before the
     /// daily archive job, and used to delete for good what that job was about to keep. When that
@@ -340,14 +338,26 @@ public sealed class Archiver
         long rowsDeleted = 0;
         long spansDeleted = 0;
         var size = databaseSizeBytes();
+        if (size > settings.MaxDatabaseBytes)
+        {
+            // an extraction that failed leaves free pages, which count in the size: no day has to go for them
+            await _store.CompactAsync(cancellationToken);
+            size = databaseSizeBytes();
+        }
         while (size > settings.MaxDatabaseBytes)
         {
-            // checked every round, not once: an extraction can finish while this pass is running
+            // checked every round, not once: a day can be asked for while this pass is running
             if (await EvictAllAsync(cancellationToken))
             {
                 await _store.CompactAsync(cancellationToken);
-                size = databaseSizeBytes();
-                continue;
+                var left = databaseSizeBytes();
+                // only when it helped: a day claimed again every round would keep the pass going for ever
+                var helped = left < size;
+                size = left;
+                if (helped)
+                {
+                    continue;
+                }
             }
 
             var unfinished = (await _store.GetUnfinishedDeletesAsync(cancellationToken)).Count > 0;
@@ -356,6 +366,8 @@ public sealed class Archiver
             archiveError = error ?? archiveError;
             if (archived > 0 || unfinished || error is not null)
             {
+                // that can take minutes, and a day asked for meanwhile would count as data below
+                await EvictAllAsync(cancellationToken);
                 // measured after a failure too: the days that did not fail may have been enough
                 await _store.CompactAsync(cancellationToken);
                 size = databaseSizeBytes();
@@ -415,17 +427,21 @@ public sealed class Archiver
         }
     }
 
-    /// <summary>Returns every extracted day to cold, however recently it was read.</summary>
+    /// <summary>Returns every extracted day to cold, however recently it was read, and every day that is being
+    /// extracted: that extraction stops at its next step. Finishes evictions that were interrupted.</summary>
     private async Task<bool> EvictAllAsync(CancellationToken cancellationToken)
     {
-        var hydrated = (await _store.ListAsync(cancellationToken))
-            .Where(segment => segment.Status == SegmentStatus.Hydrated)
+        var days = (await _store.ListAsync(cancellationToken))
+            .Where(segment => segment.Status != SegmentStatus.Cold)
+            .Select(segment => segment.Day)
+            .Union(await _store.GetEvictableDaysAsync(
+                ClefParser.FormatTimestamp(DateTimeOffset.MaxValue), cancellationToken))
             .ToList();
-        foreach (var segment in hydrated)
+        foreach (var day in days)
         {
-            await _store.EvictAsync(segment.Day, cancellationToken);
+            await _store.EvictAsync(day, cancellationToken);
         }
-        return hydrated.Count > 0;
+        return days.Count > 0;
     }
 
     /// <summary>Null when the day turned out to hold no events — no segment row, no file.</summary>
@@ -545,8 +561,6 @@ public sealed class Archiver
                 ?? throw new ArchiveVerificationException($"{Path.GetFileName(path)}: null event line.");
         }
     }
-
-    private static IReadOnlyList<Event> ReadSegmentFile(string path) => ReadSegment(path).ToList();
 
     private static long CountVerifiedEvents(string path) => ReadSegment(path).LongCount();
 

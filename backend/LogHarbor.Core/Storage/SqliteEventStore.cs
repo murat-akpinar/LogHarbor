@@ -12,6 +12,13 @@ public sealed class SqliteEventStore : IEventStore
 {
     private const string Columns = EventRow.Columns;
 
+    /// <summary>For every read of events_cache. A day is written to it and deleted from it in many
+    /// transactions, and only while it is hydrated are all of its rows there. In the same statement as the
+    /// read, or the day can change in between. By timestamp, whose first ten characters are the segment's
+    /// day: segment_day is in none of the indexes that answer some of these reads on their own.</summary>
+    private const string OfWholeDay =
+        "substr(timestamp, 1, 10) IN (SELECT day FROM archive_segments WHERE status = 'hydrated')";
+
     private readonly LogHarborDb _db;
 
     public SqliteEventStore(LogHarborDb db) => _db = db;
@@ -173,9 +180,13 @@ public sealed class SqliteEventStore : IEventStore
             command.Parameters.AddWithValue("@afterId", query.AfterId);
         }
 
-        string Where(string? filterSql)
+        string Where(string? filterSql, string? onlyIf = null)
         {
             var conditions = new List<string>();
+            if (onlyIf is not null)
+            {
+                conditions.Add(onlyIf);
+            }
             if (filterSql is not null)
             {
                 conditions.Add($"({filterSql})");
@@ -200,7 +211,7 @@ public sealed class SqliteEventStore : IEventStore
         // so UNION ALL is safe and the id sort stays a gap-free pagination cursor
         command.CommandText = anyHydrated
             ? $"SELECT {Columns} FROM ({hotSelect} UNION ALL " +
-              $"SELECT {Columns} FROM events_cache{Where(query.Filter?.SqlFor("events_cache_fts"))}) " +
+              $"SELECT {Columns} FROM events_cache{Where(query.Filter?.SqlFor("events_cache_fts"), OfWholeDay)}) " +
               "ORDER BY id DESC LIMIT @limit;"
             : $"{hotSelect} ORDER BY id DESC LIMIT @limit;";
         // one extra row tells us whether a next page exists without a second COUNT query
@@ -236,7 +247,7 @@ public sealed class SqliteEventStore : IEventStore
         }
 
         using var cacheCommand = connection.CreateCommand();
-        cacheCommand.CommandText = $"SELECT {Columns}, segment_day FROM events_cache WHERE id = @id;";
+        cacheCommand.CommandText = $"SELECT {Columns}, segment_day FROM events_cache WHERE id = @id AND {OfWholeDay};";
         cacheCommand.Parameters.AddWithValue("@id", id);
         using var cacheReader = await cacheCommand.ExecuteReaderAsync(cancellationToken);
         if (!await cacheReader.ReadAsync(cancellationToken))
@@ -266,9 +277,10 @@ public sealed class SqliteEventStore : IEventStore
     // returned should have their properties parsed.
     private static readonly string TraceEventsQuery =
         "WITH picked AS (SELECT id FROM events WHERE trace_id = @traceId " +
-        "UNION ALL SELECT id FROM events_cache WHERE trace_id = @traceId ORDER BY id DESC LIMIT @limit) " +
+        $"UNION ALL SELECT id FROM events_cache WHERE trace_id = @traceId AND {OfWholeDay} " +
+        "ORDER BY id DESC LIMIT @limit) " +
         $"SELECT {TraceEventColumns} FROM events WHERE id IN (SELECT id FROM picked) " +
-        $"UNION ALL SELECT {TraceEventColumns} FROM events_cache WHERE id IN (SELECT id FROM picked) " +
+        $"UNION ALL SELECT {TraceEventColumns} FROM events_cache WHERE id IN (SELECT id FROM picked) AND {OfWholeDay} " +
         "ORDER BY id DESC;";
 
     public async Task<TraceEventPage> GetTraceEventsAsync(
@@ -1138,7 +1150,7 @@ public sealed class SqliteEventStore : IEventStore
 
         var hot = Select("events", filter?.Sql);
         return anyHydrated
-            ? $"({hot} UNION ALL {Select("events_cache", filter?.SqlFor("events_cache_fts"))})"
+            ? $"({hot} UNION ALL {Select("events_cache", filter?.SqlFor("events_cache_fts"))} AND {OfWholeDay})"
             : $"({hot})";
     }
 

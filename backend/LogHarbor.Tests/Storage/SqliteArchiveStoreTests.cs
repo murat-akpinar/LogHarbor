@@ -52,6 +52,27 @@ public sealed class SqliteArchiveStoreTests : IDisposable
             "SEARCH events_cache USING COVERING INDEX ix_events_cache_trace (trace_id=?)", reader.GetString(3));
     }
 
+    /// <summary>A sort of the rows themselves took a temporary file almost as large as the day.</summary>
+    [Fact]
+    public void ReadingADay_InIdOrder_DoesNotSortItsRows()
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + SqliteArchiveStore.ReadDaySql;
+        command.Parameters.AddWithValue("@day", "2026-05-01");
+        var plan = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            plan.Add(reader.GetString(3));
+        }
+
+        Assert.Equal(
+            "SEARCH events USING INTEGER PRIMARY KEY (rowid=?) | LIST SUBQUERY 1 | " +
+            "SEARCH events USING COVERING INDEX ix_events_timestamp (timestamp>? AND timestamp<?)",
+            string.Join(" | ", plan));
+    }
+
     [Fact]
     public async Task CommitSegment_RecordsSegmentAndDeletesHotRows()
     {
@@ -191,8 +212,10 @@ public sealed class SqliteArchiveStoreTests : IDisposable
         {
             Assert.True(await _store.TryBeginHydrationAsync(day));
         }
-        await _store.CompleteHydrationAsync("2026-05-01", [], "2026-07-10T12:00:00.0000000Z");
-        await _store.CompleteHydrationAsync("2026-05-02", [], "2026-07-13T11:00:00.0000000Z");
+        await _store.CompleteHydrationAsync(
+            "2026-05-01", [MakeEvent("2026-05-01T10:00:00.0000000Z") with { Id = 1 }], "2026-07-10T12:00:00.0000000Z");
+        await _store.CompleteHydrationAsync(
+            "2026-05-02", [MakeEvent("2026-05-02T10:00:00.0000000Z") with { Id = 2 }], "2026-07-13T11:00:00.0000000Z");
 
         var evictable = await _store.GetEvictableDaysAsync("2026-07-12T12:00:00.0000000Z");
 
