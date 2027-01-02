@@ -230,7 +230,10 @@ Eski, yalnızca `.db` içeren bir yedek de geri yüklenir — dosyayı
 `logharbor.db` olarak yerine koy. Dosyası eksik kalan arşiv günü, Settings
 sayfasında çıkarılmak üzere sunulmak yerine **dosya yok** olarak görünür; yani
 boşluk sessiz kalmaz. Arşivlenmiş günlerin hepsi bu durumdayken yeni yedekleme
-yukarıda anlatıldığı gibi hata verir.
+yukarıda anlatıldığı gibi hata verir. `archive/` klasörünün kendisi yoksa
+arşivleme de hata verir, çünkü volume'ü bağlanmamış olabilir: volume'ü bağla;
+dosyalar tamamen kaybolduysa klasörü, sunucunun kullanıcısı yazabilecek şekilde
+oluştur.
 
 ## Sürüm yükseltme
 

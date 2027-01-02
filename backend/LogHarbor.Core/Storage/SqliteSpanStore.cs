@@ -300,4 +300,15 @@ public sealed class SqliteSpanStore : ISpanStore
         command.Parameters.AddWithValue("@cutoff", cutoffUtc);
         return await command.ExecuteNonQueryAsync(cancellationToken);
     }
+
+    public async Task<long> DeleteSpansOfDayAsync(string day, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        // by prefix, for the reasons given at SqliteArchiveStore.OfDay
+        command.CommandText =
+            "DELETE FROM spans WHERE start_timestamp >= @day AND start_timestamp < @day || '~';";
+        command.Parameters.AddWithValue("@day", day);
+        return await command.ExecuteNonQueryAsync(cancellationToken);
+    }
 }

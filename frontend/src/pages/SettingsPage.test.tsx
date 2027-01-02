@@ -369,6 +369,9 @@ it.each<[string, Partial<typeof SAVED_ARCHIVE>, [RegExp, string][]]>([
   ['extraction time of 0', { hydrationKeepDays: 0 }, [[/^Keep extracted/, '1']]],
   ['compression delay of -1', { compressAfterDays: -1 }, [[COMPRESSION, '7']]],
   ['ceiling under 64 MB', { maxDatabaseBytes: 1024 }, [[CEILING, '0']]],
+  // what the server answers for a row that is not valid JSON
+  ['row that cannot be read', { compressAfterDays: 0, hydrationKeepDays: 0, retentionDays: 0, maxDatabaseBytes: 0 },
+    [[COMPRESSION, '7'], [/^Keep extracted/, '1'], [RETENTION, '365']]],
 ])('asks before repairing a stored %s, and says that nothing is deleted now', async (_, stored, values) => {
   const confirmed = await saveArchiveForm(false, values, stored)
 

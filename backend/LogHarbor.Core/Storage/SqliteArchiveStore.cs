@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using LogHarbor.Core.Events;
 
@@ -9,6 +10,11 @@ public sealed class SqliteArchiveStore : IArchiveStore
         "day, file_path, event_count, size_bytes, uncompressed_bytes, status, hydrated_at, last_accessed_at";
 
     private const string EventColumns = EventRow.Columns;
+
+    /// <summary>The rows of exactly one day. By prefix ('~' sorts after every character a timestamp has),
+    /// not up to the next day: an impossible date such as 2026-05-32 sorts in between, and 9999-12-31 has
+    /// no next day. Shared, so that archiving deletes the rows it has read and no others.</summary>
+    private const string OfDay = "timestamp >= @day AND timestamp < @day || '~'";
 
     private readonly LogHarborDb _db;
 
@@ -72,13 +78,16 @@ public sealed class SqliteArchiveStore : IArchiveStore
 
     public async Task<IReadOnlyList<Event>> ReadDayAsync(string day, CancellationToken cancellationToken = default)
     {
+        // the day also names the segment file, and the text of a damaged row must not get that far
+        if (!IsRealDay(day))
+        {
+            throw new FormatException("This is not a real date. Correct or delete its rows in the database by hand.");
+        }
+
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText =
-            $"SELECT {EventColumns} FROM events " +
-            "WHERE timestamp >= @start AND timestamp < @end ORDER BY id;";
-        command.Parameters.AddWithValue("@start", DayStart(day));
-        command.Parameters.AddWithValue("@end", DayStart(NextDay(day)));
+        command.CommandText = $"SELECT {EventColumns} FROM events WHERE {OfDay} ORDER BY id;";
+        command.Parameters.AddWithValue("@day", day);
 
         var events = new List<Event>();
         using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -114,10 +123,8 @@ public sealed class SqliteArchiveStore : IArchiveStore
         using (var delete = connection.CreateCommand())
         {
             delete.Transaction = transaction;
-            delete.CommandText =
-                "DELETE FROM events WHERE timestamp >= @start AND timestamp < @end AND id <= @maxId;";
-            delete.Parameters.AddWithValue("@start", DayStart(segment.Day));
-            delete.Parameters.AddWithValue("@end", DayStart(NextDay(segment.Day)));
+            delete.CommandText = $"DELETE FROM events WHERE {OfDay} AND id <= @maxId;";
+            delete.Parameters.AddWithValue("@day", segment.Day);
             delete.Parameters.AddWithValue("@maxId", maxId);
             deleted = await delete.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -289,19 +296,43 @@ public sealed class SqliteArchiveStore : IArchiveStore
         return await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    public async Task<string?> GetOldestDataDayAsync(CancellationToken cancellationToken = default)
+    public async Task<long> DeleteHotEventsOfDayAsync(string day, CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"DELETE FROM events WHERE {OfDay};";
+        command.Parameters.AddWithValue("@day", day);
+        return await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<string?> GetOldestDataDayAsync(CancellationToken cancellationToken = default) =>
+        (await GetDataDaysAsync(cancellationToken)).FirstOrDefault(IsRealDay);
+
+    public async Task<IReadOnlyList<string>> GetUnreadableDataDaysAsync(
+        CancellationToken cancellationToken = default) =>
+        (await GetDataDaysAsync(cancellationToken)).Where(day => !IsRealDay(day)).ToList();
+
+    private async Task<IReadOnlyList<string>> GetDataDaysAsync(CancellationToken cancellationToken)
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
         // spans count because they fill the same file as the events
         command.CommandText =
-            "SELECT MIN(day) FROM (" +
-            "  SELECT MIN(substr(timestamp, 1, 10)) AS day FROM events " +
-            "  UNION ALL " +
-            "  SELECT MIN(substr(start_timestamp, 1, 10)) AS day FROM spans);";
-        var value = await command.ExecuteScalarAsync(cancellationToken);
-        return value as string;
+            "SELECT substr(timestamp, 1, 10) AS day FROM events " +
+            "UNION " +
+            "SELECT substr(start_timestamp, 1, 10) AS day FROM spans " +
+            "ORDER BY day;";
+        var days = new List<string>();
+        using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            days.Add(reader.GetString(0));
+        }
+        return days;
     }
+
+    private static bool IsRealDay(string day) =>
+        DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
     public async Task IncrementalVacuumAsync(CancellationToken cancellationToken = default)
     {
@@ -325,9 +356,6 @@ public sealed class SqliteArchiveStore : IArchiveStore
     }
 
     internal static string DayStart(string day) => day + "T00:00:00.0000000Z";
-
-    internal static string NextDay(string day) =>
-        DateOnly.ParseExact(day, "yyyy-MM-dd").AddDays(1).ToString("yyyy-MM-dd");
 
     private Task ClearAndMarkColdAsync(string day, CancellationToken cancellationToken) =>
         ClearCacheThenAsync(

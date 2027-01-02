@@ -650,6 +650,8 @@ GET  /api/archive/forecast                200: { databaseBytes, maxDatabaseBytes
                                           own, so polling cannot change the series.
 GET  /api/settings/archive                200: { compressAfterDays, hydrationKeepDays,
                                                 retentionDays, maxDatabaseBytes }
+                                          All are 0 when the stored row cannot be read; nothing
+                                          is archived or deleted until valid values are saved.
 PUT  /api/settings/archive                body same shape  200: saved settings | 400 validation
                                           The day counts go up to 36500; compressAfterDays
                                           may be 0 (off), the other two start at 1.
@@ -661,6 +663,8 @@ PUT  /api/settings/archive                body same shape  200: saved settings |
                                           every pass and still never fit. A stored ceiling
                                           that small is not kept: omitting it is then a 400.
                                           A negative stored one means off and is saved as 0.
+                                          When the stored row cannot be read, omitting it is a
+                                          400 too: the ceiling it held is unknown.
 
 Note: GET /api/events responses always include "archivedDays": [ "YYYY-MM-DD" ] — the
 cold (non-hydrated) archive days the requested range touches; empty when none. The

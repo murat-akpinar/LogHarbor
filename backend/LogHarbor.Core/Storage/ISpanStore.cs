@@ -35,4 +35,7 @@ public interface ISpanStore
 
     /// <summary>Deletes spans that started before cutoffUtc; returns the count removed.</summary>
     Task<long> DeleteSpansOlderThanAsync(string cutoffUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes the spans that started on exactly this UTC day; returns the count removed.</summary>
+    Task<long> DeleteSpansOfDayAsync(string day, CancellationToken cancellationToken = default);
 }

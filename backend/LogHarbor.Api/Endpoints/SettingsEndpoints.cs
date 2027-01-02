@@ -56,8 +56,14 @@ public static class SettingsEndpoints
             // off a ceiling someone set deliberately.
             // Checked after that, or a stored ceiling that is too small would be saved again with a 200.
             // A negative one already means off, so it is kept as 0.
-            var maxDatabaseBytes = request.MaxDatabaseBytes
-                ?? Math.Max(0, (await store.GetArchiveSettingsAsync(cancellationToken)).MaxDatabaseBytes);
+            var stored = await store.GetArchiveSettingsAsync(cancellationToken);
+            if (request.MaxDatabaseBytes is null && ReferenceEquals(stored, ArchiveSettings.Unreadable))
+            {
+                return Problems.BadRequest(
+                    "The stored archive settings cannot be read, so the size ceiling they held is unknown. " +
+                    "Send maxDatabaseBytes as well: 0 for no ceiling, or its size in bytes.");
+            }
+            var maxDatabaseBytes = request.MaxDatabaseBytes ?? Math.Max(0, stored.MaxDatabaseBytes);
             if (maxDatabaseBytes < 0)
             {
                 errors["maxDatabaseBytes"] = ["Must be 0 (disabled) or a positive size in bytes."];

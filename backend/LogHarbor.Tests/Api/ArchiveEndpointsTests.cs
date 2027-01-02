@@ -403,6 +403,60 @@ public sealed class ArchiveEndpointsTests : IAsyncLifetime
         Assert.Equal(180, saved.GetProperty("retentionDays").GetInt32());
     }
 
+    /// <summary>Day counts of 0 are what the page's question before a save takes for "nothing is deleted
+    /// now". The defaults would look like a working server, and saving them would delete unasked.</summary>
+    [Theory]
+    [InlineData("{broken")]
+    [InlineData("null")]
+    public async Task ArchiveSettings_AnUnreadableStoredRow_ReadsAsInvalid_AndCanBeRepaired(string stored)
+    {
+        var settings = _factory.Services.GetRequiredService<ISettingsStore>();
+        await settings.SaveArchiveSettingsAsync(new ArchiveSettings());
+        using (var connection = _factory.Services.GetRequiredService<LogHarborDb>().OpenConnection())
+        using (var damage = connection.CreateCommand())
+        {
+            damage.CommandText = "UPDATE settings SET value = @value WHERE key = 'archive';";
+            damage.Parameters.AddWithValue("@value", stored);
+            Assert.Equal(1, damage.ExecuteNonQuery());
+        }
+
+        var read = await _client.GetAsync("/api/settings/archive");
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(
+            """{"compressAfterDays":0,"hydrationKeepDays":0,"retentionDays":0,"maxDatabaseBytes":0,"archivingEnabled":false,"sizeCapEnabled":false}""",
+            await read.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await _client.GetAsync("/api/archive/forecast")).StatusCode);
+        var refusal = await Record.ExceptionAsync(() => settings.GetMaintenanceSettingsAsync());
+        Assert.Contains("stored archive settings cannot be read", refusal?.Message);
+
+        // whatever ceiling was set is unknown, so "leave it alone" cannot be honoured
+        var omitted = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 90, hydrationKeepDays = 1, retentionDays = 180 });
+        Assert.Equal(HttpStatusCode.BadRequest, omitted.StatusCode);
+        var detail = (await omitted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString();
+        Assert.Contains("cannot be read", detail);
+        Assert.Contains("maxDatabaseBytes", detail);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => settings.GetMaintenanceSettingsAsync());
+
+        var put = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 90, hydrationKeepDays = 1, retentionDays = 180, maxDatabaseBytes = 0 });
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        Assert.Equal(180, (await settings.GetMaintenanceSettingsAsync()).RetentionDays);
+    }
+
+    /// <summary>All zeros, but readable: no ceiling is known to be lost, so omitting it stays allowed.</summary>
+    [Fact]
+    public async Task ArchiveSettings_OmittingTheSizeCap_OverAReadableRowOfZeros_IsSaved()
+    {
+        await _factory.Services.GetRequiredService<ISettingsStore>().SaveArchiveSettingsAsync(
+            new ArchiveSettings { CompressAfterDays = 0, HydrationKeepDays = 0, RetentionDays = 0 });
+
+        var response = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 90, hydrationKeepDays = 1, retentionDays = 365 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     /// <summary>Keeping it would answer 200 to a save that leaves maintenance standing still.</summary>
     [Fact]
     public async Task ArchiveSettings_OmittingTheSizeCap_DoesNotKeepAnInvalidStoredOne()

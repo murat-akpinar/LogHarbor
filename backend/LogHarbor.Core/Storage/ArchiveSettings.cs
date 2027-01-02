@@ -14,6 +14,12 @@ public sealed record ArchiveSettings
     /// one MaxBatchBytes batch has to fit with room to spare.</summary>
     public const long MinimumSizeCapBytes = 64 * 1024 * 1024;
 
+    /// <summary>Stands in for a stored row that cannot be read. Invalid on purpose: the defaults would look
+    /// like a working server, and the Settings page asks before it saves over invalid values. Recognised
+    /// by reference, since a readable row can hold the same numbers.</summary>
+    public static readonly ArchiveSettings Unreadable =
+        new() { CompressAfterDays = 0, HydrationKeepDays = 0, RetentionDays = 0 };
+
     public int CompressAfterDays { get; init; } = 90;
     public int HydrationKeepDays { get; init; } = 1;
     public int RetentionDays { get; init; } = 365;
@@ -60,10 +66,11 @@ public sealed record ArchiveSettings
 public interface ISettingsStore
 {
     /// <summary>As stored, invalid values included, so the Settings page can show and repair them.
+    /// A stored row that cannot be read at all comes back as <see cref="ArchiveSettings.Unreadable"/>.
     /// Anything that deletes reads <see cref="GetMaintenanceSettingsAsync"/>.</summary>
     Task<ArchiveSettings> GetArchiveSettingsAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>The same settings, but throws when the stored ones are invalid.</summary>
+    /// <summary>The same settings, but throws when the stored ones are invalid or cannot be read.</summary>
     Task<ArchiveSettings> GetMaintenanceSettingsAsync(CancellationToken cancellationToken = default);
 
     Task SaveArchiveSettingsAsync(ArchiveSettings settings, CancellationToken cancellationToken = default);

@@ -87,6 +87,14 @@ public sealed class ArchiveScheduler : BackgroundService
                     capped.DaysDropped, capped.Rows, capped.Spans, capped.DatabaseSizeBytes);
             }
 
+            if (capped.UnreadableDays is { Count: > 0 } unreadable)
+            {
+                _logger.LogWarning(
+                    "Over the size ceiling, but rows dated {Days} were kept: that is not a real date. "
+                    + "Correct or delete those rows in the database by hand",
+                    LoggedDays.Join(", ", unreadable.Select(day => $"\"{day}\"")));
+            }
+
             // recorded after the cap has run, so the series follows the file the operator
             // actually has rather than the peak it reached before maintenance cut it back
             try

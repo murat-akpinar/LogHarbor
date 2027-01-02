@@ -23,11 +23,13 @@ public sealed record RetentionResult(
 /// whole UTC days, because that is the unit the cap deletes in. ArchiveError is the last reason a
 /// day that was due could not be compressed first; the cap carries on without it. FailedDays holds
 /// every day that was tried and failed, with its own reason, also those dropped since; it is empty
-/// when archiving failed before it reached a day.</summary>
+/// when archiving failed before it reached a day. UnreadableDays are the days that are not real dates:
+/// the cap never drops them, so it names them once it has to drop days.</summary>
 public sealed record SizeCapResult(
     int DaysDropped, long Rows, long Spans, long DatabaseSizeBytes,
     int DaysArchived = 0, Exception? ArchiveError = null,
-    IReadOnlyDictionary<string, Exception>? FailedDays = null)
+    IReadOnlyDictionary<string, Exception>? FailedDays = null,
+    IReadOnlyList<string>? UnreadableDays = null)
 {
     public bool RemovedAnything => DaysDropped > 0;
 }
@@ -43,9 +45,26 @@ public sealed class ArchiveDaysFailedException(
 
     public IReadOnlyDictionary<string, Exception> FailedDays { get; } = failedDays;
 
-    /// <summary>"2026-05-01: reason; 2026-05-02: reason", for one log line.</summary>
+    /// <summary>"2026-05-01: reason; 2026-05-02: reason", for one log line; the first ten.</summary>
     public static string Describe(IReadOnlyDictionary<string, Exception> failedDays) =>
-        string.Join("; ", failedDays.Select(failed => $"{failed.Key}: {failed.Value.Message}"));
+        LoggedDays.Join("; ", failedDays.Select(failed => $"{failed.Key}: {failed.Value.Message}"));
+}
+
+/// <summary>Days for one log line. They are text from the database, and a damaged or hand-edited row can
+/// hold anything, in any number.</summary>
+public static class LoggedDays
+{
+    private const int MaxNamed = 10;
+
+    /// <summary>Room for a day with the reason it failed, which may hold a path.</summary>
+    private const int MaxEntryLength = 500;
+
+    public static string Join(string separator, IEnumerable<string> days)
+    {
+        var all = days.ToList();
+        var named = string.Join(separator, all.Take(MaxNamed).Select(day => DisplayName.Clean(day, MaxEntryLength)));
+        return all.Count > MaxNamed ? $"{named}{separator}and {all.Count - MaxNamed} more" : named;
+    }
 }
 
 /// <summary>
@@ -264,6 +283,9 @@ public sealed class Archiver
     /// again with the space that freed. Every round with a failure drops a day or ends the pass, so
     /// a day that always fails cannot keep it going.
     ///
+    /// A day that is not a real date (a hand-edited or damaged row) is skipped and reported: how old
+    /// it is would be a guess. When only such days are left the pass ends, over the ceiling or not.
+    ///
     /// A day goes whole, spans included: they fill the same file, and a cap that could only drop
     /// logs would delete every one of them without getting under a ceiling the spans exceed.
     ///
@@ -283,6 +305,7 @@ public sealed class Archiver
         var daysArchived = 0;
         Exception? archiveError = null;
         var failedDays = new SortedDictionary<string, Exception>(StringComparer.Ordinal);
+        IReadOnlyList<string>? unreadableDays = null;
         long rowsDeleted = 0;
         long spansDeleted = 0;
         var size = databaseSizeBytes();
@@ -310,17 +333,16 @@ public sealed class Archiver
                 }
             }
 
+            unreadableDays ??= await _store.GetUnreadableDataDaysAsync(cancellationToken);
             var oldest = await _store.GetOldestDataDayAsync(cancellationToken);
             if (oldest is null)
             {
                 break; // nothing left to drop; the file is as small as it gets
             }
 
-            // everything before the NEXT day, i.e. exactly this day and anything older that
-            // somehow survived — walking oldest-first means there should be nothing older
-            var nextDayStart = SqliteArchiveStore.DayStart(SqliteArchiveStore.NextDay(oldest));
-            rowsDeleted += await _store.DeleteHotEventsBeforeAsync(nextDayStart, cancellationToken);
-            spansDeleted += await _spans.DeleteSpansOlderThanAsync(nextDayStart, cancellationToken);
+            // exactly this day, not everything before the next one: that would take unreadable days along
+            rowsDeleted += await _store.DeleteHotEventsOfDayAsync(oldest, cancellationToken);
+            spansDeleted += await _spans.DeleteSpansOfDayAsync(oldest, cancellationToken);
             daysDropped++;
 
             // compact, not just vacuum: the cap is about the disk, and in WAL mode the file
@@ -334,7 +356,7 @@ public sealed class Archiver
             size = next;
         }
         return new SizeCapResult(
-            daysDropped, rowsDeleted, spansDeleted, size, daysArchived, archiveError, failedDays);
+            daysDropped, rowsDeleted, spansDeleted, size, daysArchived, archiveError, failedDays, unreadableDays);
     }
 
     /// <summary>Archives what is due and hands a failure back, so the cap can both report it and go on.
@@ -387,6 +409,14 @@ public sealed class Archiver
         var finalPath = Path.Combine(ArchiveDirectory, fileName);
         var tempPath = finalPath + ".tmp";
 
+        // with days listed, a missing folder is a volume that is not mounted, and a file written in its
+        // place is hidden once the volume is back
+        if (!Directory.Exists(ArchiveDirectory) && (await _store.ListAsync(cancellationToken)).Count > 0)
+        {
+            throw new DirectoryNotFoundException(
+                $"The archive folder {ArchiveDirectory} is missing, but the database lists archived days. Mount its " +
+                "volume, or create the folder if the archive files are gone for good.");
+        }
         Directory.CreateDirectory(ArchiveDirectory);
         // leftovers of an interrupted run: without a segment row the file is not authoritative
         File.Delete(finalPath);

@@ -231,7 +231,9 @@ An older `.db`-only backup still restores — put it in place as `logharbor.db`.
 Any archived day whose file is then missing is shown as **file missing** on the
 Settings page instead of being offered for extraction, so the gap is visible
 rather than silent. While every archived day is in that state, a new backup
-fails as described above.
+fails as described above. Archiving also fails while the `archive/` folder
+itself is missing, because its volume may just not be mounted: mount it, or
+create the folder, writable by the server's user, if the files are gone for good.
 
 ## Upgrading
 

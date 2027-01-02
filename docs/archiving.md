@@ -30,8 +30,13 @@ therefore be undone within the hour; extract the day again or raise the ceiling.
 
 Days already past CompressAfterDays go next: they are archived on the spot instead of waiting for
 the daily job, and a day is dropped only if the file still does not fit. If archiving
-fails, the log names each day that was tried and the reason, and the ceiling still holds, so the
+fails, the log names the days that were tried (at most ten) and the reasons, and the ceiling still holds, so the
 oldest day can then be lost uncompressed.
+
+Rows whose date is not a real one (2026-13-45, edited by hand or damaged) are never dropped for the
+ceiling: how old they are would be a guess. The oldest real days go instead, and a warning names the
+unreadable ones so they can be corrected or deleted by hand. If only such rows are left, the file stays
+over the ceiling.
 
 Losing the oldest day is the better failure. Running out of disk was measured to stop every
 write while the server still reported itself healthy.
@@ -112,9 +117,18 @@ crash are returned to cold at startup.
 
 A day that cannot be archived (a damaged row, a day too large for the memory) is skipped: its events
 stay in the database, no file is left for it, and the other due days are archived. The log names
-each such day with its reason on every pass until it succeeds or RetentionDays deletes the day.
+such days (the first ten, then how many more) with their reasons on every pass until they succeed or
+RetentionDays deletes them.
 When the archive folder cannot be written or the disk is full, every day would fail the same way, so
 archiving stops at the day where that happens. The later days are not tried, and the log does not name them.
+
+A missing archive folder counts as such a failure when the database already lists archived days: its
+volume is probably not mounted, and a file written in its place would be hidden once the volume is back.
+Mount the volume, or create the folder if the archive files are gone for good; the next hourly pass
+archives again. With no archived days listed, as on a new server, the folder is created. A folder that
+exists but is empty is used as it is.
+A size ceiling still holds meanwhile: with the volume away and the file over the ceiling, the oldest days
+are dropped uncompressed.
 
 A failed archive job, for one day or for all (an archive folder that cannot be written, a full disk) is logged and does
 not stop retention: expired events, segments and spans are still deleted, and the daily jobs run
@@ -182,6 +196,8 @@ A stored row with such a value, or with a negative CompressAfterDays (edited by 
 does not stop startup. Maintenance then archives and deletes nothing, and the
 database keeps growing: every hourly pass logs an error naming the setting and its value until valid
 values are saved on the Settings page, and the next pass works again without a restart.
+A stored row that is not valid JSON is treated the same way. What it held is unknown, so the Settings page
+shows 0 for all its values, the size ceiling included: set each one again before saving.
 A negative MaxDatabaseBytes is no ceiling, the same as 0, and maintenance goes on.
 
 --- API ---

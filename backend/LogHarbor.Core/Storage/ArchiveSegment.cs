@@ -78,8 +78,14 @@ public interface IArchiveStore
 
     /// <summary>The earliest UTC day with rows in the database (hot events or spans), or null when there
     /// is none. The size cap walks forward from here, dropping whole days oldest-first; an archived day
-    /// is a file outside the database and does not count.</summary>
+    /// is a file outside the database and does not count, nor does a day that is not a real date.</summary>
     Task<string?> GetOldestDataDayAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The days in the database that are not real dates, as a hand-edited or damaged row has them.</summary>
+    Task<IReadOnlyList<string>> GetUnreadableDataDaysAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes the hot events of exactly this day; returns the count removed.</summary>
+    Task<long> DeleteHotEventsOfDayAsync(string day, CancellationToken cancellationToken = default);
 
     /// <summary>Reclaims free pages after archive/evict/retention deletions.</summary>
     Task IncrementalVacuumAsync(CancellationToken cancellationToken = default);

@@ -23,11 +23,31 @@ public sealed class SqliteSettingsStore : ISettingsStore
     }
 
     public async Task<ArchiveSettings> GetArchiveSettingsAsync(CancellationToken cancellationToken = default)
-        => Capped(await LoadArchiveAsync(cancellationToken) ?? _defaults);
+    {
+        try
+        {
+            return Capped(await LoadArchiveAsync(cancellationToken) ?? _defaults);
+        }
+        catch (JsonException)
+        {
+            // every maintenance pass logs the cause; failing here too would leave no page to repair it on
+            return ArchiveSettings.Unreadable;
+        }
+    }
 
     public async Task<ArchiveSettings> GetMaintenanceSettingsAsync(CancellationToken cancellationToken = default)
     {
-        var stored = await LoadArchiveAsync(cancellationToken);
+        ArchiveSettings? stored;
+        try
+        {
+            stored = await LoadArchiveAsync(cancellationToken);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException(
+                $"The stored archive settings cannot be read: {ex.Message} Nothing is deleted " +
+                "until valid values are saved on the Settings page.", ex);
+        }
         // only the stored row: what the environment may hold is decided at startup
         if (stored?.FindInvalid() is { Count: > 0 } invalid)
         {
@@ -40,7 +60,8 @@ public sealed class SqliteSettingsStore : ISettingsStore
 
     private async Task<ArchiveSettings?> LoadArchiveAsync(CancellationToken cancellationToken)
         => await LoadAsync(ArchiveKey, cancellationToken) is { } json
-            ? JsonSerializer.Deserialize<ArchiveSettings>(json, JsonOptions)
+            // a stored "null" is damage too, not "never saved"
+            ? JsonSerializer.Deserialize<ArchiveSettings>(json, JsonOptions) ?? throw new JsonException("The value is null.")
             : null;
 
     private static ArchiveSettings Capped(ArchiveSettings settings)

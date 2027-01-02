@@ -29,6 +29,7 @@ public sealed class ArchiveSchedulerTests : IDisposable
     private ArchiveScheduler _scheduler;
     private readonly Func<ArchiveScheduler> _withFullDisk;
     private readonly Func<ArchiveScheduler> _withOneByteCeilingAndDaysTooLarge;
+    private readonly Func<ArchiveScheduler> _withOneByteCeiling;
 
     public ArchiveSchedulerTests()
     {
@@ -52,6 +53,10 @@ public sealed class ArchiveSchedulerTests : IDisposable
             ArchiverTests.WatchedStore.Wrap(
                 _archiveStore, onRead: _ => throw new OutOfMemoryException("the day is too large")).Store,
             spans,
+            new SqliteSettingsStore(_db, new ArchiveSettings { CompressAfterDays = 30, MaxDatabaseBytes = 1 }),
+            _archiveDir));
+        _withOneByteCeiling = () => Create(new SqliteDatabaseSizeStore(_db), new Archiver(
+            _archiveStore, spans,
             new SqliteSettingsStore(_db, new ArchiveSettings { CompressAfterDays = 30, MaxDatabaseBytes = 1 }),
             _archiveDir));
     }
@@ -129,6 +134,54 @@ public sealed class ArchiveSchedulerTests : IDisposable
             var line = Assert.Single(_logs.Messages, text => text.Contains("Over the size ceiling"));
             Assert.Contains("2026-05-01: ", line);
             Assert.Contains("2026-05-02: ", line);
+        }
+    }
+
+    /// <summary>A row with an impossible date as the oldest stopped the whole pass, retention included.</summary>
+    [Fact]
+    public async Task OverTheCeiling_ARowWithAnImpossibleDate_IsNamedInTheLog_AndThePassGoesOn()
+    {
+        var events = new SqliteEventStore(_db);
+        await events.WriteBatchAsync([MakeEvent(Expired)]);
+        await _archiver.RunArchiveAsync(Now);
+        await events.WriteBatchAsync([MakeEvent("2026-13-45T08:00:00.0000000Z")]);
+        _scheduler.Dispose();
+        _scheduler = _withOneByteCeiling();
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        // the ceiling leaves archived days alone, so only retention removes the expired one
+        await WaitUntilAsync(() => Logged("pass failed") || Count("archive_segments") == 0, "retention to run");
+        await _scheduler.StopAsync(CancellationToken.None);
+        Assert.False(Logged("pass failed"), string.Join(" | ", _logs.Messages));
+        Assert.Contains(_logs.Entries, entry =>
+            entry.Level == LogLevel.Warning && entry.Message.Contains("2026-13-45"));
+        Assert.Equal(1, Count("events"));
+    }
+
+    /// <summary>The day is whatever the row holds: a line break in it would forge a line of the log, and
+    /// thousands of damaged rows would make one line of any length.</summary>
+    [Fact]
+    public async Task DamagedDaysInTheLog_StayOnOneLine_AndOnlyTenAreNamed()
+    {
+        await new SqliteEventStore(_db).WriteBatchAsync(
+            Enumerable.Range(10, 12).Select(i => MakeEvent($"\n026-01-{i}T08:00:00.0000000Z")).ToList());
+        var error = await Record.ExceptionAsync(() => _archiver.RunArchiveAsync(Now));
+        _scheduler.Dispose();
+        _scheduler = _withOneByteCeiling();
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        await WaitUntilAsync(() => Logged("Archiving failed for"), "the daily archive job to fail");
+        await _scheduler.StopAsync(CancellationToken.None);
+        Assert.DoesNotContain("\n026", error?.ToString());
+        Assert.DoesNotContain(_logs.Messages, line => line.Contains('\n'));
+        foreach (var start in new[] { "Over the size ceiling, but archiving", "Over the size ceiling, but rows", "Archiving failed for" })
+        {
+            var line = Assert.Single(_logs.Messages, text => text.StartsWith(start));
+            Assert.Contains("026-01-19", line);
+            Assert.DoesNotContain("026-01-20", line);
+            Assert.Contains("and 2 more", line);
         }
     }
 

@@ -953,6 +953,90 @@ public sealed class ArchiverTests : IDisposable
         Assert.Equal(["2026-06-03", "2026-06-02"], (await _archiveStore.ListAsync()).Select(s => s.Day));
     }
 
+    /// <summary>"2026-05-32" sorts before the days that go and inside the range from 2026-05-31 to the next
+    /// day, so a delete by range would take it along. Nobody knows which day such a row belongs to.</summary>
+    [Theory]
+    [InlineData("2026-05-32")]
+    [InlineData("2026-13-45")]
+    [InlineData("")]
+    public async Task SizeCap_WithARowWhoseDateIsNotReal_DropsTheRealDays_KeepsThatRow_AndNamesIt(string unreadable)
+    {
+        await _eventStore.WriteBatchAsync(
+        [
+            MakeEvent("2026-05-31T08:00:00.0000000Z", "real"),
+            MakeEvent("2026-06-01T08:00:00.0000000Z", "real"),
+            MakeEvent(unreadable + "T08:00:00.0000000Z", "unreadable"),
+        ]);
+        var spans = new SqliteSpanStore(_db);
+        await spans.WriteBatchAsync([MakeSpan("2026-05-31", 0), MakeSpan("2026-05-32", 0)]);
+        await SetSizeCapAsync(1);
+
+        var result = await _archiver.RunSizeCapAsync(BeforeAnyDayIsDue, () => _db.GetDatabaseSizeBytes())
+            .WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal("unreadable", Scalar("SELECT group_concat(message) FROM events;"));
+        Assert.Equal("dropped 2, rows 2, spans 1",
+            $"dropped {result.DaysDropped}, rows {result.Rows}, spans {result.Spans}");
+        Assert.Equal(1, CountSpans("2026-05-32"));
+        Assert.Contains("2026-05-32", result.UnreadableDays!);
+    }
+
+    /// <summary>The last day there is has no next day, which a client with a broken clock can send.</summary>
+    [Fact]
+    public async Task SizeCap_DropsTheLastPossibleDay()
+    {
+        await _eventStore.WriteBatchAsync([MakeEvent("9999-12-31T08:00:00.0000000Z", "far future")]);
+        await SetSizeCapAsync(1);
+
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
+
+        Assert.Equal(1, result.DaysDropped);
+    }
+
+    /// <summary>"2026-05-32" sorts between 2026-05-31 and the next day, and used to go into its file.</summary>
+    [Fact]
+    public async Task RunArchive_TakesOnlyTheRowsOfThatDay_NotAnImpossibleDateSortingAfterIt()
+    {
+        await _eventStore.WriteBatchAsync(
+        [
+            MakeEvent("2026-05-31T08:00:00.0000000Z", "real"),
+            MakeEvent("2026-05-31T23:59:59.9999999Z", "real"),
+            MakeEvent("2026-05-32T08:00:00.0000000Z", "unreadable"),
+        ]);
+
+        var error = await Record.ExceptionAsync(() => _archiver.RunArchiveAsync(Now));
+
+        var segment = Assert.Single(await _archiveStore.ListAsync());
+        Assert.Equal("2026-05-31, 2 events", $"{segment.Day}, {segment.EventCount} events");
+        Assert.Equal("unreadable", Scalar("SELECT group_concat(message) FROM events;"));
+        Assert.Single(Directory.GetFiles(_archiveDir));
+        Assert.Equal(["2026-05-32"], Assert.IsType<ArchiveDaysFailedException>(error).FailedDays.Keys);
+    }
+
+    /// <summary>A missing folder is a volume that is not mounted: a file written in its place is hidden
+    /// once the volume is back.</summary>
+    [Fact]
+    public async Task RunArchive_WhenTheFolderIsGoneAndDaysAreListed_FailsAtTheFirstDay_UntilItIsBack()
+    {
+        await _eventStore.WriteBatchAsync([MakeEvent("2026-04-01T08:00:00.0000000Z", "archived earlier")]);
+        await _archiver.RunArchiveAsync(Now);
+        await SeedTwoOldDaysAndOneRecentAsync();
+        Directory.Delete(_archiveDir, recursive: true);
+
+        var error = await Record.ExceptionAsync(() => _archiver.RunArchiveAsync(Now));
+
+        Assert.False(Directory.Exists(_archiveDir), "the archive folder was created again");
+        var failed = Assert.IsType<ArchiveDaysFailedException>(error);
+        Assert.Equal(["2026-05-01"], failed.FailedDays.Keys);
+        Assert.Contains("Mount its volume, or create the folder", failed.Message);
+        Assert.Contains(_archiveDir, failed.Message);
+        Assert.Equal(6L, Scalar("SELECT COUNT(*) FROM events;"));
+
+        Directory.CreateDirectory(_archiveDir);
+
+        Assert.Equal(["2026-05-01", "2026-05-02"], (await _archiver.RunArchiveAsync(Now)).Select(s => s.Day));
+    }
+
     private static Span MakeSpan(string day, int index, string? attributes = null) =>
         new(0, $"{day.Replace("-", "")}{index:x24}", $"{index + 1:x16}", null, "GET /cart", "server", "shop",
             $"{day}T{index % 24:D2}:00:00.0000000Z", 12, "ok", null, attributes, $"{day}T00:00:00.0000000Z");
