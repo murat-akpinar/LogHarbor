@@ -1,0 +1,190 @@
+using System.Diagnostics;
+using LogHarbor.Api.Archiving;
+using LogHarbor.Core.Archiving;
+using LogHarbor.Core.Events;
+using LogHarbor.Core.Storage;
+using LogHarbor.Tests.Api;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+
+namespace LogHarbor.Tests.Archiving;
+
+public sealed class ArchiveSchedulerTests : IDisposable
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-07-13T12:00:00Z");
+    private const string Expired = "2025-05-01T08:00:00.0000000Z"; // past the 365 day retention
+    private const string DueForArchive = "2026-05-01T08:00:00.0000000Z";
+
+    private readonly string _root =
+        Path.Combine(Path.GetTempPath(), $"logharbor-test-scheduler-{Guid.NewGuid():N}");
+
+    private readonly string _archiveDir;
+    private readonly LogHarborDb _db;
+    private readonly SqliteArchiveStore _archiveStore;
+    private readonly CapturingLoggerProvider _logs = new();
+    private readonly ILoggerFactory _loggers;
+    private readonly ManualTime _time = new();
+    private readonly Archiver _archiver;
+    private ArchiveScheduler _scheduler;
+    private readonly Func<ArchiveScheduler> _withFullDisk;
+
+    public ArchiveSchedulerTests()
+    {
+        Directory.CreateDirectory(_root);
+        _archiveDir = Path.Combine(_root, "archive");
+        _db = new LogHarborDb(Path.Combine(_root, "logs.db"));
+        MigrationRunner.Apply(_db, Path.Combine(AppContext.BaseDirectory, "Migrations"));
+        _archiveStore = new SqliteArchiveStore(_db);
+        var spans = new SqliteSpanStore(_db);
+        var settings = new SqliteSettingsStore(_db,
+            new ArchiveSettings { CompressAfterDays = 30, HydrationKeepDays = 1, RetentionDays = 365 });
+        _loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs));
+        _archiver = new Archiver(_archiveStore, spans, settings, _archiveDir);
+        ArchiveScheduler Create(IDatabaseSizeStore sizes) => new(
+            _archiver, spans, settings, new SqliteIngestRejectionStore(_db), sizes, _db,
+            _loggers.CreateLogger<ArchiveScheduler>(), _time);
+        _scheduler = Create(new SqliteDatabaseSizeStore(_db));
+        _withFullDisk = () => Create(new FullDiskSizeStore());
+    }
+
+    /// <summary>With the size ceiling off, which is the default, retention is all that bounds the
+    /// disk: an archive folder that cannot be written must not switch it off.</summary>
+    [Fact]
+    public async Task WhenArchivingFails_RetentionStillRuns_AndArchivingIsRetriedOnTheNextTick()
+    {
+        await new SqliteEventStore(_db).WriteBatchAsync([MakeEvent(Expired), MakeEvent(DueForArchive)]);
+        await new SqliteSpanStore(_db).WriteBatchAsync([MakeSpan(Expired), MakeSpan(DueForArchive)]);
+        await File.WriteAllTextAsync(_archiveDir, "a file where the archive directory should be");
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        // spans go last, so once the old one is gone the events were handled as well
+        await WaitUntilAsync(() => Count("spans") == 1, "the expired span to be deleted");
+        Assert.Equal(1, Count("events"));
+        Assert.Equal(1, Count($"events WHERE timestamp = '{DueForArchive}'"));
+        AssertLogged("Archiving failed");
+
+        File.Delete(_archiveDir);
+        _time.Tick();
+
+        await WaitUntilAsync(() => Count("archive_segments") == 1, "the day to be archived on the next tick");
+        Assert.NotNull(await _archiveStore.FindAsync("2026-05-01"));
+    }
+
+    /// <summary>A full disk refuses the insert of the size reading first, and retention is what frees it.</summary>
+    [Fact]
+    public async Task WhenTheSizeReadingCannotBeStored_RetentionStillRuns()
+    {
+        await new SqliteEventStore(_db).WriteBatchAsync([MakeEvent(Expired), MakeEvent(DueForArchive)]);
+        _scheduler.Dispose();
+        _scheduler = _withFullDisk();
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        await WaitUntilAsync(
+            () => Count("events") == 0 && Count("archive_segments") == 1, "archiving and retention to run");
+        AssertLogged("size could not be recorded");
+    }
+
+    /// <summary>The row goes, or a database restored without its archive would list the day for good.
+    /// But the file may be back tomorrow on a volume that was not mounted, with nothing left to
+    /// delete it, so the operator has to hear about it.</summary>
+    [Fact]
+    public async Task WhenAnExpiredFileIsMissing_TheDayIsRemoved_AndTheLogSaysSo()
+    {
+        await new SqliteEventStore(_db).WriteBatchAsync([MakeEvent(Expired)]);
+        await _archiver.RunArchiveAsync(Now);
+        File.Delete(Assert.Single(Directory.GetFiles(_archiveDir)));
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        await WaitUntilAsync(() => Count("archive_segments") == 0, "the expired segment to be removed");
+        await _scheduler.StopAsync(CancellationToken.None);
+        AssertLogged("1 expired archive file(s) were not found");
+    }
+
+    private void AssertLogged(string text)
+    {
+        lock (_logs.Messages)
+        {
+            Assert.Contains(_logs.Messages, line => line.Contains(text));
+        }
+    }
+
+    private static Event MakeEvent(string timestamp) =>
+        new(0, timestamp, "Information", "message", "tpl", null, null, timestamp, null, null);
+
+    private static Span MakeSpan(string timestamp) =>
+        new(0, timestamp[..10].Replace("-", "").PadRight(32, '0'), "b7ad6b7169203331", null, "GET /cart",
+            "server", "shop", timestamp, 12, "ok", null, null, timestamp);
+
+    private long Count(string from)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM {from};";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    private async Task WaitUntilAsync(Func<bool> condition, string what)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (!condition())
+        {
+            if (Stopwatch.GetElapsedTime(started) > TimeSpan.FromSeconds(10))
+            {
+                lock (_logs.Messages)
+                {
+                    Assert.Fail($"waited 10 s for {what}; log: {string.Join(" | ", _logs.Messages)}");
+                }
+            }
+            await Task.Delay(20);
+        }
+    }
+
+    public void Dispose()
+    {
+        _scheduler.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+        _scheduler.Dispose();
+        _loggers.Dispose();
+        _db.ClearPool();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private sealed class FullDiskSizeStore : IDatabaseSizeStore
+    {
+        public Task RecordAsync(long sizeBytes, DateTimeOffset at, CancellationToken cancellationToken = default) =>
+            throw new SqliteException("SQLite Error 13: 'database or disk is full'.", 13);
+
+        public Task<IReadOnlyList<DatabaseSizeSample>> ListSinceAsync(
+            DateTimeOffset since, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<int> PruneAsync(int keepDays, CancellationToken cancellationToken = default) => Task.FromResult(0);
+    }
+
+    /// <summary>A fixed clock whose timers fire only when told to, so a test need not wait an hour.</summary>
+    private sealed class ManualTime : TimeProvider
+    {
+        private Action? _fire;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+
+        public void Tick() => _fire!();
+
+        public override ITimer CreateTimer(
+            TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _fire = () => callback(state);
+            return new Inert();
+        }
+
+        private sealed class Inert : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose() { }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+}

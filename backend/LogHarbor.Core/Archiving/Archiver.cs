@@ -9,8 +9,11 @@ using LogHarbor.Core.Telemetry;
 namespace LogHarbor.Core.Archiving;
 
 /// <summary>What one retention pass removed. Kept apart because segments and event rows are
-/// different units — summing them produces a number that means nothing.</summary>
-public sealed record RetentionResult(int Segments, long Rows)
+/// different units — summing them produces a number that means nothing. FileError is the last reason
+/// an expired segment's file could not be deleted; that segment stays listed for the next pass.
+/// FilesMissing counts the removed segments whose file was not there to delete.</summary>
+public sealed record RetentionResult(
+    int Segments, long Rows, int FilesMissing = 0, Exception? FileError = null)
 {
     public bool RemovedAnything => Segments > 0 || Rows > 0;
 }
@@ -150,22 +153,42 @@ public sealed class Archiver
         var cutoffDay = ToDay(now.UtcDateTime.Date.AddDays(-settings.RetentionDays));
 
         var expired = await _store.GetSegmentsBeforeAsync(cutoffDay, cancellationToken);
+        var removed = 0;
+        var missing = 0;
+        Exception? fileError = null;
         foreach (var segment in expired)
         {
-            // row first: if we crash before the file delete, the orphan file is
-            // harmless and replaced on a future archive run; a row without a file is not
+            // file first: the row is the only record that the file exists, so a file that cannot be
+            // deleted has to keep it or it stays on the disk for good. A crash in between leaves a
+            // row without a file, which the next pass removes
+            var path = SegmentPathOf(segment.FilePath);
+            var found = File.Exists(path);
+            try
+            {
+                File.Delete(path);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // the whole folder is gone (a database restored on its own), and the file with it
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                fileError = ex;
+                continue;
+            }
             await _store.DeleteSegmentAsync(segment.Day, cancellationToken);
-            File.Delete(SegmentPathOf(segment.FilePath));
+            removed++;
+            missing += found ? 0 : 1;
         }
 
         var rows = await _store.DeleteHotEventsBeforeAsync(
             SqliteArchiveStore.DayStart(cutoffDay), cancellationToken);
 
-        if (expired.Count > 0 || rows > 0)
+        if (removed > 0 || rows > 0)
         {
             await _store.IncrementalVacuumAsync(cancellationToken);
         }
-        return new RetentionResult(expired.Count, rows);
+        return new RetentionResult(removed, rows, missing, fileError);
     }
 
     /// <summary>

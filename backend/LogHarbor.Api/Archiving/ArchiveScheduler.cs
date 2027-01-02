@@ -18,11 +18,12 @@ public sealed class ArchiveScheduler : BackgroundService
     private readonly IDatabaseSizeStore _sizes;
     private readonly LogHarborDb _db;
     private readonly ILogger<ArchiveScheduler> _logger;
+    private readonly TimeProvider _time;
 
     public ArchiveScheduler(
         Archiver archiver, ISpanStore spans, ISettingsStore settings,
         IIngestRejectionStore rejections, IDatabaseSizeStore sizes, LogHarborDb db,
-        ILogger<ArchiveScheduler> logger)
+        ILogger<ArchiveScheduler> logger, TimeProvider? time = null)
     {
         _archiver = archiver;
         _spans = spans;
@@ -31,12 +32,13 @@ public sealed class ArchiveScheduler : BackgroundService
         _sizes = sizes;
         _db = db;
         _logger = logger;
+        _time = time ?? TimeProvider.System;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var lastArchiveDate = DateOnly.MinValue;
-        using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(1), _time);
         try
         {
             do
@@ -53,7 +55,7 @@ public sealed class ArchiveScheduler : BackgroundService
 
     private async Task<DateOnly> RunOnceAsync(DateOnly lastArchiveDate, CancellationToken stoppingToken)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = _time.GetUtcNow();
         try
         {
             var evicted = await _archiver.RunEvictionAsync(now, stoppingToken);
@@ -83,22 +85,55 @@ public sealed class ArchiveScheduler : BackgroundService
 
             // recorded after the cap has run, so the series follows the file the operator
             // actually has rather than the peak it reached before maintenance cut it back
-            await _sizes.RecordAsync(capped.DatabaseSizeBytes, now, stoppingToken);
+            try
+            {
+                await _sizes.RecordAsync(capped.DatabaseSizeBytes, now, stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                // a full disk refuses this insert first; retention below is what frees the space
+                _logger.LogError(ex, "The database size could not be recorded; maintenance goes on");
+            }
 
             var today = DateOnly.FromDateTime(now.UtcDateTime);
             if (today != lastArchiveDate)
             {
-                var created = await _archiver.RunArchiveAsync(now, stoppingToken);
-                if (created.Count > 0)
+                var complete = true;
+                try
                 {
-                    _logger.LogInformation("Archived {Count} day(s)", created.Count);
+                    var created = await _archiver.RunArchiveAsync(now, stoppingToken);
+                    if (created.Count > 0)
+                    {
+                        _logger.LogInformation("Archived {Count} day(s)", created.Count);
+                    }
                 }
+                catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                {
+                    // caught here, not below: with the size ceiling off, the deletes that follow are
+                    // all that keeps the disk from filling, and a full disk is what fails archiving
+                    complete = false;
+                    _logger.LogError(ex, "Archiving failed; retention still runs, archiving is retried within the hour");
+                }
+
                 var removed = await _archiver.RunRetentionAsync(now, stoppingToken);
                 if (removed.RemovedAnything)
                 {
                     _logger.LogInformation(
                         "Retention removed {Segments} segment(s) and {Rows} hot event row(s)",
                         removed.Segments, removed.Rows);
+                }
+                if (removed.FilesMissing > 0)
+                {
+                    _logger.LogWarning(
+                        "{Count} expired archive file(s) were not found in {Directory}; their days are no longer listed. "
+                        + "If that folder was only unavailable, delete the files by hand",
+                        removed.FilesMissing, _archiver.ArchiveDirectory);
+                }
+                if (removed.FileError is not null)
+                {
+                    complete = false;
+                    _logger.LogError(removed.FileError,
+                        "Retention could not delete every expired archive file; retried within the hour");
                 }
 
                 var retention = await _settings.GetArchiveSettingsAsync(stoppingToken);
@@ -123,7 +158,10 @@ public sealed class ArchiveScheduler : BackgroundService
                 // same reasoning as the rejection buckets: the size series is an operational
                 // trail, so it keeps its own window rather than following RetentionDays
                 await _sizes.PruneAsync(SqliteDatabaseSizeStore.DefaultKeepDays, stoppingToken);
-                lastArchiveDate = today;
+                if (complete)
+                {
+                    lastArchiveDate = today;
+                }
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

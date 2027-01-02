@@ -417,6 +417,50 @@ public sealed class ArchiverTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_archiveDir, "events-2026-05-02.jsonl.br")));
     }
 
+    /// <summary>An archive folder that refuses writes refuses deletes too. That must not stop the rest
+    /// of retention, and the row has to outlive the file or nothing would ever delete the file.</summary>
+    [Fact]
+    public async Task Retention_WhenAFileCannotBeDeleted_RemovesTheRest_AndTriesThatFileAgain()
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        await _archiver.RunArchiveAsync(Now);
+        await _eventStore.WriteBatchAsync([MakeEvent("2026-05-01T10:00:00.0000000Z", "late arrival")]);
+        await _settingsStore.SaveArchiveSettingsAsync(
+            new ArchiveSettings { CompressAfterDays = 30, HydrationKeepDays = 1, RetentionDays = 40 });
+        // a directory in the file's place: refuses File.Delete even for root, who runs the tests
+        var blocked = Path.Combine(_archiveDir, "events-2026-05-01.jsonl.br");
+        File.Delete(blocked);
+        Directory.CreateDirectory(blocked);
+
+        var error = await Record.ExceptionAsync(() => _archiver.RunRetentionAsync(Now));
+
+        Assert.Null(error);
+        Assert.Equal(1L, Scalar("SELECT COUNT(*) FROM events;"));
+        Assert.Null(await _archiveStore.FindAsync("2026-05-02"));
+        Assert.NotNull(await _archiveStore.FindAsync("2026-05-01"));
+
+        Directory.Delete(blocked);
+        await _archiver.RunRetentionAsync(Now);
+
+        Assert.Null(await _archiveStore.FindAsync("2026-05-01"));
+    }
+
+    /// <summary>A database restored without its archive folder still lists the days.</summary>
+    [Fact]
+    public async Task Retention_WhenTheArchiveFolderIsGone_StillRemovesExpiredDays()
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        await _archiver.RunArchiveAsync(Now);
+        await _settingsStore.SaveArchiveSettingsAsync(
+            new ArchiveSettings { CompressAfterDays = 30, HydrationKeepDays = 1, RetentionDays = 40 });
+        Directory.Delete(_archiveDir, recursive: true);
+
+        var error = await Record.ExceptionAsync(() => _archiver.RunRetentionAsync(Now));
+
+        Assert.Null(error);
+        Assert.Empty(await _archiveStore.ListAsync());
+    }
+
     [Fact]
     public async Task Retention_WithArchivingDisabled_DeletesOldHotRowsDirectly()
     {

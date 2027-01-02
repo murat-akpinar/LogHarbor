@@ -109,6 +109,12 @@ hourly pass), including a pass at startup so frequently
 restarted servers still archive. Segments stuck in 'hydrating' after a
 crash are returned to cold at startup.
 
+A failed archive job (an archive folder that cannot be written, a full disk) is logged and does
+not stop retention: expired events, segments and spans are still deleted, and the daily jobs run
+again on the next hourly tick until they succeed. An expired segment whose file cannot be deleted
+stays listed and is retried the same way. One whose file is not there at all is no longer listed, and
+a warning says so: if the archive folder was only unmounted, those files have to be deleted by hand.
+
 --- HYDRATION ---
 
 Trigger: user extracts a day from the Settings page archive list, or POST
