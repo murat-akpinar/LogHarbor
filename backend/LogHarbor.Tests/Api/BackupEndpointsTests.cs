@@ -10,6 +10,7 @@ using LogHarbor.Core.Storage;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace LogHarbor.Tests.Api;
@@ -176,13 +177,41 @@ public sealed class BackupEndpointsTests : IDisposable
         await AssertBackupBecomesAvailableAsync(client);
     }
 
+    /// <summary>Retention may delete a segment after the backup has listed it. A dangling link behaves the
+    /// same way on every run: the listing has it, and opening it finds no file.</summary>
+    [Fact]
+    public async Task Backup_LeavesOutASegmentDeletedMeanwhile_AndKeepsTheOthers()
+    {
+        var logs = new CapturingLoggerProvider();
+        _factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        var client = NewClient();
+        Directory.CreateDirectory(_factory.ArchivePath);
+        var deleted = Path.Combine(_factory.ArchivePath, "events-2026-01-01.jsonl.br");
+        File.CreateSymbolicLink(deleted, deleted + ".missing");
+        Assert.Contains(deleted, Directory.EnumerateFiles(_factory.ArchivePath, "*.br"));
+        Assert.Throws<FileNotFoundException>(() => File.OpenRead(deleted));
+        await File.WriteAllTextAsync(Path.Combine(_factory.ArchivePath, "events-2026-01-02.jsonl.br"), "kept");
+
+        using var zip = await DownloadBackupAsync(client);
+
+        // the exact list: an empty entry for the deleted day would restore as a damaged segment
+        Assert.Equal(
+            ["archive/events-2026-01-02.jsonl.br", "logharbor.db"],
+            zip.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+        Assert.Equal("kept"u8.ToArray(), await ReadEntryAsync(zip, "archive/events-2026-01-02.jsonl.br"));
+        Assert.Contains(logs.Messages, message =>
+            message.Contains("events-2026-01-01.jsonl.br", StringComparison.Ordinal)
+            && message.Contains("left out", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Backup_WorksAgain_AfterOneFailed()
     {
         var client = NewClient();
         Directory.CreateDirectory(_factory.ArchivePath);
         var broken = Path.Combine(_factory.ArchivePath, "events-2026-01-01.jsonl.br");
-        File.CreateSymbolicLink(broken, broken + ".missing");
+        // a link to itself: there, but it cannot be opened, not even by root
+        File.CreateSymbolicLink(broken, broken);
         Assert.Equal(HttpStatusCode.InternalServerError, (await client.GetAsync("/api/admin/backup")).StatusCode);
 
         File.Delete(broken);

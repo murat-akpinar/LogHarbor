@@ -24,7 +24,8 @@ public static class BackupEndpoints
         // another application on this host can send them with the admin's cookie (an <img> is enough).
         var turn = new SemaphoreSlim(1, 1);
         app.MapGet("/api/admin/backup", async (
-            HttpContext context, LogHarborDb db, Archiver archiver, CancellationToken cancellationToken) =>
+            HttpContext context, LogHarborDb db, Archiver archiver, ILoggerFactory loggerFactory,
+            CancellationToken cancellationToken) =>
         {
             if (!turn.Wait(0, CancellationToken.None))
             {
@@ -35,7 +36,8 @@ public static class BackupEndpoints
             try
             {
                 // sent from here, not returned, so the turn lasts until the zip is off the disk
-                var download = await CreateBackupAsync(db, archiver, cancellationToken);
+                var download = await CreateBackupAsync(
+                    db, archiver, loggerFactory.CreateLogger("LogHarbor.Backup"), cancellationToken);
                 await download.ExecuteAsync(context);
                 return Results.Empty;
             }
@@ -94,7 +96,7 @@ public static class BackupEndpoints
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(db.DatabasePath)))[..16];
 
     private static async Task<IResult> CreateBackupAsync(
-        LogHarborDb db, Archiver archiver, CancellationToken cancellationToken)
+        LogHarborDb db, Archiver archiver, ILogger logger, CancellationToken cancellationToken)
     {
         var snapshotPath = Path.Combine(Path.GetTempPath(), $"{SnapshotPrefix(db)}{Guid.NewGuid():N}.db");
         var zipPath = Path.Combine(Path.GetTempPath(), $"{ZipPrefix(db)}{Guid.NewGuid():N}.zip");
@@ -104,7 +106,7 @@ public static class BackupEndpoints
             // Snapshot first, segments second: a day archived in between lands in the zip
             // without a row referring to it, which restores harmlessly. The other order
             // would produce the failure this whole endpoint exists to prevent.
-            WriteZip(snapshotPath, archiver.ArchiveDirectory, zipPath);
+            WriteZip(snapshotPath, archiver.ArchiveDirectory, zipPath, logger);
         }
         catch
         {
@@ -134,7 +136,7 @@ public static class BackupEndpoints
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static void WriteZip(string snapshotPath, string archiveDirectory, string zipPath)
+    private static void WriteZip(string snapshotPath, string archiveDirectory, string zipPath, ILogger logger)
     {
         using var file = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         using var zip = new ZipArchive(file, ZipArchiveMode.Create);
@@ -147,9 +149,19 @@ public static class BackupEndpoints
         }
         foreach (var segment in Directory.EnumerateFiles(archiveDirectory, "*.br"))
         {
-            // segments are already Brotli-compressed; deflating them again only costs CPU
-            zip.CreateEntryFromFile(segment,
-                ArchiveEntryPrefix + Path.GetFileName(segment), CompressionLevel.NoCompression);
+            var name = Path.GetFileName(segment);
+            try
+            {
+                // segments are already Brotli-compressed; deflating them again only costs CPU
+                zip.CreateEntryFromFile(segment, ArchiveEntryPrefix + name, CompressionLevel.NoCompression);
+            }
+            catch (FileNotFoundException)
+            {
+                // retention deleted it after it was listed. Any other error still fails the backup: one
+                // that lacks a segment the server has is worse than none
+                logger.LogWarning(
+                    "Archive file {File} was deleted while the backup was being made and is left out of it", name);
+            }
         }
     }
 
