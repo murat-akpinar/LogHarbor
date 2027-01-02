@@ -335,8 +335,8 @@ GET /api/settings/redaction
 
 PUT /api/settings/redaction
   Body: { "properties": ["Password", " token "] }
-  Saves the list, trimmed, lowercased and deduplicated — matching is case-insensitive, so
-  two entries differing only in case are one rule. 400 when there are more than 50 names,
+  Saves the list, trimmed, lowercased and deduplicated — matching is case-insensitive and
+  takes i, I, İ and ı as one letter, so two entries differing only in that are one rule. 400 when there are more than 50 names,
   a name is longer than 64 characters, or one holds a control character. Admin only, like
   every mutation.
   200: the saved settings, in the same shape as the GET.

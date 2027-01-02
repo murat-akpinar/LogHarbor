@@ -9,8 +9,8 @@ namespace LogHarbor.Core.Storage;
 /// </summary>
 public sealed record RedactionSettings
 {
-    /// <summary>Name fragments, matched case-insensitively against every property name in the
-    /// event, nested ones included. "token" covers AccessToken and X-Csrf-Token.</summary>
+    /// <summary>Name fragments, matched case-insensitively (Events/DeniedNames.cs) against every
+    /// property name in the event, nested ones included. "token" covers AccessToken and X-Csrf-Token.</summary>
     public IReadOnlyList<string> Properties { get; init; } = [];
 
     public bool Enabled => Properties.Count > 0;

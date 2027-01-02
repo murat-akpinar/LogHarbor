@@ -82,6 +82,31 @@ public sealed class RedactionEndpointsTests : IDisposable
         Assert.Contains("ada", properties);
     }
 
+    /// <summary>A browser lowercases İ to i and U+0307, .NET leaves it alone, and neither equals
+    /// the i, I or ı an application writes: the card would list a name that matches nothing.</summary>
+    [Theory]
+    [InlineData("ŞİFRE")]
+    [InlineData("şi\u0307fre")]
+    [InlineData("şifre")]
+    [InlineData("ŞIFRE")]
+    [InlineData("şıfre")]
+    public async Task Configured_MatchesEveryFormOfTheLetterI(string denied)
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { denied } });
+
+        await IngestAsync("""
+            {"@t":"2026-08-07T10:00:00Z","@mt":"Signed in with {KullanıcıŞifresi}","Şifre":"dummy-1","ŞİFRE":"dummy-2",
+             "şifre":"dummy-3","KullanıcıŞifresi":"dummy-4","ŞIFRE":"dummy-5","şi\u0307fre":"dummy-6","Şehir":"İzmir"}
+            """.ReplaceLineEndings(""));
+
+        var stored = await NewestEventAsync();
+        var values = JsonDocument.Parse(stored.GetProperty("properties").GetString()!).RootElement
+            .EnumerateObject().Select(property => property.Value.GetString()!).ToArray();
+        Assert.Equal(
+            ["[redacted]", "[redacted]", "[redacted]", "[redacted]", "[redacted]", "[redacted]", "İzmir"], values);
+        Assert.Equal("Signed in with [redacted]", stored.GetProperty("message").GetString());
+    }
+
     /// <summary>The rendered message is the properties spelled into a sentence, so redacting
     /// the bag alone would leave the secret on the row.</summary>
     [Fact]
@@ -229,6 +254,18 @@ public sealed class RedactionEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Configured_MatchesEveryFormOfTheLetterIOnSpansToo()
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction",
+            new { properties = new[] { "SERVİCE.NAME", "USERİD" } });
+
+        var trace = await IngestSpanAndReadBackAsync();
+
+        Assert.DoesNotContain("shop", trace);
+        Assert.DoesNotContain("ada", trace);
+    }
+
+    [Fact]
     public async Task NothingConfigured_StoresTheSpanVerbatim()
     {
         Assert.Contains("token abc123xyz expired", await IngestSpanAndReadBackAsync());
@@ -282,6 +319,19 @@ public sealed class RedactionEndpointsTests : IDisposable
         var properties = saved.GetProperty("properties").EnumerateArray()
             .Select(value => value.GetString() ?? "").ToArray();
         Assert.Equal(["password", "token"], properties);
+    }
+
+    /// <summary>The forms of i are one letter to the match, so they are one rule here too.</summary>
+    [Fact]
+    public async Task Saving_DeduplicatesTheFormsOfTheLetterI()
+    {
+        var put = await _client.PutAsJsonAsync("/api/settings/redaction",
+            new { properties = new[] { "şifre", "ŞİFRE", "şi\u0307fre", "ŞIFRE", "şıfre", "token" } });
+
+        var saved = await put.Content.ReadFromJsonAsync<JsonElement>();
+        var properties = saved.GetProperty("properties").EnumerateArray()
+            .Select(value => value.GetString() ?? "").ToArray();
+        Assert.Equal(["şifre", "token"], properties);
     }
 
     [Theory]

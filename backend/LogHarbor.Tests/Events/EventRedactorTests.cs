@@ -65,6 +65,30 @@ public class EventRedactorTests
         Assert.Equal(EventRedactor.Placeholder, Property(stored, name));
     }
 
+    /// <summary>What matched before the forms of i became one letter still has to, and a name
+    /// without that letter is compared as before.</summary>
+    [Theory]
+    [InlineData("apikey", "ApiKey", true)]
+    [InlineData("apikey", "APIKEY", true)]
+    [InlineData("ApiKey", "my_apikey_2", true)]
+    [InlineData("id", "UserId", true)]
+    [InlineData("id", "ID", true)]
+    [InlineData("id", "Hidden", true)]
+    [InlineData("id", "Index", false)]
+    [InlineData("id", "I_D", false)]
+    [InlineData("ğ", "DOĞUM", true)]
+    [InlineData("ğ", "dogum", false)]
+    [InlineData("\u0307fre", "Şi\u0307fre", true)]
+    [InlineData("\u0307", "i\u0307", true)]
+    [InlineData("\u0307", "Order", false)]
+    public void ComparesOtherNamesAsBefore(string denied, string name, bool matches)
+    {
+        var stored = EventRedactor.Apply(Make($$"""{"{{name}}":"dummy"}"""), [denied]);
+
+        Assert.Equal(matches ? "[redacted]" : "dummy", JsonDocument.Parse(stored.Properties!)
+            .RootElement.GetProperty(name).GetString());
+    }
+
     /// <summary>A property bag is a tree — an Authorization header sits two levels down inside
     /// the request object, which is exactly where a middleware puts it.</summary>
     [Fact]

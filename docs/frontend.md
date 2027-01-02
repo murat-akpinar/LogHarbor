@@ -372,7 +372,9 @@ the property deny-list from docs/redaction.md. Deliberately a list of chips rath
 than a text area: every entry permanently destroys data on the way in, so each one
 is its own object, added on purpose and removable on sight. The usual names are
 offered as one-click suggestions, nothing is saved until Save (typing must not
-start deleting data), and a viewer sees the list without the controls.
+start deleting data), and a viewer sees the list without the controls. A name typed with
+İ is listed with a plain i, and one that differs from a listed name only in case or in the
+form of an i is not added: the server matches them as one.
 The card keeps only the names added and removed. Save reads the list again and applies
 them to it, so a name another admin added meanwhile stays; if that read fails, nothing
 is sent.

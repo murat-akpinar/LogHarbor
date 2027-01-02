@@ -1,4 +1,5 @@
 using LogHarbor.Core.Auth;
+using LogHarbor.Core.Events;
 using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Api.Endpoints;
@@ -92,11 +93,11 @@ public static class SettingsEndpoints
         {
             // trimmed, lowercased and deduplicated here rather than at match time: the list is
             // read by a person and matched case-insensitively, so two entries differing only in
-            // case are one rule wearing two hats
+            // case, or in the form of an i, are one rule wearing two hats
             var names = (request.Properties ?? [])
                 .Select(name => name.Trim().ToLowerInvariant())
                 .Where(name => name.Length > 0)
-                .Distinct()
+                .DistinctBy(DeniedNames.Fold)
                 .ToArray();
 
             var errors = new Dictionary<string, string[]>();

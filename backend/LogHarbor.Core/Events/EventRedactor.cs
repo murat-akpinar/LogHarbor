@@ -25,26 +25,26 @@ public static class EventRedactor
 
     /// <summary>
     /// The event as it should be stored: every property whose name matches one of
-    /// <paramref name="deniedNames"/> holds <see cref="Placeholder"/>, nested objects and
+    /// <paramref name="denied"/> holds <see cref="Placeholder"/>, nested objects and
     /// arrays included, and the message no longer spells out what the properties no longer say.
     /// Returns the event unchanged when the list is empty or nothing matched.
     /// </summary>
-    /// <param name="deniedNames">
-    /// Fragments, not exact names, matched case-insensitively: "token" covers AccessToken,
-    /// refresh_token and X-Csrf-Token, which is what makes a short list worth keeping.
+    /// <param name="denied">
+    /// Fragments, not exact names, matched as <see cref="DeniedNames"/> does: "token" covers
+    /// AccessToken, refresh_token and X-Csrf-Token, which is what makes a short list worth keeping.
     /// </param>
     /// <param name="budget">Shared by the events of one request; a new one when omitted.</param>
-    public static Event Apply(Event source, IReadOnlyList<string> deniedNames, RedactionBudget? budget = null)
+    public static Event Apply(Event source, DeniedNames denied, RedactionBudget? budget = null)
     {
         budget ??= new RedactionBudget();
         var removed = new RemovedValues(budget);
-        RedactBag(source.Overridden, deniedNames, removed);
-        var json = RedactBag(source.Properties, deniedNames, removed);
-        var message = RedactJsonText(source.Message, deniedNames, removed, budget);
+        RedactBag(source.Overridden, denied, removed);
+        var json = RedactBag(source.Properties, denied, removed);
+        var message = RedactJsonText(source.Message, denied, removed, budget);
         var template = source.MessageTemplate is { } sent && sent != source.Message
-            ? RedactJsonText(sent, deniedNames, removed, budget)
+            ? RedactJsonText(sent, denied, removed, budget)
             : source.MessageTemplate is null ? null : message;
-        var withheld = budget.ValuesIn(source.Withheld, bag => ValuesIn(bag, deniedNames, budget));
+        var withheld = budget.ValuesIn(source.Withheld, bag => ValuesIn(bag, denied, budget));
         // a text that could not be read is replaced without a value to show for it
         var textsKept = message == source.Message && template == source.MessageTemplate;
         if (!removed.Any && !withheld.Any && textsKept)
@@ -54,26 +54,34 @@ public static class EventRedactor
         var scrubber = new SecretScrubber(removed, withheld, budget);
         // a value left out of the record is in no property, but its token still says where it stands
         var redacted = new Texts(json, message, template,
-            name => withheld.Any && Matches(name, deniedNames));
+            name => withheld.Any && denied.Match(name));
         var stored = Rewrite(source, redacted, scrubber, budget);
         return stored with
         {
             // again: what the template was rendered to can be JSON that has not been read by name
-            Message = RedactJsonText(stored.Message, deniedNames, new RemovedValues(budget), budget),
+            Message = RedactJsonText(stored.Message, denied, new RemovedValues(budget), budget),
             Overridden = null,
             Withheld = null,
         };
     }
+
+    /// <summary>For a single event; a batch builds its <see cref="DeniedNames"/> once.</summary>
+    public static Event Apply(Event source, IReadOnlyList<string> deniedNames, RedactionBudget? budget = null) =>
+        Apply(source, new DeniedNames(deniedNames), budget);
+
+    /// <summary>For a single span, likewise.</summary>
+    public static Span Apply(Span source, IReadOnlyList<string> deniedNames, RedactionBudget? budget = null) =>
+        Apply(source, new DeniedNames(deniedNames), budget);
 
     /// <summary>An event's texts with what matched by name replaced, before the values are
     /// searched for.</summary>
     private sealed record Texts(
         string? Properties, string Message, string? Template, Func<string, bool> IsWithheld);
 
-    private static RemovedValues ValuesIn(string bag, IReadOnlyList<string> deniedNames, RedactionBudget budget)
+    private static RemovedValues ValuesIn(string bag, DeniedNames denied, RedactionBudget budget)
     {
         var values = new RemovedValues(budget);
-        RedactBag(bag, deniedNames, values);
+        RedactBag(bag, denied, values);
         return values;
     }
 
@@ -83,14 +91,14 @@ public static class EventRedactor
     /// a pre-rendered message. The service column is the resource's service.name, which a log
     /// keeps as a property, so the list reaches it under that name.
     /// </summary>
-    public static Span Apply(Span source, IReadOnlyList<string> deniedNames, RedactionBudget? budget = null)
+    public static Span Apply(Span source, DeniedNames denied, RedactionBudget? budget = null)
     {
         budget ??= new RedactionBudget();
         var removed = new RemovedValues(budget);
-        RedactBag(source.Overridden, deniedNames, removed);
-        var json = RedactBag(source.Attributes, deniedNames, removed);
-        var service = RedactNamed(OtlpTraceParser.ServiceNameKey, source.Service, deniedNames, removed);
-        var project = RedactNamed(OtlpTraceParser.ServiceNamespaceKey, source.Project, deniedNames, removed);
+        RedactBag(source.Overridden, denied, removed);
+        var json = RedactBag(source.Attributes, denied, removed);
+        var service = RedactNamed(OtlpTraceParser.ServiceNameKey, source.Service, denied, removed);
+        var project = RedactNamed(OtlpTraceParser.ServiceNamespaceKey, source.Project, denied, removed);
         if (!removed.Any)
         {
             return source;
@@ -108,9 +116,9 @@ public static class EventRedactor
     }
 
     private static string? RedactNamed(
-        string name, string? value, IReadOnlyList<string> deniedNames, RemovedValues removed)
+        string name, string? value, DeniedNames denied, RemovedValues removed)
     {
-        if (value is null || !Matches(name, deniedNames))
+        if (value is null || !denied.Match(name))
         {
             return value;
         }
@@ -121,7 +129,7 @@ public static class EventRedactor
     /// <summary>A message that is itself a JSON object or array, as an OTLP body that is one is
     /// stored, has names to match. Any other text comes back as it is.</summary>
     private static string RedactJsonText(
-        string text, IReadOnlyList<string> deniedNames, RemovedValues removed, RedactionBudget budget)
+        string text, DeniedNames denied, RemovedValues removed, RedactionBudget budget)
     {
         if (!CouldBeJson(text))
         {
@@ -131,7 +139,7 @@ public static class EventRedactor
         string redacted;
         try
         {
-            redacted = RedactBag(text, deniedNames, found)!;
+            redacted = RedactBag(text, denied, found)!;
         }
         // a name, or a value to remove, that holds half a surrogate pair (ClefParser.UnreadableText):
         // what else the text holds cannot be told, so it is not kept
@@ -186,9 +194,9 @@ public static class EventRedactor
 
     /// <summary>The JSON bag with matching values replaced, and what they held added to
     /// <paramref name="removed"/>. Returned as it came when nothing matched.</summary>
-    private static string? RedactBag(string? bag, IReadOnlyList<string> deniedNames, RemovedValues removed)
+    private static string? RedactBag(string? bag, DeniedNames denied, RemovedValues removed)
     {
-        if (deniedNames.Count == 0 || bag is null)
+        if (denied.IsEmpty || bag is null)
         {
             return bag;
         }
@@ -209,7 +217,7 @@ public static class EventRedactor
             var buffer = new ArrayBufferWriter<byte>();
             using (var writer = new Utf8JsonWriter(buffer))
             {
-                Copy(properties.RootElement, writer, deniedNames, removed);
+                Copy(properties.RootElement, writer, denied, removed);
             }
             return !removed.Any ? bag : Encoding.UTF8.GetString(buffer.WrittenSpan);
         }
@@ -287,7 +295,7 @@ public static class EventRedactor
     /// held. Copied rather than edited as a JsonNode, which throws on an object that repeats a
     /// key: legal JSON, and every one of the repeats may hold a secret.</summary>
     private static void Copy(
-        JsonElement element, Utf8JsonWriter writer, IReadOnlyList<string> deniedNames, RemovedValues removed)
+        JsonElement element, Utf8JsonWriter writer, DeniedNames denied, RemovedValues removed)
     {
         switch (element.ValueKind)
         {
@@ -296,14 +304,14 @@ public static class EventRedactor
                 foreach (var property in element.EnumerateObject())
                 {
                     writer.WritePropertyName(property.Name);
-                    if (Matches(property.Name, deniedNames))
+                    if (denied.Match(property.Name))
                     {
                         Collect(property.Value, removed);
                         writer.WriteStringValue(Placeholder);
                     }
                     else
                     {
-                        Copy(property.Value, writer, deniedNames, removed);
+                        Copy(property.Value, writer, denied, removed);
                     }
                 }
                 writer.WriteEndObject();
@@ -313,7 +321,7 @@ public static class EventRedactor
                 writer.WriteStartArray();
                 foreach (var item in element.EnumerateArray())
                 {
-                    Copy(item, writer, deniedNames, removed);
+                    Copy(item, writer, denied, removed);
                 }
                 writer.WriteEndArray();
                 break;
@@ -322,18 +330,6 @@ public static class EventRedactor
                 writer.WriteRawValue(JsonMarshal.GetRawUtf8Value(element), skipInputValidation: true);
                 break;
         }
-    }
-
-    private static bool Matches(string name, IReadOnlyList<string> deniedNames)
-    {
-        foreach (var denied in deniedNames)
-        {
-            if (name.Contains(denied, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
     }
 
     /// <summary>Adds what a redacted value could read as in a text: the whole of it, and each

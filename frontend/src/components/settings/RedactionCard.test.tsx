@@ -53,6 +53,29 @@ it('does not save until Save is pressed', async () => {
   await waitFor(() => expect(vi.mocked(saveRedactionSettings)).toHaveBeenCalledWith(['password', 'token']))
 })
 
+// the browser lowercases İ to i and a combining dot, which reads as a stray mark on the chip
+it('lists a name typed with İ without a combining dot, and only once', async () => {
+  renderCard()
+  const input = await screen.findByLabelText('Property name to redact')
+  for (const typed of ['ŞİFRE', 'şifre', 'ŞIFRE', 'şıfre']) {
+    fireEvent.change(input, { target: { value: typed } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  }
+
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(vi.mocked(saveRedactionSettings)).toHaveBeenCalledWith(['password', 'şifre']))
+})
+
+it('does not add a name that a stored one with a combining dot already covers', async () => {
+  vi.mocked(getRedactionSettings).mockResolvedValue({ properties: ['apı_key', 'şi\u0307fre'], enabled: true })
+  renderCard()
+  fireEvent.change(await screen.findByLabelText('Property name to redact'), { target: { value: 'ŞİFRE' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+  expect(screen.queryByText('şifre')).toBeNull()
+  expect(screen.queryByRole('button', { name: '+ api_key' })).toBeNull()
+})
+
 it('removes a name from the list', async () => {
   renderCard()
   ;(await screen.findByRole('button', { name: 'Stop redacting password' })).click()

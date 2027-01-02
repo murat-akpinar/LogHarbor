@@ -20,6 +20,12 @@ Names are matched as **fragments, ignoring case**, against every property name i
 the event including nested ones. "token" covers AccessToken, refresh_token and
 X-Csrf-Token; that is what makes a short list worth keeping.
 
+Every form of the letter i counts as the same letter: i, I, İ, ı, and the i with a
+separate combining dot (U+0307) that a browser makes of İ. "ŞİFRE" covers Şifre, ŞIFRE and
+KullanıcıŞifresi, whichever way either side is written, and a name saved before this
+rule needs no new save. Other letters are compared character by character, ignoring case,
+whatever the server's locale: "sifre" does not cover Şifre.
+
 The value is **replaced, not deleted**:
 
     "Authorization": "[redacted]"
@@ -116,8 +122,8 @@ cannot be here" stops people looking at the places it cannot clean:
     PUT /api/settings/redaction    body { "properties": ["Password", " token "] }
 
 PUT trims, lowercases and deduplicates before saving — the match is
-case-insensitive, so two entries differing only in case are one rule wearing two
-hats. At most 50 names, each at most 64 characters, no control characters
+case-insensitive, so two entries differing only in case, or in the form of an i, are
+one rule wearing two hats; the first one is kept. At most 50 names, each at most 64 characters, no control characters
 (400 with a ProblemDetails otherwise). Reading is open to any session; saving is a
 mutation, so it needs the admin role like every other setting.
 

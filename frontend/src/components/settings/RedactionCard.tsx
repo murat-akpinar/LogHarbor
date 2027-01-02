@@ -23,6 +23,9 @@ const SUGGESTIONS = [
   'credential',
 ]
 
+/** The form the server compares (DeniedNames.cs): İ, which lowercases to i and U+0307, and ı are i. */
+const fold = (name: string): string => name.toLowerCase().replace(/[iı]\u0307?/g, 'i')
+
 /** What the reader changed: a name to have on the list (true) or off it (false). */
 type Edits = ReadonlyMap<string, boolean>
 
@@ -52,6 +55,7 @@ export function RedactionCard() {
 
   const saved = settings.data?.properties ?? []
   const names = applyEdits(saved, edits)
+  const isListed = (name: string) => names.some((listed) => fold(listed) === fold(name))
   const dirty = edits.size > 0
 
   const save = useMutation({
@@ -94,8 +98,8 @@ export function RedactionCard() {
   }
 
   function add(name: string) {
-    const next = name.trim().toLowerCase()
-    if (next.length === 0 || names.includes(next)) return
+    const next = name.trim().toLowerCase().replaceAll('i\u0307', 'i')
+    if (next.length === 0 || isListed(next)) return
     edit(next, true)
     setEntry('')
   }
@@ -167,7 +171,7 @@ export function RedactionCard() {
 
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs text-fg-subtle">{t.settings.redactionSuggestions}</span>
-            {SUGGESTIONS.filter((name) => !names.includes(name)).map((name) => (
+            {SUGGESTIONS.filter((name) => !isListed(name)).map((name) => (
               <button
                 key={name}
                 type="button"
