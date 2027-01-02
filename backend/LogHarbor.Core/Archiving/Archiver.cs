@@ -95,7 +95,8 @@ public sealed class Archiver
 
     /// <summary>
     /// Exports every full UTC day older than CompressAfterDays to a Brotli segment,
-    /// verifies it, then deletes the hot rows. Returns the segments created.
+    /// verifies it, then deletes the hot rows. Returns the segments created. First finishes the
+    /// deletes an earlier run was stopped in.
     /// </summary>
     /// <exception cref="ArchiveDaysFailedException">Thrown at the end when at least one day failed.
     /// A failed day is skipped, but a failing folder or full disk ends the run at that day. Days not
@@ -107,38 +108,55 @@ public sealed class Archiver
         try
         {
             var settings = await _settings.GetMaintenanceSettingsAsync(cancellationToken);
-            if (!settings.ArchivingEnabled)
-            {
-                return [];
-            }
-
-            var cutoffDay = ToDay(now.UtcDateTime.Date.AddDays(-settings.CompressAfterDays));
             var created = new List<ArchiveSegment>();
             var failedDays = new SortedDictionary<string, Exception>(StringComparer.Ordinal);
-            foreach (var day in await _store.GetArchivableDaysAsync(cutoffDay, cancellationToken))
+
+            // one day that always fails would keep every later day out of the archive until retention
+            // deletes them uncompressed. False when the later days would fail the same way
+            async Task<bool> TryDayAsync(string day, Func<Task> work)
             {
                 try
                 {
-                    // the day list and the day's rows are read on separate connections, so a retention
-                    // pass or a manual delete in between can empty it; skipping beats failing on it
-                    if (await ArchiveDayAsync(day, cancellationToken) is { } segment)
-                    {
-                        created.Add(segment);
-                    }
+                    await work();
+                    return true;
                 }
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                 {
-                    // one day that always fails would keep every later day out of the archive until
-                    // retention deletes them uncompressed
                     failedDays[day] = ex;
-                    if (FailsEveryDay(ex))
+                    return !FailsEveryDay(ex);
+                }
+            }
+
+            // also with archiving switched off since: those rows are in a file already
+            var unfinished = await _store.GetUnfinishedDeletesAsync(cancellationToken);
+            var goOn = true;
+            foreach (var segment in unfinished)
+            {
+                goOn = goOn && await TryDayAsync(segment.Day, () => FinishDeleteAsync(segment, cancellationToken));
+            }
+
+            if (goOn && settings.ArchivingEnabled)
+            {
+                var cutoffDay = ToDay(now.UtcDateTime.Date.AddDays(-settings.CompressAfterDays));
+                foreach (var day in await _store.GetArchivableDaysAsync(cutoffDay, cancellationToken))
+                {
+                    goOn = await TryDayAsync(day, async () =>
+                    {
+                        // the day list and the day's rows are read on separate connections, so a retention
+                        // pass or a manual delete in between can empty it; skipping beats failing on it
+                        if (await ArchiveDayAsync(day, cancellationToken) is { } segment)
+                        {
+                            created.Add(segment);
+                        }
+                    });
+                    if (!goOn)
                     {
                         break;
                     }
                 }
             }
 
-            if (created.Count > 0)
+            if (created.Count > 0 || unfinished.Count > 0)
             {
                 await _store.IncrementalVacuumAsync(cancellationToken);
             }
@@ -152,6 +170,19 @@ public sealed class Archiver
         {
             LogHarborMetrics.ArchiveJobDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
+    }
+
+    private async Task FinishDeleteAsync(ArchiveSegment segment, CancellationToken cancellationToken)
+    {
+        // a power cut is one way to get here, and the rows may be all that it left
+        var file = new FileInfo(SegmentPathOf(segment.FilePath));
+        if (!file.Exists || file.Length != segment.SizeBytes)
+        {
+            throw new ArchiveVerificationException(
+                $"its archive file {file.FullName} is missing or incomplete, so the events of that day that are " +
+                "still in the database were kept. Put the file back to finish.");
+        }
+        await _store.FinishDeleteAsync(segment.Day, cancellationToken);
     }
 
     /// <summary>The folder or the disk failed, not the day. Every other day would fail the same way, and
@@ -319,10 +350,11 @@ public sealed class Archiver
                 continue;
             }
 
+            var unfinished = (await _store.GetUnfinishedDeletesAsync(cancellationToken)).Count > 0;
             var (archived, error) = await TryArchiveAsync(now, failedDays, cancellationToken);
             daysArchived += archived;
             archiveError = error ?? archiveError;
-            if (archived > 0 || error is not null)
+            if (archived > 0 || unfinished || error is not null)
             {
                 // measured after a failure too: the days that did not fail may have been enough
                 await _store.CompactAsync(cancellationToken);
@@ -452,7 +484,11 @@ public sealed class Archiver
         }
         catch
         {
-            File.Delete(finalPath);
+            // not once the segment is recorded: rows deleted since then exist only in this file
+            if (await _store.FindAsync(day, CancellationToken.None) is null)
+            {
+                File.Delete(finalPath);
+            }
             throw;
         }
         return segment;

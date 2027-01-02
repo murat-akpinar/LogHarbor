@@ -95,15 +95,23 @@ restored on its own lists days it cannot produce, and the Settings page marks su
    The rows go from the database into the file one at a time, so the day does not have to fit
    in memory: 500,000 events (605 MB) peaked at 97 MB, against 1.4 GB when the day was read
    first. Events can be written meanwhile; the WAL keeps what they add until the read ends
-3. Flush the file to the disk, verify the segment (line count matches), then delete those rows from events + FTS;
-   the segment insert and the row delete are one transaction that rolls back
-   (keeping hot data and discarding the file) if the counts disagree
-4. Record segment in archive_segments table (day, path, event_count, size_bytes)
-5. Incremental vacuum reclaims db space
+3. Flush the file to the disk and verify the segment (line count matches)
+4. Record the segment in archive_segments (day, path, event_count, size_bytes, and delete_up_to_id,
+   the largest id in the file). The same transaction counts those rows in the database and rolls back,
+   keeping hot data and discarding the file, if the counts disagree
+5. Delete those rows from events + FTS in short transactions, then clear delete_up_to_id
+6. Incremental vacuum reclaims db space, also in short transactions
+
+Once step 4 is done the file is never discarded: rows already deleted exist only in it. When step 5 is
+interrupted (a crash, a shutdown, an error), delete_up_to_id stays set and the next archive run, at startup
+or within the hour, deletes the rest first, even with archiving switched off since. Until then the day
+cannot be extracted, because its remaining rows would be there twice; a request leaves it cold. If the
+file is missing or has another size by then, the remaining rows are kept, until RetentionDays or the
+size ceiling deletes them. The log says so on every pass until the file is back or the day expires.
 
 Original ids are preserved so keyset pagination (afterId) stays stable
 across hot and hydrated data. Only rows up to the largest exported id are
-deleted, so events that arrive mid-archive are never lost.
+deleted, and ids are never given out twice, so events that arrive mid-archive are never lost.
 
 A day that already has a segment is never re-archived: events that arrive
 late for such a day stay in the hot table (safe, slightly larger db) rather
@@ -139,6 +147,20 @@ again on the next hourly tick until they succeed. An expired segment whose file 
 stays listed and is retried the same way. One whose file is not there at all is no longer listed, and
 a warning says so: if the archive folder was only unmounted, those files have to be deleted by hand.
 
+--- THE WRITE LOCK ---
+
+SQLite has one writer, so ingestion waits while maintenance writes. A request that cannot write for about
+30 seconds is answered with 500 and its events are not stored. So archiving, retention, the size ceiling
+and eviction delete 1,000 rows at a time and vacuum 1,000 pages at a time, each step its own transaction,
+with a pause of 50 ms in between for other writers. Measured on an NVMe disk with 500,000 events of one
+day: deleted in one transaction they kept a writer waiting for 28 seconds, in steps for 0.4 at worst (2
+in any of these jobs). The delete itself went from 30 to 43 seconds.
+
+A delete that is interrupted keeps what it has done, and the next pass goes on from there if the rows are still due.
+
+Extraction is the exception: the day is still inserted in one transaction, which took 30 to 84 seconds for
+the same day, and ingestion can fail meanwhile.
+
 --- HYDRATION ---
 
 Trigger: user extracts a day from the Settings page archive list, or POST
@@ -150,8 +172,8 @@ Trigger: user extracts a day from the Settings page archive list, or POST
 3. Segment marked hydrated; searches over that range read events UNION events_cache
 4. last_accessed_at updated on every query that touches the segment
 
-Eviction job (hourly): delete events_cache rows whose segment has
-last_accessed_at older than HydrationKeepDays; segment reverts to cold.
+Eviction job (hourly): a segment whose last_accessed_at is older than HydrationKeepDays reverts
+to cold, then its events_cache rows are deleted. An interrupted eviction is finished by the next one.
 Over MaxDatabaseBytes the same happens to every hydrated segment, whatever its last access.
 
 --- STORAGE TABLES ---
@@ -165,6 +187,7 @@ archive_segments:
   status            TEXT   cold | hydrating | hydrated
   hydrated_at       TEXT   nullable
   last_accessed_at  TEXT   nullable
+  delete_up_to_id   INTEGER nullable; set while rows that are in the file may still be in events
 
 events_cache: same columns as events, plus segment_day TEXT (FK to archive_segments)
 

@@ -1119,6 +1119,142 @@ public sealed class ArchiverTests : IDisposable
         Assert.Equal(["2026-05-01", "2026-05-02"], (await _archiver.RunArchiveAsync(Now)).Select(s => s.Day));
     }
 
+    /// <summary>A day too large for one transaction, and one event of the next day, both due.</summary>
+    private async Task<IReadOnlyList<Event>> SeedALargeOldDayAsync()
+    {
+        var seeded = Enumerable.Range(0, 5000)
+            .Select(i => MakeEvent("2026-05-01T08:00:00.0000000Z", $"large {i}"))
+            .Append(MakeEvent("2026-05-02T08:00:00.0000000Z", "next day"))
+            .ToList();
+        var ids = await _eventStore.WriteBatchAsync(seeded);
+        return seeded.Select((item, index) => item with { Id = ids[index] }).ToList();
+    }
+
+    private long CountLarge() => (long)Scalar("SELECT COUNT(*) FROM events WHERE message LIKE 'large %';");
+
+    /// <summary>Ends the archive run in the first pause of the delete, when the segment is already listed.</summary>
+    private async Task<Exception?> RunArchiveUntilTheFirstPauseAsync(bool shutdown = false)
+    {
+        using var stopping = new CancellationTokenSource();
+        var clock = new Storage.GapClock(() =>
+        {
+            if (!shutdown)
+            {
+                throw new SqliteException("SQLite Error 10: 'disk I/O error'.", 10);
+            }
+            stopping.Cancel();
+        });
+        var archiver = new Archiver(
+            new SqliteArchiveStore(_db, clock), new SqliteSpanStore(_db), _settingsStore, _archiveDir);
+        return await Record.ExceptionAsync(() => archiver.RunArchiveAsync(Now, stopping.Token));
+    }
+
+    /// <summary>Once rows are gone the file is the only copy of them, and the rest of the rows would be
+    /// there twice if the day were extracted before they are deleted too.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunArchive_InterruptedWhileRowsAreDeleted_KeepsTheFile_AndTheNextRunFinishes(bool shutdown)
+    {
+        var seeded = await SeedALargeOldDayAsync();
+
+        var error = await RunArchiveUntilTheFirstPauseAsync(shutdown);
+
+        Assert.InRange(CountLarge(), 1, 4999);
+        Assert.Contains("2026-05-01", (await _archiveStore.ListAsync()).Select(s => s.Day));
+        Assert.True(File.Exists(Path.Combine(_archiveDir, "events-2026-05-01.jsonl.br")));
+        if (shutdown)
+        {
+            Assert.IsAssignableFrom<OperationCanceledException>(error);
+        }
+        else
+        {
+            Assert.Equal(["2026-05-01"], Assert.IsType<ArchiveDaysFailedException>(error).FailedDays.Keys);
+        }
+        Assert.False(await _archiveStore.TryBeginHydrationAsync("2026-05-01"), "a day still partly hot was extracted");
+        // arrives after the crash, for the day that is still being deleted
+        await _eventStore.WriteBatchAsync([MakeEvent("2026-05-01T09:00:00.0000000Z", "late arrival")]);
+
+        await _archiver.RunArchiveAsync(Now);
+
+        Assert.Equal("late arrival", Scalar("SELECT group_concat(message) FROM events;"));
+        await HydrateAsync("2026-05-01", "2026-05-02");
+        var page = await _eventStore.QueryAsync(new EventQuery(null, null, null, null, 10000));
+        Assert.Equal(seeded.OrderByDescending(item => item.Id), page.Events.Where(e => e.Message != "late arrival"));
+        Assert.Equal(seeded.Count + 1, page.Events.Count);
+    }
+
+    /// <summary>With archiving switched off since, the rows are still a second copy of the file.</summary>
+    [Fact]
+    public async Task RunArchive_WhenDisabledAfterAnInterruption_StillFinishesTheDelete()
+    {
+        await SeedALargeOldDayAsync();
+        await RunArchiveUntilTheFirstPauseAsync(shutdown: true);
+        await _settingsStore.SaveArchiveSettingsAsync(new ArchiveSettings { CompressAfterDays = 0 });
+
+        Assert.Empty(await _archiver.RunArchiveAsync(Now));
+
+        Assert.Equal("next day", Scalar("SELECT group_concat(message) FROM events;"));
+    }
+
+    /// <summary>The rows that are left may be the only copy, if the file did not survive what stopped the
+    /// run. Other days do not depend on it.</summary>
+    [Fact]
+    public async Task RunArchive_WhenTheFileOfAnUnfinishedDayIsGone_KeepsItsRows_AndArchivesTheOthers()
+    {
+        await SeedALargeOldDayAsync();
+        await RunArchiveUntilTheFirstPauseAsync(shutdown: true);
+        var left = CountLarge();
+        var file = Path.Combine(_archiveDir, "events-2026-05-01.jsonl.br");
+        File.Move(file, file + ".away");
+
+        var error = await Record.ExceptionAsync(() => _archiver.RunArchiveAsync(Now));
+
+        Assert.Equal(left, CountLarge());
+        var failed = Assert.IsType<ArchiveDaysFailedException>(error);
+        Assert.Equal(["2026-05-01"], failed.FailedDays.Keys);
+        Assert.Contains("events-2026-05-01.jsonl.br", failed.Message);
+        Assert.Equal(["2026-05-02"], failed.Created.Select(s => s.Day));
+
+        File.Move(file + ".away", file);
+        await _archiver.RunArchiveAsync(Now);
+
+        Assert.Equal(0, CountLarge());
+    }
+
+    /// <summary>The rows left behind may be all that is over the ceiling, and no day has to go for them.</summary>
+    [Fact]
+    public async Task SizeCap_AfterAnInterruption_FinishesTheDelete_BeforeItDropsADay()
+    {
+        await SeedALargeOldDayAsync();
+        await _eventStore.WriteBatchAsync([MakeEvent("2026-04-01T08:00:00.0000000Z", "older, too late to archive")]);
+        Execute("INSERT INTO archive_segments (day, file_path, event_count, size_bytes, uncompressed_bytes) " +
+            "VALUES ('2026-04-01', 'events-2026-04-01.jsonl.br', 1, 1, 1);");
+        Directory.CreateDirectory(_archiveDir);
+        await RunArchiveUntilTheFirstPauseAsync(shutdown: true);
+        Execute("DELETE FROM events WHERE message = 'next day';");
+        await _archiveStore.CompactAsync();
+        await SetSizeCapAsync(_db.GetDatabaseSizeBytes() - 1);
+
+        var result = await _archiver.RunSizeCapAsync(Now, () => _db.GetDatabaseSizeBytes());
+
+        Assert.Equal("dropped 0, large 0", $"dropped {result.DaysDropped}, large {CountLarge()}");
+        Assert.Equal("older, too late to archive", Scalar("SELECT group_concat(message) FROM events;"));
+    }
+
+    [Fact]
+    public async Task Retention_AfterAnInterruption_RemovesTheDayWhole()
+    {
+        await SeedALargeOldDayAsync();
+        await RunArchiveUntilTheFirstPauseAsync(shutdown: true);
+
+        await _archiver.RunRetentionAsync(Now.AddYears(1));
+
+        Assert.Equal(0L, Scalar("SELECT COUNT(*) FROM events;"));
+        Assert.Empty(await _archiveStore.ListAsync());
+        Assert.Empty(Directory.GetFiles(_archiveDir));
+    }
+
     private static Span MakeSpan(string day, int index, string? attributes = null) =>
         new(0, $"{day.Replace("-", "")}{index:x24}", $"{index + 1:x16}", null, "GET /cart", "server", "shop",
             $"{day}T{index % 24:D2}:00:00.0000000Z", 12, "ok", null, attributes, $"{day}T00:00:00.0000000Z");

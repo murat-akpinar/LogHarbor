@@ -651,7 +651,9 @@ GET  /api/archive/segments                200: [ { day, filePath, eventCount, si
                                           as missing rather than offering to extract it.
 POST /api/archive/hydrate                 body { from, to } (both required, ISO-8601)
                                           202: { segments: [ { day, status } ] }
-                                          claims cold segments in range, hydrates in background
+                                          claims cold segments in range, hydrates in background.
+                                          A day stays cold while its rows are still being
+                                          deleted from the database after archiving
 GET  /api/archive/hydrate/status?from&to  200: { segments: [ { day, status } ] }
 GET  /api/archive/forecast                200: { databaseBytes, maxDatabaseBytes, sampleCount,
                                                 observedHours, dailyGrowthBytes, daysUntilFull,

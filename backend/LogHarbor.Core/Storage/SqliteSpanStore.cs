@@ -6,8 +6,13 @@ namespace LogHarbor.Core.Storage;
 public sealed class SqliteSpanStore : ISpanStore
 {
     private readonly LogHarborDb _db;
+    private readonly ShortTransactions _steps;
 
-    public SqliteSpanStore(LogHarborDb db) => _db = db;
+    public SqliteSpanStore(LogHarborDb db, TimeProvider? time = null)
+    {
+        _db = db;
+        _steps = new ShortTransactions(db, time);
+    }
 
     public async Task WriteBatchAsync(
         IReadOnlyList<Span> spans, CancellationToken cancellationToken = default)
@@ -291,24 +296,11 @@ public sealed class SqliteSpanStore : ISpanStore
             && TimestampParsing.TryParseUtc(text, out var start) ? start : null;
     }
 
-    public async Task<long> DeleteSpansOlderThanAsync(
-        string cutoffUtc, CancellationToken cancellationToken = default)
-    {
-        using var connection = _db.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM spans WHERE start_timestamp < @cutoff;";
-        command.Parameters.AddWithValue("@cutoff", cutoffUtc);
-        return await command.ExecuteNonQueryAsync(cancellationToken);
-    }
+    public Task<long> DeleteSpansOlderThanAsync(string cutoffUtc, CancellationToken cancellationToken = default) =>
+        _steps.DeleteAsync("spans", "start_timestamp < @cutoff", cancellationToken, ("@cutoff", cutoffUtc));
 
-    public async Task<long> DeleteSpansOfDayAsync(string day, CancellationToken cancellationToken = default)
-    {
-        using var connection = _db.OpenConnection();
-        using var command = connection.CreateCommand();
+    public Task<long> DeleteSpansOfDayAsync(string day, CancellationToken cancellationToken = default) =>
         // by prefix, for the reasons given at SqliteArchiveStore.OfDay
-        command.CommandText =
-            "DELETE FROM spans WHERE start_timestamp >= @day AND start_timestamp < @day || '~';";
-        command.Parameters.AddWithValue("@day", day);
-        return await command.ExecuteNonQueryAsync(cancellationToken);
-    }
+        _steps.DeleteAsync(
+            "spans", "start_timestamp >= @day AND start_timestamp < @day || '~'", cancellationToken, ("@day", day));
 }

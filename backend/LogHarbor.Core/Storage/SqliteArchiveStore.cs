@@ -18,8 +18,13 @@ public sealed class SqliteArchiveStore : IArchiveStore
     private const string OfDay = "timestamp >= @day AND timestamp < @day || '~'";
 
     private readonly LogHarborDb _db;
+    private readonly ShortTransactions _steps;
 
-    public SqliteArchiveStore(LogHarborDb db) => _db = db;
+    public SqliteArchiveStore(LogHarborDb db, TimeProvider? time = null)
+    {
+        _db = db;
+        _steps = new ShortTransactions(db, time);
+    }
 
     public async Task<IReadOnlyList<ArchiveSegment>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -101,43 +106,75 @@ public sealed class SqliteArchiveStore : IArchiveStore
     public async Task CommitSegmentAsync(
         ArchiveSegment segment, long maxId, CancellationToken cancellationToken = default)
     {
+        await RecordSegmentAsync(segment, maxId, cancellationToken);
+        await FinishDeleteAsync(segment.Day, cancellationToken);
+    }
+
+    private async Task RecordSegmentAsync(ArchiveSegment segment, long maxId, CancellationToken cancellationToken)
+    {
         using var connection = _db.OpenConnection();
         using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+
+        long matched;
+        using (var count = connection.CreateCommand())
+        {
+            count.Transaction = transaction;
+            count.CommandText = $"SELECT COUNT(*) FROM events WHERE {OfDay} AND id <= @maxId;";
+            count.Parameters.AddWithValue("@day", segment.Day);
+            count.Parameters.AddWithValue("@maxId", maxId);
+            matched = (long)(await count.ExecuteScalarAsync(cancellationToken))!;
+        }
+
+        if (matched != segment.EventCount)
+        {
+            throw new ArchiveVerificationException(
+                $"day {segment.Day}: exported {segment.EventCount} events but matched {matched} hot rows; " +
+                "keeping hot data.");
+        }
 
         using (var insert = connection.CreateCommand())
         {
             insert.Transaction = transaction;
             insert.CommandText =
-                "INSERT INTO archive_segments (day, file_path, event_count, size_bytes, uncompressed_bytes, status) " +
-                "VALUES (@day, @filePath, @eventCount, @sizeBytes, @uncompressedBytes, @status);";
+                "INSERT INTO archive_segments " +
+                "(day, file_path, event_count, size_bytes, uncompressed_bytes, status, delete_up_to_id) " +
+                "VALUES (@day, @filePath, @eventCount, @sizeBytes, @uncompressedBytes, @status, @maxId);";
             insert.Parameters.AddWithValue("@day", segment.Day);
             insert.Parameters.AddWithValue("@filePath", segment.FilePath);
             insert.Parameters.AddWithValue("@eventCount", segment.EventCount);
             insert.Parameters.AddWithValue("@sizeBytes", segment.SizeBytes);
             insert.Parameters.AddWithValue("@uncompressedBytes", segment.UncompressedBytes);
             insert.Parameters.AddWithValue("@status", SegmentStatus.Cold);
+            insert.Parameters.AddWithValue("@maxId", maxId);
             await insert.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        long deleted;
-        using (var delete = connection.CreateCommand())
-        {
-            delete.Transaction = transaction;
-            delete.CommandText = $"DELETE FROM events WHERE {OfDay} AND id <= @maxId;";
-            delete.Parameters.AddWithValue("@day", segment.Day);
-            delete.Parameters.AddWithValue("@maxId", maxId);
-            deleted = await delete.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        if (deleted != segment.EventCount)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw new ArchiveVerificationException(
-                $"day {segment.Day}: exported {segment.EventCount} events but matched {deleted} hot rows; " +
-                "keeping hot data.");
-        }
-
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ArchiveSegment>> GetUnfinishedDeletesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            $"SELECT {SegmentColumns} FROM archive_segments WHERE delete_up_to_id IS NOT NULL ORDER BY day;";
+        return await ReadSegmentsAsync(command, cancellationToken);
+    }
+
+    public async Task FinishDeleteAsync(string day, CancellationToken cancellationToken = default)
+    {
+        // ids are never given out twice (AUTOINCREMENT), so no event that arrives meanwhile is at or below this
+        await _steps.DeleteAsync(
+            "events",
+            $"{OfDay} AND id <= (SELECT delete_up_to_id FROM archive_segments WHERE day = @day)",
+            cancellationToken, ("@day", day));
+
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE archive_segments SET delete_up_to_id = NULL WHERE day = @day;";
+        command.Parameters.AddWithValue("@day", day);
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     public async Task<bool> TryBeginHydrationAsync(string day, CancellationToken cancellationToken = default)
@@ -145,7 +182,9 @@ public sealed class SqliteArchiveStore : IArchiveStore
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText =
-            "UPDATE archive_segments SET status = @hydrating WHERE day = @day AND status = @cold;";
+            // while its rows are still being deleted, the day would be there twice
+            "UPDATE archive_segments SET status = @hydrating " +
+            "WHERE day = @day AND status = @cold AND delete_up_to_id IS NULL;";
         command.Parameters.AddWithValue("@hydrating", SegmentStatus.Hydrating);
         command.Parameters.AddWithValue("@day", day);
         command.Parameters.AddWithValue("@cold", SegmentStatus.Cold);
@@ -217,10 +256,8 @@ public sealed class SqliteArchiveStore : IArchiveStore
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task AbortHydrationAsync(string day, CancellationToken cancellationToken = default)
-    {
-        await ClearAndMarkColdAsync(day, cancellationToken);
-    }
+    public Task AbortHydrationAsync(string day, CancellationToken cancellationToken = default) =>
+        EvictAsync(day, cancellationToken);
 
     public async Task<IReadOnlyList<string>> ResetInterruptedHydrationsAsync(
         CancellationToken cancellationToken = default)
@@ -241,7 +278,7 @@ public sealed class SqliteArchiveStore : IArchiveStore
 
         foreach (var day in days)
         {
-            await ClearAndMarkColdAsync(day, cancellationToken);
+            await EvictAsync(day, cancellationToken);
         }
         return days;
     }
@@ -252,9 +289,12 @@ public sealed class SqliteArchiveStore : IArchiveStore
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText =
-            "SELECT day FROM archive_segments " +
-            "WHERE status = @hydrated AND last_accessed_at < @before ORDER BY day;";
+            // a cold day with rows in the cache is an eviction that was interrupted
+            "SELECT day FROM archive_segments s " +
+            "WHERE (status = @hydrated AND last_accessed_at < @before) " +
+            "OR (status = @cold AND EXISTS (SELECT 1 FROM events_cache WHERE segment_day = s.day)) ORDER BY day;";
         command.Parameters.AddWithValue("@hydrated", SegmentStatus.Hydrated);
+        command.Parameters.AddWithValue("@cold", SegmentStatus.Cold);
         command.Parameters.AddWithValue("@before", lastAccessedBefore);
 
         var days = new List<string>();
@@ -268,7 +308,23 @@ public sealed class SqliteArchiveStore : IArchiveStore
 
     public async Task EvictAsync(string day, CancellationToken cancellationToken = default)
     {
-        await ClearAndMarkColdAsync(day, cancellationToken);
+        // cold before the first row goes, so that no search takes what is left for the whole day
+        using (var connection = _db.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                "UPDATE archive_segments SET status = @cold, hydrated_at = NULL, last_accessed_at = NULL " +
+                "WHERE day = @day;";
+            command.Parameters.AddWithValue("@cold", SegmentStatus.Cold);
+            command.Parameters.AddWithValue("@day", day);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        // only while it is cold: the day can be extracted again meanwhile, and those rows have to stay
+        await _steps.DeleteAsync(
+            "events_cache",
+            "segment_day = @day AND EXISTS (SELECT 1 FROM archive_segments WHERE day = @day AND status = @cold)",
+            cancellationToken, ("@day", day), ("@cold", SegmentStatus.Cold));
     }
 
     public async Task<IReadOnlyList<ArchiveSegment>> GetSegmentsBeforeAsync(
@@ -282,28 +338,29 @@ public sealed class SqliteArchiveStore : IArchiveStore
         return await ReadSegmentsAsync(command, cancellationToken);
     }
 
-    public Task DeleteSegmentAsync(string day, CancellationToken cancellationToken = default) =>
-        // cache rows first: events_cache.segment_day references archive_segments(day)
-        ClearCacheThenAsync(day, "DELETE FROM archive_segments WHERE day = @day;", cancellationToken);
-
-    public async Task<long> DeleteHotEventsBeforeAsync(
-        string cutoffTimestamp, CancellationToken cancellationToken = default)
+    public async Task DeleteSegmentAsync(string day, CancellationToken cancellationToken = default)
     {
-        using var connection = _db.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM events WHERE timestamp < @cutoff;";
-        command.Parameters.AddWithValue("@cutoff", cutoffTimestamp);
-        return await command.ExecuteNonQueryAsync(cancellationToken);
-    }
+        await EvictAsync(day, cancellationToken);
 
-    public async Task<long> DeleteHotEventsOfDayAsync(string day, CancellationToken cancellationToken = default)
-    {
+        // cache rows once more, for an extraction that got in since: events_cache.segment_day references
+        // archive_segments(day)
         using var connection = _db.OpenConnection();
+        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
         using var command = connection.CreateCommand();
-        command.CommandText = $"DELETE FROM events WHERE {OfDay};";
+        command.Transaction = transaction;
+        command.CommandText =
+            "DELETE FROM events_cache WHERE segment_day = @day; DELETE FROM archive_segments WHERE day = @day;";
         command.Parameters.AddWithValue("@day", day);
-        return await command.ExecuteNonQueryAsync(cancellationToken);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
+
+    public Task<long> DeleteHotEventsBeforeAsync(
+        string cutoffTimestamp, CancellationToken cancellationToken = default) =>
+        _steps.DeleteAsync("events", "timestamp < @cutoff", cancellationToken, ("@cutoff", cutoffTimestamp));
+
+    public Task<long> DeleteHotEventsOfDayAsync(string day, CancellationToken cancellationToken = default) =>
+        _steps.DeleteAsync("events", OfDay, cancellationToken, ("@day", day));
 
     public async Task<string?> GetOldestDataDayAsync(CancellationToken cancellationToken = default) =>
         (await GetDataDaysAsync(cancellationToken)).FirstOrDefault(IsRealDay);
@@ -334,70 +391,27 @@ public sealed class SqliteArchiveStore : IArchiveStore
     private static bool IsRealDay(string day) =>
         DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
 
-    public async Task IncrementalVacuumAsync(CancellationToken cancellationToken = default)
-    {
-        using var connection = _db.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA incremental_vacuum;";
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
+    public Task IncrementalVacuumAsync(CancellationToken cancellationToken = default) =>
+        _steps.VacuumAsync(cancellationToken);
 
     public async Task CompactAsync(CancellationToken cancellationToken = default)
     {
-        using var connection = _db.OpenConnection();
-        using var command = connection.CreateCommand();
         // checkpoint, reclaim, checkpoint again: incremental_vacuum itself writes to the WAL,
         // so one pass would leave the freed space sitting outside the file it is measured by
-        command.CommandText =
-            "PRAGMA wal_checkpoint(TRUNCATE); " +
-            "PRAGMA incremental_vacuum; " +
-            "PRAGMA wal_checkpoint(TRUNCATE);";
+        await CheckpointAsync(cancellationToken);
+        await _steps.VacuumAsync(cancellationToken);
+        await CheckpointAsync(cancellationToken);
+    }
+
+    private async Task CheckpointAsync(CancellationToken cancellationToken)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     internal static string DayStart(string day) => day + "T00:00:00.0000000Z";
-
-    private Task ClearAndMarkColdAsync(string day, CancellationToken cancellationToken) =>
-        ClearCacheThenAsync(
-            day,
-            "UPDATE archive_segments SET status = @cold, hydrated_at = NULL, last_accessed_at = NULL " +
-            "WHERE day = @day;",
-            cancellationToken,
-            ("@cold", SegmentStatus.Cold));
-
-    /// <summary>
-    /// Drops the day's cache rows and runs one more statement against archive_segments, both in
-    /// one transaction. Eviction, aborted hydration and segment deletion are the same shape and
-    /// differ only in that second statement.
-    /// </summary>
-    private async Task ClearCacheThenAsync(
-        string day, string segmentSql, CancellationToken cancellationToken,
-        params (string Name, object Value)[] extraParameters)
-    {
-        using var connection = _db.OpenConnection();
-        using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
-
-        using (var clear = connection.CreateCommand())
-        {
-            clear.Transaction = transaction;
-            clear.CommandText = "DELETE FROM events_cache WHERE segment_day = @day;";
-            clear.Parameters.AddWithValue("@day", day);
-            await clear.ExecuteNonQueryAsync(cancellationToken);
-        }
-        using (var segment = connection.CreateCommand())
-        {
-            segment.Transaction = transaction;
-            segment.CommandText = segmentSql;
-            segment.Parameters.AddWithValue("@day", day);
-            foreach (var (name, value) in extraParameters)
-            {
-                segment.Parameters.AddWithValue(name, value);
-            }
-            await segment.ExecuteNonQueryAsync(cancellationToken);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-    }
 
     private static async Task<IReadOnlyList<ArchiveSegment>> ReadSegmentsAsync(
         SqliteCommand command, CancellationToken cancellationToken)

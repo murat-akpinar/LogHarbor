@@ -217,6 +217,8 @@ uncompressed_bytes INTEGER   exported JSONL size (compression-ratio stat)
 status             TEXT      cold | hydrating | hydrated
 hydrated_at        TEXT      nullable
 last_accessed_at   TEXT      nullable
+delete_up_to_id    INTEGER   nullable; largest event id in the file, set until the day's rows
+                             are all deleted from events (docs/archiving.md)
 
 events_cache: same columns as events (including trace_id/span_id) + segment_day TEXT (hydrated data, transient);
 has its own FTS table events_cache_fts so free-text search covers hydrated data,

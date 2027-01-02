@@ -42,14 +42,25 @@ public interface IArchiveStore
     IAsyncEnumerable<Event> ReadDayAsync(string day, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Records the segment and deletes its hot rows in one transaction. Only rows with
+    /// Records the segment, then deletes its hot rows in short transactions. Only rows with
     /// id &lt;= maxId are deleted so events that arrive mid-archive are never lost.
-    /// Throws <see cref="ArchiveVerificationException"/> (and rolls back) when the
-    /// deleted row count differs from the segment's event count.
+    /// Throws <see cref="ArchiveVerificationException"/> and changes nothing when the number of
+    /// those rows differs from the segment's event count. Any other failure can also come after the
+    /// segment was recorded: then its file is the only copy of the rows already deleted, and
+    /// <see cref="FinishDeleteAsync"/> deletes the rest.
     /// </summary>
     Task CommitSegmentAsync(ArchiveSegment segment, long maxId, CancellationToken cancellationToken = default);
 
-    /// <summary>Atomically claims a cold segment for hydration. False when it is not cold.</summary>
+    /// <summary>The segments whose hot rows were not all deleted, because something stopped
+    /// <see cref="CommitSegmentAsync"/> half-way.</summary>
+    Task<IReadOnlyList<ArchiveSegment>> GetUnfinishedDeletesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes the hot rows that are in the segment's file and still in the database. The caller
+    /// makes sure the file is there.</summary>
+    Task FinishDeleteAsync(string day, CancellationToken cancellationToken = default);
+
+    /// <summary>Atomically claims a cold segment for hydration. False when it is not cold, or when its hot
+    /// rows are not all deleted yet.</summary>
     Task<bool> TryBeginHydrationAsync(string day, CancellationToken cancellationToken = default);
 
     /// <summary>Replaces the segment's cache rows and marks it hydrated, in one transaction.</summary>
@@ -62,11 +73,12 @@ public interface IArchiveStore
     /// <summary>Returns segments stuck in 'hydrating' to cold; used at startup after a crash.</summary>
     Task<IReadOnlyList<string>> ResetInterruptedHydrationsAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Hydrated segments whose last_accessed_at is older than the given UTC timestamp.</summary>
+    /// <summary>Hydrated segments whose last_accessed_at is older than the given UTC timestamp, and those
+    /// whose eviction was interrupted.</summary>
     Task<IReadOnlyList<string>> GetEvictableDaysAsync(
         string lastAccessedBefore, CancellationToken cancellationToken = default);
 
-    /// <summary>Deletes the segment's cache rows and marks it cold, in one transaction.</summary>
+    /// <summary>Marks the segment cold, then deletes its cache rows in short transactions.</summary>
     Task EvictAsync(string day, CancellationToken cancellationToken = default);
 
     /// <summary>Segments whose day is strictly before cutoffDay (retention candidates).</summary>
