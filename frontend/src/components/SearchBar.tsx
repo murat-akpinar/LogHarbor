@@ -224,7 +224,7 @@ export function SearchBar({ initialText = '', onCommit, clearOnCommit = false }:
           ))}
         </ul>
       )}
-      {error && <p id="event-search-error" role="alert" className="mt-1 text-xs text-level-error">{error}</p>}
+      {error && <p id="event-search-error" role="alert" className="mt-1 text-xs wrap-anywhere text-level-error">{error}</p>}
     </form>
   )
 }

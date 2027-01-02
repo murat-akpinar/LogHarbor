@@ -38,7 +38,7 @@ export function ErrorState({
       role="alert"
       className={`flex flex-wrap items-center justify-between gap-3 rounded-lg bg-level-error/10 p-3 text-sm text-level-error ${className}`}
     >
-      <span className="min-w-0">{message}</span>
+      <span className="min-w-0 wrap-anywhere">{message}</span>
       {onRetry && (
         <Button variant="secondary" onClick={onRetry} className="shrink-0">
           {t.common.retry}

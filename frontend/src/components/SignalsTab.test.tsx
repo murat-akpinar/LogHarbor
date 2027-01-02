@@ -95,3 +95,9 @@ it('says so when the signal was deleted meanwhile, and does not create it again'
   expect(await screen.findByText('Signal not found')).toBeDefined()
   expect(vi.mocked(createSignal)).not.toHaveBeenCalled()
 })
+
+it('gives the whole filter in its title, which a narrow screen cuts', async () => {
+  renderTab()
+
+  expect((await screen.findByTitle("@Level = 'Error'")).textContent).toBe("@Level = 'Error'")
+})

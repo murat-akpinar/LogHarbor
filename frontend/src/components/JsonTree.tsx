@@ -1,13 +1,22 @@
 import { visibleText } from '../lib/visibleText'
+import { LongText } from './detail/LongText'
 
 export type Json = string | number | bigint | boolean | null | Json[] | { [key: string]: Json }
 
-const KEY_CLASS = 'text-fg-muted'
+/** A name on one line: the sender chooses its length. The rest of the line is for the arrow and the count. */
+function Name({ name }: { name: string }) {
+  const text = visibleText(name)
+  return (
+    <span className="inline-block max-w-[calc(100%-5rem)] truncate align-bottom text-fg-muted" title={text}>
+      {text}
+    </span>
+  )
+}
 
 /** What the server writes where a property matched the redaction list (backend EventRedactor). */
 export const REDACTED = '[redacted]'
 
-function Primitive({ value }: { value: string | number | bigint | boolean | null }) {
+function Primitive({ name, value }: { name: string; value: string | number | bigint | boolean | null }) {
   if (value === null) {
     return <span className="text-fg-subtle">null</span>
   }
@@ -17,19 +26,26 @@ function Primitive({ value }: { value: string | number | bigint | boolean | null
     return value === REDACTED ? (
       <span className="rounded bg-level-warning/12 px-1 py-0.5 text-level-warning">{REDACTED}</span>
     ) : (
-      <span className="break-all text-fg">"{visibleText(value)}"</span>
+      <LongText text={value} label={visibleText(name)} className="break-all text-fg">
+        "{visibleText(value)}"
+      </LongText>
     )
   }
-  return <span className="text-accent">{String(value)}</span>
+  // a whole number keeps every digit it was sent with, so it can be long too
+  return (
+    <LongText text={String(value)} label={visibleText(name)} className="break-words text-accent">
+      {String(value)}
+    </LongText>
+  )
 }
 
 function Entry({ name, value }: { name: string; value: Json }) {
   if (value === null || typeof value !== 'object') {
     return (
       <div className="py-0.5">
-        <span className={KEY_CLASS}>{visibleText(name)}</span>
+        <Name name={name} />
         <span className="text-fg-subtle">: </span>
-        <Primitive value={value} />
+        <Primitive name={name} value={value} />
       </div>
     )
   }
@@ -40,7 +56,7 @@ function Entry({ name, value }: { name: string; value: Json }) {
   return (
     <details className="py-0.5">
       <summary className="cursor-pointer">
-        <span className={KEY_CLASS}>{visibleText(name)}</span>
+        <Name name={name} />
         <span className="text-fg-subtle">
           {' '}
           {Array.isArray(value) ? `[${entries.length}]` : `{${entries.length}}`}

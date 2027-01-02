@@ -144,7 +144,7 @@ export function QueriesTab() {
                   }`}
                 >
                   <td
-                    className={`${TD_CLASS} align-top font-mono ${queryLines === '1' ? 'max-w-0' : ''}`}
+                    className={`${TD_CLASS} align-top font-mono ${queryLines === '1' ? 'w-full max-w-0 min-w-60' : ''}`}
                     title={visibleStart(row.value)}
                   >
                     <div className={CLAMP_CLASS[queryLines]}>

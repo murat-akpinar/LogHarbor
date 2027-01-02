@@ -46,9 +46,11 @@ function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
   return (
     <div className="border-b border-border p-3 text-sm last:border-b-0">
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <span className="font-medium text-fg">{visibleLine(signal.title)}</span>
-          <span className="ml-3 truncate font-mono text-xs text-fg-muted">{visibleLine(signal.filter)}</span>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <span className="min-w-0 font-medium wrap-anywhere text-fg">{visibleLine(signal.title)}</span>
+          <span className="max-w-full truncate font-mono text-xs text-fg-muted" title={visibleLine(signal.filter)}>
+            {visibleLine(signal.filter)}
+          </span>
         </div>
         {isAdmin && (
           <div className="flex shrink-0 gap-2">
@@ -61,7 +63,7 @@ function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
           </div>
         )}
       </div>
-      {deleteSignal.error && <p className="mt-1 text-xs text-level-error">{deleteSignal.error.message}</p>}
+      {deleteSignal.error && <p className="mt-1 text-xs wrap-anywhere text-level-error">{deleteSignal.error.message}</p>}
     </div>
   )
 }

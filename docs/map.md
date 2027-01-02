@@ -119,7 +119,7 @@ components/traffic/   the traffic half of the Services page (TrafficPanel, Traff
 components/errors/    the top errors table of the Errors page
 components/requests/, components/queries/  the two tabs of the Performance page
 components/settings/  the settings cards (LdapCard, LdapCertificate, RedactionCard, UsersCard)
-components/detail/    event detail internals (PropertyRows, StackTrace, CopyButton)
+components/detail/    event detail internals (PropertyRows, LongText, StackTrace, CopyButton)
 i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible
                 string goes in both files.
 types/index.ts  shared TS types mirroring the API DTOs

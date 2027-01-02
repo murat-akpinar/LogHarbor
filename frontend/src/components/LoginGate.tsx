@@ -273,7 +273,7 @@ function LoginForm() {
         {!unconfigured && active === 'ldap' && (
           <p className="mt-3 text-xs leading-relaxed text-fg-muted">{t.login.ldapHint}</p>
         )}
-        {error && <p className="mt-3 text-xs text-level-error">{error}</p>}
+        {error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{error}</p>}
       </form>
     </Shell>
   )
@@ -329,7 +329,7 @@ function PasswordChangeForm() {
         <Button type="submit" variant="primary" disabled={changeMutation.isPending} className="mt-1 w-full py-2">
           {changeMutation.isPending ? t.login.saving : t.login.setPassword}
         </Button>
-        {error && <p className="mt-3 text-xs text-level-error">{error}</p>}
+        {error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{error}</p>}
       </form>
     </Shell>
   )

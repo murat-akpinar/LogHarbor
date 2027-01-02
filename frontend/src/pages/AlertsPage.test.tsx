@@ -278,3 +278,13 @@ it.each<[string, string, string, Partial<AlertRule>, object]>([
   await waitFor(() => expect(vi.mocked(updateAlert)).toHaveBeenCalledTimes(1))
   expect(vi.mocked(updateAlert)).toHaveBeenCalledWith(1, { ...SENT, title: 'renamed', ...sent })
 })
+
+it('gives the whole text of a rule in the title of its line, which a narrow screen cuts', async () => {
+  const filter = "@Level = 'Error' and Path like '/api/orders/%'"
+  current = { ...RULE, signalId: null, filter }
+  renderPage()
+
+  const line = await screen.findByTitle(new RegExp('https://example\\.com/hook$'))
+  expect(line.title).toContain(filter)
+  expect(line.title).toBe(line.textContent)
+})

@@ -136,7 +136,7 @@ export function AlarmDeck({ firing, from, to }: AlarmDeckProps) {
           onRetry={() => void refetchSignals()}
         />
       )}
-      {acknowledge.error && <p className="mt-2 text-xs text-level-error">{acknowledge.error.message}</p>}
+      {acknowledge.error && <p className="mt-2 text-xs wrap-anywhere text-level-error">{acknowledge.error.message}</p>}
       <Link to="/alerts" className="mt-2 inline-block text-xs text-fg-muted hover:text-fg">
         {t.dashboard.alarmAllRules} →
       </Link>

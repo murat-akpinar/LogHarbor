@@ -127,8 +127,8 @@ function ApiKeysCard() {
         </form>
       )}
 
-      {create.error && <p className="mb-3 text-xs text-level-error">{create.error.message}</p>}
-      {revoke.error && <p className="mb-3 text-xs text-level-error">{revoke.error.message}</p>}
+      {create.error && <p className="mb-3 text-xs wrap-anywhere text-level-error">{create.error.message}</p>}
+      {revoke.error && <p className="mb-3 text-xs wrap-anywhere text-level-error">{revoke.error.message}</p>}
 
       {/* a warning tone, not an info tone: this is the one screen in the app where walking away
           without reading loses data for good */}
@@ -372,7 +372,7 @@ function ArchiveCard() {
             {save.data && Object.keys(edits).length === 0 && <span className="text-xs text-accent">{t.settings.saved}</span>}
           </div>
         )}
-        {save.error && <p className="text-xs text-level-error">{save.error.message}</p>}
+        {save.error && <p className="text-xs wrap-anywhere text-level-error">{save.error.message}</p>}
       </form>
 
       <dl className="grid grid-cols-3 gap-4 border-t border-border pt-3 text-sm">

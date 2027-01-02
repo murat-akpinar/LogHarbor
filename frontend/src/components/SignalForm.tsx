@@ -92,7 +92,7 @@ export function SignalForm({
           </Button>
         )}
       </div>
-      {error && <p className="text-xs text-level-error sm:basis-full">{error}</p>}
+      {error && <p className="text-xs wrap-anywhere text-level-error sm:basis-full">{error}</p>}
     </form>
   )
 }

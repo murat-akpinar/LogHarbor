@@ -15,6 +15,7 @@ import { Panel } from './ui/Panel'
 import { LevelBadge } from './LevelBadge'
 import { Highlighted } from './Highlighted'
 import { CopyButton } from './detail/CopyButton'
+import { LongText } from './detail/LongText'
 import { PropertyRows } from './detail/PropertyRows'
 import { StackTrace } from './detail/StackTrace'
 import { REDACTED, type Json } from './JsonTree'
@@ -162,7 +163,7 @@ export function EventDetail({
   }
 
   return (
-    <aside className="glass absolute inset-y-0 right-0 z-20 flex w-[28rem] flex-col overflow-hidden border-l border-border bg-surface-float text-sm shadow-pop">
+    <aside className="glass absolute inset-y-0 right-0 z-20 flex w-[28rem] max-w-full flex-col overflow-hidden border-l border-border bg-surface-float text-sm shadow-pop">
       {/* the level's own hue along the top edge: what kind of event this is, before a word of
           it has been read. The same device the glance band uses to tell its tiles apart. */}
       <span
@@ -205,9 +206,13 @@ export function EventDetail({
         {/* the message is what the reader clicked for, so it gets the first well and room to
             wrap rather than being a paragraph competing with the headings under it */}
         <Panel className="flex items-start gap-1 p-3">
-          <p className="min-w-0 flex-1 leading-relaxed break-words whitespace-pre-wrap text-fg">
+          <LongText
+            text={event.message}
+            label={t.detail.message}
+            className="min-w-0 flex-1 leading-relaxed break-words whitespace-pre-wrap text-fg"
+          >
             <Highlighted text={event.message} terms={highlightTerms} />
-          </p>
+          </LongText>
           <CopyButton value={event.message} />
         </Panel>
 

@@ -161,7 +161,7 @@ export function DashboardPage() {
         />
       </div>
 
-      {queryError && <p className="bg-level-error/10 p-2 text-sm text-level-error">{queryError.message}</p>}
+      {queryError && <p className="bg-level-error/10 p-2 text-sm wrap-anywhere text-level-error">{queryError.message}</p>}
 
       {firing.length > 0 && <AlarmDeck firing={firing} from={range.from} to={range.to} />}
 
@@ -328,7 +328,7 @@ export function DashboardPage() {
         linkLabel={t.dashboard.viewAll}
         index={2}
       >
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <TopErrorsPanel query={topErrors} errors={topErrors.data?.errors ?? []} from={range.from} to={range.to} />
           <ExceptionsPanel query={topExceptions} exceptions={topExceptions.data?.exceptions ?? []} />
           <RoutesPanel query={operations} operations={routeRows} from={range.from} to={range.to} />
@@ -343,7 +343,7 @@ export function DashboardPage() {
         meta={serviceCountText}
         index={3}
       >
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <ServicesPanel query={services} services={(services.data?.services ?? []).slice(0, PANEL_LIMIT)} from={range.from} to={range.to} />
           <UsersPanel query={users} users={users.data?.users ?? []} from={range.from} to={range.to} />
         </div>

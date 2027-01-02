@@ -390,7 +390,7 @@ function EventsView() {
           }}
         />
       )}
-      {tail.error && <p className="shrink-0 bg-level-error/10 p-2 text-sm text-level-error">{tail.error}</p>}
+      {tail.error && <p className="shrink-0 bg-level-error/10 p-2 text-sm wrap-anywhere text-level-error">{tail.error}</p>}
 
       <ArchivedDaysBanner days={archivedDays} />
 

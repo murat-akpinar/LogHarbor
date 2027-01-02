@@ -43,6 +43,11 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
   // an acknowledgement in the past is none: the server stops honouring it at that instant and
   // the row must not go on claiming a silence that has run out
   const silencedUntil = isAcknowledged(alert) ? alert.acknowledgedUntil : null
+  const summary =
+    alert.condition === 'silence'
+      ? t.alerts.summarySilence(watching, alert.windowMinutes)
+      : t.alerts.summary(watching, alert.thresholdCount, alert.windowMinutes)
+  const webhook = visibleLine(alert.webhookUrl)
 
   function handleDelete() {
     if (window.confirm(t.alerts.deleteConfirm(displayName(alert.title)))) deleteAlert.mutate(alert.id)
@@ -70,17 +75,15 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
 
   return (
     <div className="border-b border-border p-3 text-sm last:border-b-0">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
+      {/* on a narrow screen the controls take a line of their own, or they leave the rule no room */}
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
+        <div className="min-w-0 wrap-anywhere max-sm:w-full">
           <span className="font-medium text-fg">{visibleLine(alert.title)}</span>
           <span className={`ml-2 text-xs ${alert.isEnabled ? 'text-accent' : 'text-fg-muted'}`}>
             {alert.isEnabled ? t.alerts.enabled : t.alerts.disabled}
           </span>
-          <div className="mt-0.5 truncate text-xs text-fg-muted">
-            {alert.condition === 'silence'
-              ? t.alerts.summarySilence(watching, alert.windowMinutes)
-              : t.alerts.summary(watching, alert.thresholdCount, alert.windowMinutes)}{' '}
-            <span className="font-mono">{visibleLine(alert.webhookUrl)}</span>
+          <div className="mt-0.5 truncate text-xs text-fg-muted" title={`${summary} ${webhook}`}>
+            {summary} <span className="font-mono">{webhook}</span>
           </div>
           {alert.lastTriggeredAt && (
             <div className="mt-0.5 text-xs text-fg-muted">{t.alerts.lastFired(formatTimestamp(alert.lastTriggeredAt, lang))}</div>
@@ -94,7 +97,7 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
           {alert.lastError && <div className="mt-0.5 text-xs text-level-error">{visibleText(alert.lastError)}</div>}
         </div>
         {isAdmin && (
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
             {/* silencing is not disabling: the rule keeps its schedule and starts paging again
                 by itself, which is what makes it safe to reach for at 3am */}
             {silencedUntil ? (
@@ -135,8 +138,8 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
           </div>
         )}
       </div>
-      {deleteAlert.error && <p className="mt-1 text-xs text-level-error">{deleteAlert.error.message}</p>}
-      {acknowledge.error && <p className="mt-1 text-xs text-level-error">{acknowledge.error.message}</p>}
+      {deleteAlert.error && <p className="mt-1 text-xs wrap-anywhere text-level-error">{deleteAlert.error.message}</p>}
+      {acknowledge.error && <p className="mt-1 text-xs wrap-anywhere text-level-error">{acknowledge.error.message}</p>}
     </div>
   )
 }

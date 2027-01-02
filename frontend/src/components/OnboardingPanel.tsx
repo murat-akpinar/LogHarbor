@@ -101,7 +101,7 @@ export function OnboardingPanel() {
         ) : (
           <p className="mb-4 text-sm text-fg-muted">{t.onboarding.askAdmin}</p>
         )}
-        {create.error && <p className="mb-4 text-xs text-level-error">{create.error.message}</p>}
+        {create.error && <p className="mb-4 text-xs wrap-anywhere text-level-error">{create.error.message}</p>}
 
         <div className="mb-2 flex gap-1">
           {TABS.map((tab) => (

@@ -291,7 +291,7 @@ export function LdapCard() {
             {save.isSuccess && !dirty && <span className="text-xs text-accent">{t.settings.saved}</span>}
           </div>
         )}
-        {save.error && <p className="text-xs text-level-error">{save.error.message}</p>}
+        {save.error && <p className="text-xs wrap-anywhere text-level-error">{save.error.message}</p>}
       </form>
 
       {isAdmin && (
@@ -331,7 +331,7 @@ export function LdapCard() {
             {probing ? t.settings.ldapTesting : t.settings.ldapTest}
           </Button>
 
-          {probeIsCurrent && probe.error && <p className="mt-3 text-xs text-level-error">{probe.error.message}</p>}
+          {probeIsCurrent && probe.error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{probe.error.message}</p>}
           {probeIsCurrent && probe.data && (
             <div className="mt-3 rounded-lg border border-border bg-surface-inset p-3 text-xs">
               <p className={probe.data.succeeded ? 'text-accent' : 'text-level-warning'}>

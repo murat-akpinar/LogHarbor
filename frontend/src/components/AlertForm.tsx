@@ -224,7 +224,7 @@ export function AlertForm({ initial, reread, submitLabel, onSubmit, onCancel }: 
           </Button>
         )}
       </div>
-      {error && <p className="text-xs text-level-error">{error}</p>}
+      {error && <p className="text-xs wrap-anywhere text-level-error">{error}</p>}
     </form>
   )
 }

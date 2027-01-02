@@ -204,8 +204,8 @@ Search term highlight: quoted free-text terms and contains values from the activ
   text (10 in a source line of a stack trace) are: more of either could freeze the tab
 Row click: expands EventDetail with a syntax-highlighted property tree (nested
   objects/arrays collapse via native details/summary; React text nodes only,
-  log content is untrusted) + raw JSON. It is a 28rem drawer down the whole right
-  side of the page (2026-08-04), outside the page's scroller so it holds still while
+  log content is untrusted) + raw JSON. It is a 28rem drawer, at most the width of the
+  screen, down the whole right side of the page (2026-08-04), outside the page's scroller so it holds still while
   the page moves: the filter bar and the chart pass behind it rather than pushing it
   down to whatever height was left under them. The list is padded by the drawer's
   width while it is open, so no row is read through it. It sits on surface-float, not
@@ -425,7 +425,8 @@ Three shapes, shared by every panel that fetches; the words stay per page.
 ErrorState   the message (the server's own ProblemDetails detail wherever there is
              one) plus a "Try again" wired to that query's refetch. A failed panel
              used to print its message and stay dead until the reader guessed to
-             reload the page.
+             reload the page. A message without spaces breaks anywhere, here and in
+             the one-line errors under a form, so its end stays on screen.
 EmptyState   title, optional description, optional page icon and action slot,
              centred in the space the data would have filled — an empty well with
              one sentence in its top-left corner reads as a table that failed.
@@ -689,7 +690,9 @@ whoever holds an ingestion key chooses its length; the tooltip shows the cut tex
 is cut there too, its "Full" view included, and ends in "…"; the detail beside the list holds the
 whole statement. An identity chip in the event detail and the message of an exception's latest
 occurrence are cut the same way (visibleStart); the chip is one line, and the property row under it
-holds the whole value. The filter editor shortens a field name to 100 characters and filters by all of it.
+holds the whole value. In the detail a long message, property value or nested value is never cut: it
+scrolls in a box of limited height that the keyboard can reach (detail/LongText.tsx). A nested name
+is shortened, with the whole of it in its tooltip. The filter editor shortens a field name to 100 characters and filters by all of it.
 Filters and copy buttons use the exact value, and the raw JSON spells the characters out (\u202e).
 
 Restyled 2026-07-31, having been skipped by the visual pass on the grounds that

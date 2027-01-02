@@ -283,3 +283,36 @@ it.each(['{"StatusCode":200}', '{"StatusCode":477}', '{"StatusCode":"toString"}'
 it('explains the same status codes in both languages', () => {
   expect(Object.keys(tr.detail.statusMeaning)).toEqual(Object.keys(en.detail.statusMeaning))
 })
+
+// a scroll box only a mouse can scroll hides its end from everyone else
+it('makes a long message and long values boxes the keyboard can reach, with nothing cut', () => {
+  const message = `start ${'word '.repeat(300)}end`
+  const value = 'v'.repeat(2000)
+  const nested = 'n'.repeat(2000)
+  const lines = Array.from({ length: 40 }, (_, line) => `L${line}`).join('\n')
+  renderDetail({ ...base, message, properties: JSON.stringify({ Body: value, Script: lines, Request: { Payload: nested } }) })
+
+  const box = (name: string) => screen.getByRole('group', { name, hidden: true })
+  expect(box('Message').tabIndex).toBe(0)
+  expect(box('Message').textContent).toBe(message)
+  expect(box('Body').tabIndex).toBe(0)
+  expect(box('Body').textContent).toBe(value)
+  expect(box('Script').tabIndex).toBe(0)
+  expect(box('Payload').tabIndex).toBe(0)
+  expect(box('Payload').textContent).toBe(`"${nested}"`)
+})
+
+it('adds no tab stop for a text that fits', () => {
+  renderDetail({ ...base, properties: '{"Service":"api","Request":{"Payload":"x"}}' })
+
+  expect(document.querySelectorAll('[tabindex]')).toHaveLength(0)
+})
+
+it('gives the whole of a nested name in its title', () => {
+  const leaf = 'leaf'.repeat(50)
+  const branch = 'branch'.repeat(50)
+  renderDetail({ ...base, properties: JSON.stringify({ Request: { [leaf]: 1, [branch]: { a: 1 } } }) })
+
+  expect(screen.getByTitle(leaf).textContent).toBe(leaf)
+  expect(screen.getByTitle(branch).textContent).toBe(branch)
+})

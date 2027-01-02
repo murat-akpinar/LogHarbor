@@ -197,6 +197,7 @@ export const tr: Messages = {
     clear: 'Temizle (tüm zamanlar)',
   },
   detail: {
+    message: 'Mesaj',
     exception: 'İstisna',
     properties: 'Özellikler',
     rawJson: 'Ham JSON',

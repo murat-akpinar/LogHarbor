@@ -117,7 +117,7 @@ export function SendLogsPage() {
             )}
           </div>
 
-          {create.error && <p className="mt-3 text-xs text-level-error">{create.error.message}</p>}
+          {create.error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{create.error.message}</p>}
 
           {createdKey && (
             // warning tone on purpose: walking away without copying loses the token for good

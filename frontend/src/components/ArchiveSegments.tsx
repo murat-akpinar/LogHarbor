@@ -80,7 +80,7 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-fg-muted">{t.settings.archivedDaysHint}</p>
-      {error && <p className="text-xs text-level-error">{error}</p>}
+      {error && <p className="text-xs wrap-anywhere text-level-error">{error}</p>}
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-fg-muted">

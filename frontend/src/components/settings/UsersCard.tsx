@@ -11,8 +11,8 @@ import { useI18n } from '../../i18n'
 import { displayName } from '../../lib/serviceMap'
 import { visibleLine } from '../../lib/visibleText'
 
-const TH_CLASS = 'pb-2 font-medium'
-const TD_CLASS = 'py-2 text-fg'
+const TH_CLASS = 'pb-2 font-medium max-lg:pr-2'
+const TD_CLASS = 'py-2 text-fg max-lg:pr-2'
 
 const ROLES: UserRole[] = ['viewer', 'admin']
 
@@ -67,7 +67,7 @@ export function UsersCard() {
         </Button>
       </form>
 
-      {formError && <p className="mb-3 text-xs text-level-error">{formError}</p>}
+      {formError && <p className="mb-3 text-xs wrap-anywhere text-level-error">{formError}</p>}
 
       {isLoading && <p className="text-sm text-fg-muted">{t.common.loading}</p>}
       {users && users.length === 0 && <p className="text-sm text-fg-muted">{t.settings.noUsers}</p>}
@@ -87,7 +87,7 @@ export function UsersCard() {
             {users.map((user) => (
               <tr key={`${user.source}:${user.username}`} className="border-b border-border last:border-b-0">
                 <td className={TD_CLASS}>
-                  <span className="flex items-center gap-2">
+                  <span className="flex min-w-17 items-center gap-2 wrap-anywhere">
                     {visibleLine(user.username)}
                     {user.source === 'ldap' && (
                       <span
@@ -99,11 +99,11 @@ export function UsersCard() {
                     )}
                   </span>
                 </td>
-                <td className="py-2 text-fg-muted">{user.role}</td>
-                <td className="py-2 text-xs text-fg-muted">
+                <td className="py-2 text-fg-muted max-lg:pr-2">{user.role}</td>
+                <td className="py-2 text-xs text-fg-muted max-lg:pr-2">
                   {user.lastLoginAt ? formatTimestamp(user.lastLoginAt, lang) : t.settings.neverSignedIn}
                 </td>
-                <td className="py-2 text-xs text-fg-muted">{formatTimestamp(user.createdAt, lang)}</td>
+                <td className="py-2 text-xs text-fg-muted max-lg:pr-2">{formatTimestamp(user.createdAt, lang)}</td>
                 <td className="py-2 text-right">
                   {/* a directory row is a record of a sign-in, not an account: there is nothing
                       here to revoke, and deleting it would only forget when they last came in */}
@@ -118,7 +118,7 @@ export function UsersCard() {
           </tbody>
         </table>
       )}
-      {deleteUser.error && <p className="mt-2 text-xs text-level-error">{deleteUser.error.message}</p>}
+      {deleteUser.error && <p className="mt-2 text-xs wrap-anywhere text-level-error">{deleteUser.error.message}</p>}
     </div>
   )
 }

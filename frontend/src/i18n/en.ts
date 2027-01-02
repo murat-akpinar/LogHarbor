@@ -198,6 +198,7 @@ export const en = {
     clear: 'Clear (all time)',
   },
   detail: {
+    message: 'Message',
     exception: 'Exception',
     properties: 'Properties',
     rawJson: 'Raw JSON',

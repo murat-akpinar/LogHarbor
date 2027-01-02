@@ -5,6 +5,7 @@ import { isFieldName } from '../../lib/filterChips'
 import { visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
 import { CopyButton } from './CopyButton'
+import { LongText } from './LongText'
 
 interface PropertyRowsProps {
   properties: Record<string, Json>
@@ -41,13 +42,15 @@ export function PropertyRows({ properties, onFilter }: PropertyRowsProps) {
             </span>
             {/* the server wrote this one, not the application: a reader has to be able to tell
                 "the field was empty" from "this server refused to keep it" */}
-            <span
+            <LongText
+              text={text}
+              label={name}
               className={`min-w-0 flex-1 font-mono text-xs break-words ${
                 text === REDACTED ? 'text-level-warning' : 'text-fg'
               }`}
             >
               {visibleText(text)}
-            </span>
+            </LongText>
             <span className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
               {/* nothing to filter by: every redacted row holds the same placeholder, so the
                   filter would select the redactions rather than anything about this event. Nor by a
