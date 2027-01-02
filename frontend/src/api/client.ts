@@ -60,7 +60,7 @@ export function fieldErrors(error: Error | null): Record<string, string> {
 }
 
 /** No component is at hand to ask for the language; this reads the choice they all follow. */
-const messages = () => (detectLang() === 'tr' ? tr : en).common
+export const messages = () => (detectLang() === 'tr' ? tr : en).common
 
 /** A browser says it in English and each in its own words. */
 const unreachable = (cause: unknown) => new Error(messages().serverUnreachable, { cause })

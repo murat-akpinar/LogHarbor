@@ -386,6 +386,25 @@ as text under the old path:line pill (lib/exceptionLocation.ts, which the backen
 mirrors for the Errors page's Source column). Either way a long one scrolls in a box of
 its own that takes a tab stop (detail/LongText.tsx), the opened raw trace inside it.
 
+--- SETTINGS: HEALTH CARD ---
+
+Settings -> Server (components/settings/HealthCard.tsx) answers whether LogHarbor itself is well, whether it
+can store events and how much room is left: a verdict in words with a mark, over three figures (free disk,
+database size, events). It asks /healthz every 30 s while the tab is visible. The verdict is one of:
+
+  healthy             status "ok" in an answer of this or the last poll
+  problem             a 503 with a health body: what its fields say is wrong (healthReason), from the first such
+                      answer on and not after the retries, and with the figures of that answer
+  could not be read   no health answer, after the retries: the reason, and the last figures, greyed and dated
+                      (also an answer that is not LogHarbor's, lib/health.ts, and a failed one that says "ok")
+  out of date         the last answer is over a minute old, or a poll is being retried; figures as above
+  the raw status      a status the page does not know, with a neutral mark, never as healthy
+
+The last failed write is named whenever the server reports one, also when it is healthy again. There is no
+percentage of the disk: the API gives the free space, not the size of the disk. Free space the server does not
+report says so. The figures are wells inside the section (ui/Figure.tsx, also on Storage); StatTile is the
+plate for figures that stand on the canvas.
+
 --- SETTINGS: REDACTION CARD ---
 
 Settings -> Ingestion -> Redaction (components/settings/RedactionCard.tsx) edits
@@ -425,8 +444,8 @@ result is a list with one entry each (LdapTestOutcome.tsx), also for one that wa
 --- SETTINGS: DIRECTORY CA CERTIFICATE ---
 
 Settings -> Access -> Directory sign-in (components/settings/LdapCard.tsx) holds the
-CA certificate in an area of its own (LdapCertificate.tsx), below the form and outside
-it: it is stored by its own request, so "Save directory settings" must not look as if
+CA certificate in an area of its own (LdapCertificate.tsx), beside the form from 1280px and
+below it on narrower screens, and outside it: it is stored by its own request, so "Save directory settings" must not look as if
 it included the file. A chosen file is only held in the card until Upload; the card says
 so, and Test sends it along. With the connection set to plain it is neither offered nor
 sent. Deleting, and uploading over a stored one, ask first (window.confirm); both work for a
@@ -888,10 +907,8 @@ read, the error stands above the days with a retry. Download backup asks /api/ad
 shows its reason on the card; only then does the browser download the file, which the page never holds. What
 fails after the check is not shown. An answer that comes
 after the account has changed is not put into the cache, neither there nor in the directory settings: the
-next account may not be allowed to see it. The health card asks every 30 s while the tab is visible. It
-keeps its last numbers under the error; its status stays while a poll is on its way, and turns into a dash
-when the poll fails or the last answer is over a minute old. A 503 of /healthz is shown as what its
-fields say is wrong (healthReason in SettingsPage.tsx). A failed sign-out is an alert(), since its button
+next account may not be allowed to see it. What the health card says without an answer: SETTINGS: HEALTH CARD.
+A failed sign-out is an alert(), since its button
 has no room for a message.
 
 The reason shown is the server's or a proxy's own text. It is cleaned of control and direction

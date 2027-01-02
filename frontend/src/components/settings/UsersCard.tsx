@@ -47,15 +47,24 @@ export function UsersCard() {
     <div>
       {/* above the form: under it, it would read as the answer to what was just submitted */}
       {error && <ErrorState className="mb-3" message={error.message} onRetry={() => void refetch()} />}
-      <form onSubmit={handleCreate} className="mb-3 flex flex-wrap gap-2">
-        <Input type="text" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={t.settings.username} />
+      <form onSubmit={handleCreate} className="mb-4 flex flex-wrap gap-2">
+        <Input
+          type="text"
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          aria-label={t.settings.username}
+          placeholder={t.settings.username}
+          className="max-sm:w-full"
+        />
         <Input
           type="password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
+          aria-label={t.settings.password}
           placeholder={t.settings.password}
+          className="max-sm:w-full"
         />
-        <Select value={role} onChange={(event) => setRole(event.target.value as UserRole)}>
+        <Select aria-label={t.settings.role} value={role} onChange={(event) => setRole(event.target.value as UserRole)}>
           {ROLES.map((option) => (
             <option key={option} value={option}>
               {option}
@@ -87,7 +96,7 @@ export function UsersCard() {
             {users.map((user) => (
               <tr key={`${user.source}:${user.username}`} className="border-b border-border last:border-b-0">
                 <td className={TD_CLASS}>
-                  <span className="flex min-w-17 items-center gap-2 wrap-anywhere">
+                  <span className="flex min-w-20 items-center gap-2 wrap-anywhere">
                     {visibleLine(user.username)}
                     {user.source === 'ldap' && (
                       <span
@@ -104,11 +113,16 @@ export function UsersCard() {
                   {user.lastLoginAt ? formatTimestamp(user.lastLoginAt, lang) : t.settings.neverSignedIn}
                 </td>
                 <td className="py-2 text-xs text-fg-muted max-lg:pr-2">{formatTimestamp(user.createdAt, lang)}</td>
-                <td className="py-2 text-right">
+                <td className="h-12 text-right">
                   {/* a directory row is a record of a sign-in, not an account: there is nothing
                       here to revoke, and deleting it would only forget when they last came in */}
                   {user.id !== null && (
-                    <Button variant="danger" onClick={() => handleDelete(user.id!, user.username)} disabled={deleteUser.isPending}>
+                    <Button
+                      variant="danger"
+                      onClick={() => handleDelete(user.id!, user.username)}
+                      disabled={deleteUser.isPending}
+                      className="-mr-3"
+                    >
                       {t.common.delete}
                     </Button>
                   )}

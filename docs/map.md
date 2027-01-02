@@ -118,7 +118,7 @@ components/dashboard/ the dashboard panels (AlarmDeck, FindingsBand, PulsePanel,
 components/traffic/   the traffic half of the Services page (TrafficPanel, TrafficMap, RecentRequests)
 components/errors/    the top errors table of the Errors page
 components/requests/, components/queries/  the two tabs of the Performance page
-components/settings/  the settings cards (LdapCard, LdapCertificate, RedactionCard, UsersCard)
+components/settings/  the settings cards (HealthCard, LdapCard, LdapCertificate, RedactionCard, UsersCard)
 components/detail/    event detail internals (PropertyRows, LongText, StackTrace, CopyButton)
 i18n/           en.ts + tr.ts string tables, index.ts exports the hook and provider. Every user-visible
                 string goes in both files.

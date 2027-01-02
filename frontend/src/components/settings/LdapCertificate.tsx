@@ -116,7 +116,7 @@ export function LdapCertificate({
     : (upload.error ?? remove.error)?.message
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border pt-3">
+    <div className="flex flex-col gap-3">
       <div>
         <p className="text-sm font-medium text-fg">{t.settings.ldapCertificateTitle}</p>
         <p className="mt-1 text-xs text-fg-muted">{t.settings.ldapCertificateHint}</p>

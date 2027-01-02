@@ -160,7 +160,7 @@ export function RedactionCard() {
 
       {isAdmin && (
         <>
-          <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
+          <form onSubmit={submit} className="flex flex-wrap gap-2">
             <Input
               value={entry}
               onChange={(event) => {
@@ -171,7 +171,7 @@ export function RedactionCard() {
               aria-describedby={blocking === undefined ? undefined : LISTED_ID}
               aria-label={t.settings.redactionAddLabel}
               placeholder={t.settings.redactionPlaceholder}
-              className="w-56 font-mono text-sm"
+              className="min-w-32 flex-1 font-mono sm:max-w-56"
             />
             <Button type="submit" variant="secondary">
               {t.common.add}
@@ -185,14 +185,14 @@ export function RedactionCard() {
               {save.isPending ? t.login.saving : t.common.save}
             </Button>
             {blocking !== undefined && (
-              <p id={LISTED_ID} role="alert" className="min-w-0 text-xs wrap-anywhere text-level-error">
+              <p id={LISTED_ID} role="alert" className="min-w-0 self-center text-xs wrap-anywhere text-level-error">
                 {t.settings.redactionListed(spellOutName(blocking))}
               </p>
             )}
           </form>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-fg-subtle">{t.settings.redactionSuggestions}</span>
+            <span className="text-xs text-fg-muted">{t.settings.redactionSuggestions}</span>
             {SUGGESTIONS.filter((name) => findListed(name) === undefined).map((name) => (
               <button
                 key={name}
@@ -210,7 +210,7 @@ export function RedactionCard() {
       {save.error && <ErrorState message={save.error.message} />}
       {/* what it does not reach, said once, where the list is: an operator who reads this card as
           "secrets cannot be here" would stop looking at the two places it cannot clean */}
-      <p className="max-w-3xl text-xs leading-relaxed text-fg-subtle">{t.settings.redactionLimits}</p>
+      <p className="max-w-3xl text-xs leading-relaxed text-fg-muted">{t.settings.redactionLimits}</p>
     </div>
   )
 }

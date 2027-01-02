@@ -9,7 +9,8 @@ import { watchEntry } from '../../hooks/useListChange'
 import type { LdapSettings } from '../../types'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
-import { ErrorState } from '../ui/States'
+import { Select } from '../ui/Select'
+import { ErrorState, Skeleton } from '../ui/States'
 import { LdapCertificate } from './LdapCertificate'
 import { LdapTestOutcome } from './LdapTestOutcome'
 
@@ -192,7 +193,7 @@ export function LdapCard() {
 
   const failure = error && <ErrorState message={error.message} onRetry={() => void refetch()} />
   if (!form) {
-    return failure ?? <p className="text-sm text-fg-muted">{t.common.loading}</p>
+    return failure ?? <Skeleton className="h-168" />
   }
 
   const locked = !isAdmin
@@ -203,9 +204,9 @@ export function LdapCard() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      {failure}
-      <form onSubmit={handleSave} className="flex flex-col gap-3">
+    <div className={isAdmin ? 'grid items-start gap-x-10 gap-y-4 xl:grid-cols-[3fr_2fr]' : ''}>
+      {failure && <div className="col-span-full">{failure}</div>}
+      <form onSubmit={handleSave} className="flex min-w-0 flex-col gap-3">
         <Toggle
           label={t.settings.ldapEnable}
           hint={t.settings.ldapEnableHint}
@@ -264,19 +265,19 @@ export function LdapCard() {
 
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-fg-muted">{t.settings.ldapSecurity}</span>
-          <select
+          <Select
             value={form.security}
             disabled={locked}
             onChange={(event) => {
               const security = event.target.value as LdapSettings['security']
               edit({ security, port: DEFAULT_PORT[security] })
             }}
-            className="w-full rounded-md border border-border bg-surface-inset px-2 py-1.5 text-sm text-fg"
+            className="w-full"
           >
             <option value="ldaps">{t.settings.ldapSecurityLdaps}</option>
             <option value="starttls">{t.settings.ldapSecurityStartTls}</option>
             <option value="none">{t.settings.ldapSecurityNone}</option>
-          </select>
+          </Select>
         </label>
         {insecure && <p className="text-xs text-level-warning">{t.settings.ldapInsecureWarning}</p>}
 
@@ -354,44 +355,44 @@ export function LdapCard() {
       </form>
 
       {isAdmin && (
-        <LdapCertificate
-          file={certificateFile}
-          onFileChange={setCertificateFile}
-          onStoredChange={() => setStoredVersion((version) => version + 1)}
-          disabled={insecure}
-        />
-      )}
+        <div className="flex min-w-0 flex-col gap-4 max-xl:border-t max-xl:border-border max-xl:pt-3">
+          <LdapCertificate
+            file={certificateFile}
+            onFileChange={setCertificateFile}
+            onStoredChange={() => setStoredVersion((version) => version + 1)}
+            disabled={insecure}
+          />
 
-      {isAdmin && (
-        <div className="border-t border-border pt-3">
-          <p className="text-sm font-medium text-fg">{t.settings.ldapTestTitle}</p>
-          <p className="mt-1 mb-3 text-xs text-fg-muted">{t.settings.ldapTestHint}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field
-              label={t.settings.ldapTestUsername}
-              value={probeUser}
-              onChange={setProbeUser}
-              disabled={false}
-            />
-            <Field
-              label={t.settings.ldapTestPassword}
-              type="password"
-              value={probePassword}
-              onChange={setProbePassword}
-              disabled={false}
-            />
+          <div className="border-t border-border pt-3">
+            <p className="text-sm font-medium text-fg">{t.settings.ldapTestTitle}</p>
+            <p className="mt-1 mb-3 text-xs text-fg-muted">{t.settings.ldapTestHint}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label={t.settings.ldapTestUsername}
+                value={probeUser}
+                onChange={setProbeUser}
+                disabled={false}
+              />
+              <Field
+                label={t.settings.ldapTestPassword}
+                type="password"
+                value={probePassword}
+                onChange={setProbePassword}
+                disabled={false}
+              />
+            </div>
+            <Button
+              type="button"
+              onClick={() => probe.mutate(probeInputs)}
+              disabled={probing || probeUser.length === 0 || probePassword.length === 0}
+              className="mt-3 self-start"
+            >
+              {probing ? t.settings.ldapTesting : t.settings.ldapTest}
+            </Button>
+
+            {probeIsCurrent && probe.error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{summaryOf(probe.error)}</p>}
+            {probeIsCurrent && probe.data && <LdapTestOutcome result={probe.data} insecure={insecure} />}
           </div>
-          <Button
-            type="button"
-            onClick={() => probe.mutate(probeInputs)}
-            disabled={probing || probeUser.length === 0 || probePassword.length === 0}
-            className="mt-3 self-start"
-          >
-            {probing ? t.settings.ldapTesting : t.settings.ldapTest}
-          </Button>
-
-          {probeIsCurrent && probe.error && <p className="mt-3 text-xs wrap-anywhere text-level-error">{summaryOf(probe.error)}</p>}
-          {probeIsCurrent && probe.data && <LdapTestOutcome result={probe.data} insecure={insecure} />}
         </div>
       )}
     </div>

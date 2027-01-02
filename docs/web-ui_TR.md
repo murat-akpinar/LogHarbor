@@ -155,8 +155,12 @@ sayfasında birer düğmedir ve uyarı kurallarının girdisidir — arama çubu
 
 ## Ayarlar (`/settings`)
 
-API anahtarları (oluştur, bir kez kopyala, iptal et), kullanıcılar ve roller, sağlık bilgisi ve
-veritabanı boyutu, tek tıkla veritabanı yedeği, ve arşiv bölümü: olaylar kaç gün sonra
+İlk sekme LogHarbor'ın kendisinin sağlıklı olup olmadığını ve olay saklayıp saklayamadığını, bir sorun
+varsa nedenini söyler. Altında boş disk alanı, veritabanı boyutu ve olay sayısı, varsa son başarısız
+yazma da durur. Sunucu yanıt vermeyi keserse son sayılar soluk renkte ve saatiyle birlikte kalır.
+
+Diğer sekmelerde API anahtarları (oluştur, bir kez kopyala, iptal et), kullanıcılar ve roller ve arşiv
+bölümü var; tek tıkla veritabanı yedeği ilk sekmede. Arşiv bölümünde şunlar ayarlanır: olaylar kaç gün sonra
 sıkıştırılsın, çıkarılmış veri ne kadar tutulsun, arşivler ne zaman silinsin — ayrıca
 arşivlenmiş günlerin listesi ve her birinde bir **Çıkar** düğmesi; sıkıştırılmış bir günü
 aramaya geri getirmenin yolu budur.
@@ -180,7 +184,7 @@ boyut ~2.7 GB; tavan 10 GB yapıldı ve sayfa "tavana yaklaşık 396 gün sonra 
 sayının 365 günlük saklamadan *sonra* olması, tavanın doğru boyutlandığının işareti — zaman
 politikası yönetmeye devam eder, tavan yalnızca anormal bir şey olursa devreye girer.
 
-Son kart dizin ile giriş (LDAP / Active Directory): bir ile üç arası sunucu, base DN, kullanıcı adının nasıl
+Erişim sekmesindeki son kart dizin ile giriş (LDAP / Active Directory): bir ile üç arası sunucu, base DN, kullanıcı adının nasıl
 bind'e dönüştüğü, ve yöneticiye/izleyiciye eşlenen iki grup. Hiçbir sır saklanmaz — LogHarbor
 giriş yapan kişinin kendisi olarak bind eder — ve bir **Test** düğmesi, tek bir kullanıcı adı
 ve parolayı dizine sorup dönen grupları ve kazandırdıkları rolü gösterir, oturum açmadan. Birden fazla

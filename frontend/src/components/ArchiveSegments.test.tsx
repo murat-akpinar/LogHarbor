@@ -93,6 +93,6 @@ describe('a segment whose file is gone', () => {
   it('still shows how many events the day claimed, so the loss is legible', () => {
     renderList([makeSegment({ fileMissing: true })])
 
-    expect(screen.getByText('1200')).toBeTruthy()
+    expect(screen.getByText('1,200')).toBeTruthy()
   })
 })

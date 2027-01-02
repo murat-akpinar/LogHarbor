@@ -10,8 +10,8 @@ import { ErrorState } from './ui/States'
 
 const POLL_INTERVAL_MS = 1500
 
-const TH_CLASS = 'pb-2 font-medium'
-const TD_CLASS = 'py-2 text-fg'
+const TH_CLASS = 'pb-2 pr-2 font-medium sm:pr-3'
+const TD_CLASS = 'py-2 pr-2 whitespace-nowrap text-fg sm:pr-3'
 
 interface ArchiveSegmentsProps {
   /** Every compressed day the server knows about, newest first. */
@@ -94,7 +94,7 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
   }
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <p className="text-xs text-fg-muted">{t.settings.archivedDaysHint}</p>
       {error && <p className="text-xs wrap-anywhere text-level-error">{error}</p>}
       {progress.error && (
@@ -114,9 +114,9 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
           {segments.map((segment) => (
             <tr key={segment.day} className="border-b border-border last:border-b-0">
               <td className={`${TD_CLASS} tabular`}>{segment.day}</td>
-              <td className={`${TD_CLASS} tabular`}>{segment.eventCount}</td>
+              <td className={`${TD_CLASS} tabular`}>{segment.eventCount.toLocaleString(lang)}</td>
               <td className={`${TD_CLASS} tabular`}>{formatBytes(segment.sizeBytes, lang)}</td>
-              <td className="py-2">
+              <td className="py-2 pr-2 sm:pr-3">
                 {segment.fileMissing ? (
                   <span className="text-level-error" title={t.settings.segmentFileMissingHint}>
                     {t.settings.segmentFileMissing}
@@ -127,10 +127,9 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
                   </span>
                 )}
               </td>
-              <td className="py-2 text-right">
+              <td className="h-12 text-right">
                 {canExtract && segment.status === 'cold' && !segment.fileMissing && (
                   <Button
-                    variant="primary"
                     onClick={() => void extract(segment.day)}
                     disabled={startingDay !== null}
                   >

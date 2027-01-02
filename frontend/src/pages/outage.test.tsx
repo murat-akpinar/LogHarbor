@@ -1166,18 +1166,18 @@ it('keeps the last health numbers but not the "ok" when the server cannot be rea
   answer = answerAllButPath('', refuse)
   renderPage(SettingsPage, '/settings')
   await pass(2)
-  expect(isShown('ok')).toBe(true)
+  expect(isShown('Healthy')).toBe(true)
 
   answer = answerAllButPath(HEALTH_PATH, refuse)
   act(() => { window.dispatchEvent(new Event('visibilitychange')) })
   await pass(1) // the first answer fails at once; the retries take seven more
-  expect(await secondsWithout(() => !isShown('ok') && isShown('5'))).toBe(0)
+  expect(await secondsWithout(() => !isShown('Healthy') && isShown('5'))).toBe(0)
   expect(isShown(SERVER_DOWN)).toBe(true)
 
   answer = answerAllButPath('', refuse)
   press('Try again')
   await pass(1)
-  expect(isShown('ok')).toBe(true)
+  expect(isShown('Healthy')).toBe(true)
   expect(isShown(SERVER_DOWN)).toBe(false)
 })
 
@@ -1185,18 +1185,18 @@ it('asks for the health again by itself, and says so when the server has died', 
   answer = answerAllButPath('', refuse)
   renderPage(SettingsPage, '/settings')
   await pass(2)
-  expect(isShown('ok')).toBe(true)
+  expect(isShown('Healthy')).toBe(true)
 
   answer = answerAllButPath(HEALTH_PATH, refuse)
   await pass(31)
-  expect(isShown('ok')).toBe(false)
+  expect(isShown('Healthy')).toBe(false)
   await pass(8)
   expect(isShown(SERVER_DOWN)).toBe(true)
   expect(isShown('5')).toBe(true)
 
   answer = answerAllButPath('', refuse)
   await pass(31)
-  expect(isShown('ok')).toBe(true)
+  expect(isShown('Healthy')).toBe(true)
   expect(isShown(SERVER_DOWN)).toBe(false)
 })
 
@@ -1208,9 +1208,9 @@ it('keeps the status while a health poll is on its way, and drops it when the po
   answer = answerAllButPath(HEALTH_PATH, (url, signal) => (polls++, neverAnswer(url, signal)))
   await pass(40)
   expect(polls).toBe(1)
-  expect(isShown('ok')).toBe(true)
+  expect(isShown('Healthy')).toBe(true)
   await pass(22)
-  expect(isShown('ok')).toBe(false)
+  expect(isShown('Healthy')).toBe(false)
   expect(isShown(TIMED_OUT)).toBe(true)
 })
 
@@ -1223,7 +1223,7 @@ it('does not show an old "ok" while it asks again', async () => {
   vi.setSystemTime('2027-01-02T13:00:00Z')
   act(() => { window.dispatchEvent(new Event('visibilitychange')) })
   await pass(1)
-  expect(isShown('ok')).toBe(false)
+  expect(isShown('Healthy')).toBe(false)
   expect(isShown('5')).toBe(true)
 })
 
@@ -1245,7 +1245,7 @@ it.each([
   renderPage(SettingsPage, '/settings')
   await pass(9) // three retries take seven
   expect(isShown(reason)).toBe(true)
-  expect(isShown('ok')).toBe(false)
+  expect(isShown('Healthy')).toBe(false)
 })
 
 // A window that stands still keeps what it shows, so only the error tells that it was asked again.

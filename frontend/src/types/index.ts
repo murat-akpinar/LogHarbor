@@ -460,8 +460,15 @@ export interface AlertRule {
 
 export interface Health {
   status: string
-  eventCount: number
-  dbSizeBytes: number
+  /** The figures are missing when the session has ended. */
+  eventCount?: number
+  dbSizeBytes?: number
+  writable?: boolean
+  roomForABatch?: boolean
+  /** When events last failed to be stored, however long ago. */
+  lastWriteFailure?: string | null
+  /** Also missing when the platform does not say. */
+  freeDiskBytes?: number
 }
 
 export type SegmentStatus = 'cold' | 'hydrating' | 'hydrated'

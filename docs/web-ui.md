@@ -153,8 +153,12 @@ become one.
 
 ## Settings (`/settings`)
 
-API keys (create, copy once, revoke), users and roles, health and database size, a one-click
-database backup, and the archive section: how long before events are compressed, how long
+The first tab says whether LogHarbor itself is healthy and can store events, and if not, why. Under that
+are the free disk space, the database size and the number of events, and the last failed write if there
+was one. When the server stops answering, the last figures stay, greyed and with their time.
+
+The other tabs hold API keys (create, copy once, revoke), users and roles, and the archive section; a
+one-click database backup is on the first tab. Archiving is how long before events are compressed, how long
 extracted data is kept, when archives are deleted — plus the list of archived days with an
 **Extract** button on each, which is how you bring a compressed day back into search.
 
@@ -178,7 +182,7 @@ the free disk. On the instance this was written against: 25 MB/day, hot for 90 d
 396 days". That number being *past* the 365-day retention is the sign it is sized right — the
 time policy still governs, and the ceiling only ever engages if something abnormal happens.
 
-The last card is directory sign-in (LDAP / Active Directory): one to three servers, base DN, how the
+The last card, on the Access tab, is directory sign-in (LDAP / Active Directory): one to three servers, base DN, how the
 username becomes a bind, and the two groups that map to admin and viewer. Nothing secret is
 stored — LogHarbor binds as the person signing in — and a **Test** button asks the directory
 about one username and password and shows the groups it returned and the role they earn,

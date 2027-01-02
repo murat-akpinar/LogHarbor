@@ -9,7 +9,6 @@ import {
   saveArchiveSettings,
 } from '../api/archive'
 import { BACKUP_URL, checkBackup, getApiKeys, revokeApiKey } from '../api/settings'
-import { HEALTH_POLL_MS, useHealth } from '../hooks/useHealth'
 import { API_KEYS_KEY, useCreateApiKey } from '../hooks/useApiKeys'
 import { useListChange } from '../hooks/useListChange'
 import { useAuthStatus, useIsAdmin, useLogout } from '../hooks/useAuth'
@@ -28,10 +27,11 @@ import { displayName } from '../lib/serviceMap'
 import { visibleLine } from '../lib/visibleText'
 import type { ApiKey, ArchiveSettings, CreatedApiKey } from '../types'
 import { ArchiveSegments } from '../components/ArchiveSegments'
-import { KeyValueList } from '../components/ui/KeyValueList'
+import { Figure } from '../components/ui/Figure'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/States'
+import { HealthCard } from '../components/settings/HealthCard'
 import { LdapCard } from '../components/settings/LdapCard'
 import { UsersCard } from '../components/settings/UsersCard'
 import { Tabs } from '../components/ui/Tabs'
@@ -39,51 +39,13 @@ import { RedactionCard } from '../components/settings/RedactionCard'
 import { Input } from '../components/ui/Input'
 import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n'
-import type { Messages } from '../i18n/en'
 
 const ARCHIVE_SETTINGS_KEY = ['archive-settings']
 const ARCHIVE_SEGMENTS_KEY = ['archive-segments']
 const STORAGE_FORECAST_KEY = ['storage-forecast']
 
-// one poll, and the 30 s a request may take (api/client.ts)
-const HEALTH_MAX_AGE_MS = HEALTH_POLL_MS + 31_000
-
-const TH_CLASS = 'pb-2 font-medium'
-const TD_CLASS = 'py-2 text-fg'
-
-/** What a 503 of /healthz says is wrong (HealthEndpoints.cs); empty when it does not say. */
-function healthReason({ cause }: Error, t: Messages): string {
-  const found = (cause ?? {}) as { writable?: unknown; roomForABatch?: unknown; lastWriteFailure?: unknown }
-  const reasons = [
-    found.writable === false && t.settings.healthNotWritable,
-    found.roomForABatch === false && t.settings.healthDiskFull,
-  ].filter(Boolean)
-  // may be an old failure, so it is the reason only when there is no other
-  if (reasons.length === 0 && found.lastWriteFailure) return t.settings.healthWriteFailed
-  return reasons.join(' ')
-}
-
-function HealthCard() {
-  const { t, lang } = useI18n()
-  const { data: health, error, refetch, fetchStatus, failureCount, dataUpdatedAt } = useHealth(HEALTH_POLL_MS)
-  // the numbers of the last answer stay, its "ok" does not: a server that is not answering would read as
-  // healthy. An answer too old to come from the last poll is one from before the tab was hidden
-  const isCurrent = !error && failureCount === 0 && fetchStatus !== 'paused'
-    && Date.now() - dataUpdatedAt < HEALTH_MAX_AGE_MS
-
-  return (
-    <div className="flex flex-col gap-3">
-      {error && <ErrorState message={healthReason(error, t) || error.message} onRetry={() => void refetch()} />}
-      <KeyValueList
-        items={[
-          { label: t.settings.status, value: (isCurrent && health?.status) || '—' },
-          { label: t.settings.events, value: health?.eventCount.toLocaleString(lang) ?? '—' },
-          { label: t.settings.dbSize, value: health ? formatBytes(health.dbSizeBytes, lang) : '—' },
-        ]}
-      />
-    </div>
-  )
-}
+const TH_CLASS = 'pb-2 pr-3 font-medium'
+const TD_CLASS = 'py-2 pr-3'
 
 function ApiKeysCard() {
   const { t, lang } = useI18n()
@@ -118,14 +80,15 @@ function ApiKeysCard() {
   return (
     <div>
       {isAdmin && (
-        <form onSubmit={handleCreate} className="mb-3 flex gap-2">
+        <form onSubmit={handleCreate} className="mb-4 flex max-w-3xl flex-wrap gap-2">
           <Input
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
+            aria-label={t.settings.keyTitleLabel}
             placeholder={t.settings.keyTitlePlaceholder}
             mono
-            className="flex-1"
+            className="min-w-56 flex-1"
           />
           <Button type="submit" variant="primary" disabled={create.isPending}>
             {t.settings.createKey}
@@ -177,16 +140,22 @@ function ApiKeysCard() {
           <tbody>
             {keys.map((key) => (
               <tr key={key.id} className="border-b border-border last:border-b-0">
-                <td className={TD_CLASS}>{visibleLine(key.title)}</td>
-                <td className="py-2 text-xs text-fg-muted">{formatTimestamp(key.createdAt, lang)}</td>
-                <td className="py-2">
-                  <span className={key.isActive ? 'text-accent' : 'text-fg-muted'}>
-                    {key.isActive ? t.settings.active : t.settings.revoked}
-                  </span>
+                <td className={`${TD_CLASS} min-w-28 wrap-anywhere ${key.isActive ? 'text-fg' : 'text-fg-muted'}`}>
+                  {visibleLine(key.title)}
                 </td>
-                <td className="py-2 text-right">
+                <td className={`${TD_CLASS} text-xs text-fg-muted`}>{formatTimestamp(key.createdAt, lang)}</td>
+                <td className={`${TD_CLASS} ${key.isActive ? 'text-fg' : 'text-fg-muted'}`}>
+                  {key.isActive ? t.settings.active : t.settings.revoked}
+                </td>
+                {/* as tall as a row with the button; the text of the button ends where the lines do */}
+                <td className="h-12 text-right">
                   {isAdmin && key.isActive && (
-                    <Button variant="danger" onClick={() => handleRevoke(key.id, key.title)} disabled={revoke.isPending}>
+                    <Button
+                      variant="danger"
+                      onClick={() => handleRevoke(key.id, key.title)}
+                      disabled={revoke.isPending}
+                      className="-mr-3 whitespace-nowrap"
+                    >
                       {t.settings.revoke}
                     </Button>
                   )}
@@ -249,12 +218,13 @@ function ArchiveField({
   disabled: boolean
 }) {
   return (
-    <label className="flex items-center justify-between gap-3 text-sm text-fg">
-      <span>
+    <label className="flex items-start justify-between gap-4 text-sm text-fg">
+      {/* the padding puts the first line level with the text in the field */}
+      <span className="min-w-0 pt-2.25">
         {label}
-        {hint && <span className="ml-1 text-xs text-fg-muted">{hint}</span>}
+        {hint && <span className="mt-0.5 block text-xs text-fg-muted">{hint}</span>}
       </span>
-      <span className="flex items-center gap-2">
+      <span className="flex shrink-0 items-center gap-2">
         <Input
           type="number"
           min={0}
@@ -263,7 +233,7 @@ function ArchiveField({
           disabled={disabled}
           className="w-24 text-right"
         />
-        <span className="text-xs text-fg-muted">{unit}</span>
+        <span className="w-7 text-xs text-fg-muted">{unit}</span>
       </span>
     </label>
   )
@@ -325,91 +295,98 @@ function ArchiveCard() {
   const trend = forecast ? describeStorageForecast(forecast, t.settings.forecast, lang) : null
 
   const failure = error && <ErrorState message={error.message} onRetry={() => void refetch()} />
-  if (!settings) return failure ?? <Skeleton className="h-44 max-w-md" />
   return (
-    <div className="flex flex-col gap-4">
-      {failure}
-      <form onSubmit={handleSave} className="flex max-w-md flex-col gap-3">
-        <ArchiveField
-          label={t.settings.compressAfter}
-          hint={t.settings.compressHint}
-          unit={t.settings.days}
-          value={form?.compressAfterDays ?? ''}
-          onChange={(value) => setEdits((current) => ({ ...current, compressAfterDays: value }))}
-          disabled={!isAdmin}
-        />
-        <ArchiveField
-          label={t.settings.keepExtracted}
-          unit={t.settings.days}
-          value={form?.hydrationKeepDays ?? ''}
-          onChange={(value) => setEdits((current) => ({ ...current, hydrationKeepDays: value }))}
-          disabled={!isAdmin}
-        />
-        <ArchiveField
-          label={t.settings.deleteArchives}
-          unit={t.settings.days}
-          value={form?.retentionDays ?? ''}
-          onChange={(value) => setEdits((current) => ({ ...current, retentionDays: value }))}
-          disabled={!isAdmin}
-        />
-        <ArchiveField
-          label={t.settings.maxDatabase}
-          hint={t.settings.maxDatabaseHint}
-          unit={t.settings.megabytes}
-          value={form?.maxDatabaseMb ?? ''}
-          onChange={(value) => setEdits((current) => ({ ...current, maxDatabaseMb: value }))}
-          disabled={!isAdmin}
-        />
-        {timeline && (
-          <p className={`text-xs ${timeline.warning ? 'text-level-warning' : 'text-fg-muted'}`}>
-            {timeline.text}
-          </p>
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <SettingsSection title={t.settings.archiving} index={0}>
+        {failure && <div className={settings && 'mb-4'}>{failure}</div>}
+        {!settings && !failure && <Skeleton className="h-88" />}
+        {settings && (
+          <form onSubmit={handleSave} className="flex flex-col gap-3">
+            <ArchiveField
+              label={t.settings.compressAfter}
+              hint={t.settings.compressHint}
+              unit={t.settings.days}
+              value={form?.compressAfterDays ?? ''}
+              onChange={(value) => setEdits((current) => ({ ...current, compressAfterDays: value }))}
+              disabled={!isAdmin}
+            />
+            <ArchiveField
+              label={t.settings.keepExtracted}
+              unit={t.settings.days}
+              value={form?.hydrationKeepDays ?? ''}
+              onChange={(value) => setEdits((current) => ({ ...current, hydrationKeepDays: value }))}
+              disabled={!isAdmin}
+            />
+            <ArchiveField
+              label={t.settings.deleteArchives}
+              unit={t.settings.days}
+              value={form?.retentionDays ?? ''}
+              onChange={(value) => setEdits((current) => ({ ...current, retentionDays: value }))}
+              disabled={!isAdmin}
+            />
+            <ArchiveField
+              label={t.settings.maxDatabase}
+              hint={t.settings.maxDatabaseHint}
+              unit={t.settings.megabytes}
+              value={form?.maxDatabaseMb ?? ''}
+              onChange={(value) => setEdits((current) => ({ ...current, maxDatabaseMb: value }))}
+              disabled={!isAdmin}
+            />
+            {timeline && (
+              <p className={`text-xs ${timeline.warning ? 'text-level-warning' : 'text-fg-muted'}`}>
+                {timeline.text}
+              </p>
+            )}
+            {storageForecast.isPending && <Skeleton className="h-4 w-3/5" />}
+            {storageForecast.error && (
+              <ErrorState
+                message={t.settings.forecastFailed(storageForecast.error.message)}
+                onRetry={() => void storageForecast.refetch()}
+              />
+            )}
+            {trend && (
+              <p className={`text-xs ${trend.warning ? 'text-level-warning' : 'text-fg-muted'}`}>
+                {trend.text}
+              </p>
+            )}
+            {isAdmin && (
+              <div className="flex items-center gap-3">
+                <Button type="submit" variant="primary" disabled={save.isPending} className="self-start">
+                  {t.settings.saveArchive}
+                </Button>
+                {save.data && Object.keys(edits).length === 0 && <span className="text-xs text-accent">{t.settings.saved}</span>}
+              </div>
+            )}
+            {save.error && <p className="text-xs wrap-anywhere text-level-error">{save.error.message}</p>}
+          </form>
         )}
-        {storageForecast.isPending && <Skeleton className="h-4 w-3/5" />}
-        {storageForecast.error && (
-          <ErrorState
-            message={t.settings.forecastFailed(storageForecast.error.message)}
-            onRetry={() => void storageForecast.refetch()}
+      </SettingsSection>
+
+      <SectionBlock
+        title={t.settings.archivedDays}
+        meta={segments?.length.toLocaleString(lang) ?? '—'}
+        index={1}
+      >
+        <dl className="mb-2 grid grid-cols-2 gap-2">
+          <Figure
+            label={t.settings.compressedSize}
+            isPending={segmentList.isPending}
+            value={segments ? formatBytes(totalSize, lang) : '—'}
           />
-        )}
-        {trend && (
-          <p className={`text-xs ${trend.warning ? 'text-level-warning' : 'text-fg-muted'}`}>
-            {trend.text}
-          </p>
-        )}
-        {isAdmin && (
-          <div className="flex items-center gap-3">
-            <Button type="submit" variant="primary" disabled={save.isPending} className="self-start">
-              {t.settings.saveArchive}
-            </Button>
-            {save.data && Object.keys(edits).length === 0 && <span className="text-xs text-accent">{t.settings.saved}</span>}
-          </div>
-        )}
-        {save.error && <p className="text-xs wrap-anywhere text-level-error">{save.error.message}</p>}
-      </form>
-
-      <dl className="grid grid-cols-3 gap-4 border-t border-border pt-3 text-sm">
-        <div>
-          <dt className="text-xs text-fg-muted">{t.settings.archivedDays}</dt>
-          <dd className="tabular text-fg">{segments?.length ?? '—'}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-fg-muted">{t.settings.compressedSize}</dt>
-          <dd className="tabular text-fg">{segments ? formatBytes(totalSize, lang) : '—'}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-fg-muted">{t.settings.compressionRatio}</dt>
-          <dd className="tabular text-fg">{ratio ? formatFactor(ratio, lang) : '—'}</dd>
-        </div>
-      </dl>
-
-      <div className="border-t border-border pt-3">
-        {segments && <ArchiveSegments segments={segments} canExtract={isAdmin} />}
-        {segmentList.isPending && <Skeleton className="h-5 w-2/5" />}
-        {segmentList.error && (
-          <ErrorState message={segmentList.error.message} onRetry={() => void segmentList.refetch()} />
-        )}
-      </div>
+          <Figure
+            label={t.settings.compressionRatio}
+            isPending={segmentList.isPending}
+            value={ratio ? formatFactor(ratio, lang) : '—'}
+          />
+        </dl>
+        <Panel className="flex flex-col gap-3 p-4">
+          {segmentList.error && (
+            <ErrorState message={segmentList.error.message} onRetry={() => void segmentList.refetch()} />
+          )}
+          {segments && <ArchiveSegments segments={segments} canExtract={isAdmin} />}
+          {segmentList.isPending && <Skeleton className="h-5 w-2/5" />}
+        </Panel>
+      </SectionBlock>
     </div>
   )
 }
@@ -428,8 +405,8 @@ function BackupCard() {
   const check = useMutation({ mutationFn: checkBackup, onSuccess: startDownload })
 
   return (
-    <>
-      <p className="mb-3 text-sm text-fg-muted">{t.settings.backupHint}</p>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="min-w-0 max-w-3xl text-sm leading-relaxed text-fg-muted">{t.settings.backupHint}</p>
       {/* `download` keeps this page open if the server refuses after all */}
       <a
         href={BACKUP_URL}
@@ -438,12 +415,12 @@ function BackupCard() {
           event.preventDefault()
           if (!check.isPending) check.mutate()
         }}
-        className="inline-block rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
+        className="shrink-0 rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-sm font-medium text-fg transition-colors duration-150 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:outline-none"
       >
         {t.settings.downloadBackup}
       </a>
-      {check.error && <ErrorState className="mt-3" message={check.error.message} />}
-    </>
+      {check.error && <ErrorState className="w-full" message={check.error.message} />}
+    </div>
   )
 }
 
@@ -515,9 +492,9 @@ export function SettingsPage() {
       >
         {active === 'server' && (
           <>
-            <SettingsSection title={t.settings.health} index={0}>
+            <SectionBlock title={t.settings.health} index={0}>
               <HealthCard />
-            </SettingsSection>
+            </SectionBlock>
             {isAdmin && (
               <SettingsSection title={t.settings.backup} index={1}>
                 <BackupCard />
@@ -535,9 +512,9 @@ export function SettingsPage() {
               <RedactionCard />
             </SettingsSection>
             {/* one click from the key, which is where somebody realises they need the snippet */}
-            <SectionBlock icon="events" title={t.send.title} index={2}>
+            <SectionBlock title={t.send.title} index={2}>
               <Panel className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <p className="min-w-0 max-w-2xl text-sm leading-relaxed text-fg-muted">{t.send.lead}</p>
+                <p className="min-w-0 max-w-3xl text-sm leading-relaxed text-fg-muted">{t.settings.sendHint}</p>
                 <Link
                   to="/send"
                   className="shrink-0 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-sm font-medium text-accent transition-all duration-200 hover:bg-accent/20"
@@ -550,9 +527,7 @@ export function SettingsPage() {
         )}
 
         {active === 'storage' && (
-          <SettingsSection title={t.settings.archiving}>
-            <ArchiveCard />
-          </SettingsSection>
+          <ArchiveCard />
         )}
 
         {active === 'access' && isAdmin && (

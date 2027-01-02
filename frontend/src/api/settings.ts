@@ -1,4 +1,5 @@
-import { api } from './client'
+import { readHealth } from '../lib/health'
+import { api, messages } from './client'
 import type {
   ApiKey,
   AuthStatus,
@@ -39,8 +40,10 @@ export function saveRedactionSettings(properties: string[]): Promise<RedactionSe
   return api.put<RedactionSettings>('/api/settings/redaction', { properties })
 }
 
-export function getHealth(): Promise<Health> {
-  return api.get<Health>('/healthz')
+export async function getHealth(): Promise<Health> {
+  const health = readHealth(await api.get<unknown>('/healthz'))
+  if (!health) throw new Error(messages().unreadableAnswer)
+  return health
 }
 
 export function getAuthStatus(): Promise<AuthStatus> {
