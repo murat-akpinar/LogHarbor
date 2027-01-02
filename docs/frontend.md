@@ -824,7 +824,8 @@ tiles' change, report their failure in the banner on top. The status codes of th
 in the row of their chips, and so do the saved signals of Events; its chart, the archived days and the
 storage forecast say it where they would be drawn. Alert rules say it above the list and the alarm deck
 under its rules when the signals they name are missing; a rule's form then shows the signal as #4, never
-as "Filter". A failed sign-out is an alert(), since its button
+as "Filter". The archive form shows what the save answered instead of reading it again, so a read that
+fails later stands above the form and never in its place. A failed sign-out is an alert(), since its button
 has no room for a message.
 
 The reason shown is the server's or a proxy's own text. It is cleaned of control and direction

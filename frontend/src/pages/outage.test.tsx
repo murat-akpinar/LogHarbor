@@ -387,6 +387,8 @@ const FORECAST = {
   dailyGrowthBytes: 1_000, daysUntilFull: null, oldestDay: null, status: 'growing',
 }
 
+const ARCHIVE = { compressAfterDays: 7, hydrationKeepDays: 1, retentionDays: 365, maxDatabaseBytes: 0 }
+
 /** Everything Events and Settings ask for, except that `helper` answers for `path`. */
 const answerAllButPath = (path: string, helper: Answer): Answer => async (url, signal) => {
   const { pathname } = new URL(url, 'http://localhost')
@@ -397,12 +399,14 @@ const answerAllButPath = (path: string, helper: Answer): Answer => async (url, s
   if (pathname === '/api/archive/segments') return Response.json([SEGMENT])
   if (pathname === '/api/archive/forecast') return Response.json(FORECAST)
   if (pathname === '/api/settings/archive')
-    return Response.json({ compressAfterDays: 7, hydrationKeepDays: 1, retentionDays: 365, maxDatabaseBytes: 0 })
+    return Response.json(ARCHIVE)
   if (pathname === '/api/auth/status')
     return Response.json({ authRequired: true, authenticated: true, username: 'admin', role: 'admin' })
   if (pathname === '/healthz') return Response.json({ status: 'ok', eventCount: 5, dbSizeBytes: 1, freeDiskBytes: 1 })
   return Response.json({ buckets: [{ start: CALL.timestamp, counts: { ...NO_COUNTS, Information: 5 } }] })
 }
+
+const retentionField = () => screen.queryByLabelText<HTMLInputElement>(/^Delete archives older than/)
 
 // No saved signals, no chart, no archived days, no forecast: each is also what a healthy server can show.
 it.each<[string, ComponentType, string, string, () => boolean, string]>([
@@ -410,6 +414,7 @@ it.each<[string, ComponentType, string, string, () => boolean, string]>([
   ['the chart', EventsPage, '/events', '/api/stats/histogram', () => screen.queryByLabelText(/5 events/) !== null, `Could not load the chart. ${SERVER_DOWN}`],
   ['the archived days', SettingsPage, '/settings?tab=storage', '/api/archive/segments', () => isShown(SEGMENT.day), SERVER_DOWN],
   ['the storage forecast', SettingsPage, '/settings?tab=storage', '/api/archive/forecast', () => isShown(/^Growing/), `Could not load the storage forecast. ${SERVER_DOWN}`],
+  ['the archive settings', SettingsPage, '/settings?tab=storage', '/api/settings/archive', () => retentionField()?.value === '365', SERVER_DOWN],
 ])('says that %s could not be read, and reads it on a retry', async (_, Page, entry, path, isRead, reason) => {
   answer = answerAllButPath(path, refuse)
   renderPage(Page, entry)
@@ -550,4 +555,90 @@ it('says why an alarm cannot open its events, and can after a retry', async () =
   await pass(8)
   expect(screen.queryByRole('link', { name: 'Open events' })).not.toBeNull()
   expect(isShown(SIGNALS_FAILED)).toBe(false)
+})
+
+const SETTINGS_PATH = '/api/settings/archive'
+const FORECAST_PATH = '/api/archive/forecast'
+
+/** The storage tab on a server that takes the save; `afterSave` answers what is read from then on. */
+async function saveRetention(days: string, afterSave: (path: string) => Answer, beforeSave = async () => {}) {
+  let isSaved = false
+  vi.stubGlobal('confirm', () => true)
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url, 'http://localhost')
+    if (init.method === 'PUT') {
+      isSaved = true
+      return Response.json(JSON.parse(String(init.body)))
+    }
+    return (isSaved ? afterSave(pathname) : answer)(url, init.signal!)
+  })
+  answer = answerAllButPath('', refuse)
+  renderPage(SettingsPage, '/settings?tab=storage')
+  await pass(2)
+  expect(isShown(/^Growing/)).toBe(true)
+  fireEvent.change(retentionField()!, { target: { value: days } })
+  await beforeSave()
+  fireEvent.click(screen.getByRole('button', { name: 'Save archive settings' }))
+  await pass(1)
+  expect(isSaved).toBe(true)
+}
+
+// the save went through; an error in its place reads as if it had not
+it('says that archive settings were saved when nothing can be read after it', async () => {
+  await saveRetention('400', (path) => answerAllButPath(path === SETTINGS_PATH ? path : '', refuse))
+  await pass(9)
+  expect(isShown('Saved')).toBe(true)
+  expect(retentionField()?.value).toBe('400')
+  expect(isShown(SERVER_DOWN)).toBe(false)
+})
+
+it('keeps saved archive settings when a read from before the save answers after it', async () => {
+  const late: Answer = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    return Response.json(ARCHIVE)
+  }
+  await saveRetention('400', () => answerAllButPath('', refuse), async () => {
+    answer = answerAllButPath(SETTINGS_PATH, late)
+    act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+    await pass(1)
+    answer = answerAllButPath('', refuse) // the save itself reads again, and is not held up
+  })
+  await pass(5)
+  expect(isShown('Saved')).toBe(true)
+  expect(retentionField()?.value).toBe('400')
+})
+
+// the forecast counts down to the ceiling, which the save may have changed
+it('reads the storage forecast again after a save', async () => {
+  await saveRetention('400', () =>
+    answerAllButPath(FORECAST_PATH, async () => Response.json({ ...FORECAST, dailyGrowthBytes: 500 })))
+  await pass(1)
+  expect(isShown(/^Growing 500 B/)).toBe(true)
+})
+
+it('does not leave the forecast of the old settings when the new one cannot be read', async () => {
+  await saveRetention('400', () => answerAllButPath(FORECAST_PATH, refuse))
+  expect(isShown(/^Growing/)).toBe(false)
+  await pass(9)
+  expect(isShown(/^Growing/)).toBe(false)
+  expect(isShown(`Could not load the storage forecast. ${SERVER_DOWN}`)).toBe(true)
+})
+
+it('keeps what was typed when the archive settings cannot be read again', async () => {
+  answer = answerAllButPath('', refuse)
+  renderPage(SettingsPage, '/settings?tab=storage')
+  await pass(2)
+  fireEvent.change(retentionField()!, { target: { value: '400' } })
+
+  answer = answerAllButPath(SETTINGS_PATH, refuse)
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(9)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+  expect(retentionField()?.value).toBe('400')
+
+  answer = answerAllButPath('', refuse)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(2)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+  expect(retentionField()?.value).toBe('400')
 })

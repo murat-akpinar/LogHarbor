@@ -221,7 +221,7 @@ function ArchiveCard() {
   const { t, lang } = useI18n()
   const isAdmin = useIsAdmin()
   const queryClient = useQueryClient()
-  const { data: settings, error } = useQuery({ queryKey: ARCHIVE_SETTINGS_KEY, queryFn: getArchiveSettings })
+  const { data: settings, error, refetch } = useQuery({ queryKey: ARCHIVE_SETTINGS_KEY, queryFn: getArchiveSettings })
   const segmentList = useQuery({ queryKey: ARCHIVE_SEGMENTS_KEY, queryFn: getArchiveSegments })
   const storageForecast = useQuery({ queryKey: STORAGE_FORECAST_KEY, queryFn: getStorageForecast })
   const segments = segmentList.data
@@ -241,18 +241,24 @@ function ArchiveCard() {
   }, [settings])
 
   const save = useMutation({
-    /** Resolves to whether it was saved: false is a refused confirmation. */
-    mutationFn: async (next: ArchiveSettings): Promise<boolean> => {
+    /** Resolves to what the server stored: null is a refused confirmation. */
+    mutationFn: async (next: ArchiveSettings): Promise<ArchiveSettings | null> => {
       // read again: saving sends every field, so on a page opened before someone else's change
       // an untouched field can be the one that deletes
       const question = archiveLossQuestion(await getArchiveSettings(), next, t.settings.archiveLoss)
-      if (question !== null && !window.confirm(question)) return false
-      await saveArchiveSettings(next)
-      return true
+      if (question !== null && !window.confirm(question)) return null
+      return saveArchiveSettings(next)
     },
     // a refusal keeps what was typed, so only a save reloads the form
-    onSuccess: (saved) =>
-      saved ? queryClient.invalidateQueries({ queryKey: ARCHIVE_SETTINGS_KEY }) : undefined,
+    onSuccess: async (saved) => {
+      if (!saved) return
+      // a read that started before the save would bring the old values back
+      await queryClient.cancelQueries({ queryKey: ARCHIVE_SETTINGS_KEY })
+      // the answer, not another read: if that one failed, the save would look as if it had too
+      queryClient.setQueryData(ARCHIVE_SETTINGS_KEY, saved)
+      // dropped, not only read again: it counts down to the old ceiling. Not awaited: the save is done
+      void queryClient.resetQueries({ queryKey: STORAGE_FORECAST_KEY })
+    },
   })
 
   function handleSave(event: FormEvent) {
@@ -275,11 +281,11 @@ function ArchiveCard() {
   const timeline = form ? describeArchiveTimeline(form, t.settings.timeline) : null
   const trend = forecast ? describeStorageForecast(forecast, t.settings.forecast, lang) : null
 
-  if (error) {
-    return <p className="text-sm text-level-error">{error.message}</p>
-  }
+  const failure = error && <ErrorState message={error.message} onRetry={() => void refetch()} />
+  if (!settings) return failure ?? <Skeleton className="h-44 max-w-md" />
   return (
     <div className="flex flex-col gap-4">
+      {failure}
       <form onSubmit={handleSave} className="flex max-w-md flex-col gap-3">
         <ArchiveField
           label={t.settings.compressAfter}
@@ -333,7 +339,7 @@ function ArchiveCard() {
             <Button type="submit" variant="primary" disabled={!form || save.isPending} className="self-start">
               {t.settings.saveArchive}
             </Button>
-            {save.data === true && <span className="text-xs text-accent">{t.settings.saved}</span>}
+            {save.data && <span className="text-xs text-accent">{t.settings.saved}</span>}
           </div>
         )}
         {save.error && <p className="text-xs text-level-error">{save.error.message}</p>}
