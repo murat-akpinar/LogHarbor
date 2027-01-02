@@ -4,6 +4,7 @@ import { useHistogram } from '../hooks/useStats'
 import { useI18n } from '../i18n'
 import { LEVELS } from '../lib/levels'
 import { barFill } from '../lib/series'
+import { Skeleton } from './ui/States'
 
 const SPARKLINE_BUCKETS = 24
 
@@ -174,7 +175,10 @@ export function Sparkline({ filter, color, from, to }: { filter: string; color: 
     )
   }
 
-  const totals = (histogram.data?.buckets ?? []).map((bucket) =>
+  // no bars would read as no activity; as tall as they are, so the row keeps its height
+  if (!histogram.data) return <Skeleton className="h-5 w-24" />
+
+  const totals = histogram.data.buckets.map((bucket) =>
     LEVELS.reduce((total, level) => total + bucket.counts[level], 0),
   )
 

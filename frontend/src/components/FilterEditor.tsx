@@ -41,6 +41,8 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
   // how the value was written where it came from ('42' is not 42); gone once it is typed over
   const [literal, setLiteral] = useState(initial?.kind === 'field' ? initial.literal : undefined)
   const [values, setValues] = useState<string[]>([])
+  // whose suggestions could not be loaded: the values of this field, or null for the field names
+  const [failedFor, setFailedFor] = useState<string | null | undefined>(undefined)
   // -1 = nothing picked, which is not SearchBar's default and is deliberate: Enter in this box
   // already means "add the chip", so a suggestion has to be reached for before it can steal it
   const [valueHighlight, setValueHighlight] = useState(-1)
@@ -52,8 +54,16 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
     if (field !== null) return
     let live = true
     suggest({ prefix: fieldQuery })
-      .then((r) => live && setFieldNames(r.suggestions.filter(isFieldName)))
-      .catch(() => {})
+      .then((r) => {
+        if (!live) return
+        setFieldNames(r.suggestions.filter(isFieldName))
+        setFailedFor(undefined)
+      })
+      .catch(() => {
+        if (!live) return
+        setFieldNames([])
+        setFailedFor(null)
+      })
     return () => {
       live = false
     }
@@ -63,8 +73,16 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
     if (!structured || field === null) return
     let live = true
     suggest({ property: field, prefix: value })
-      .then((r) => live && setValues(r.suggestions))
-      .catch(() => {})
+      .then((r) => {
+        if (!live) return
+        setValues(r.suggestions)
+        setFailedFor(undefined)
+      })
+      .catch(() => {
+        if (!live) return
+        setValues([])
+        setFailedFor(field)
+      })
     return () => {
       live = false
     }
@@ -97,6 +115,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
             {displayName(name)}
           </button>
         ))}
+        {failedFor === null && <NotLoaded />}
         <Footer onCancel={onCancel} />
       </div>
     )
@@ -280,6 +299,7 @@ export function FilterEditor({ initial, onSubmit, onCancel }: FilterEditorProps)
               ))}
             </ul>
           )}
+          {failedFor === field && <NotLoaded />}
           <Actions onCancel={onCancel} onSubmit={submitField} disabled={!value.trim()} />
         </>
       )}
@@ -308,6 +328,15 @@ function Header({ label, onBack }: { label: string; onBack: () => void }) {
       </button>
       <span className="truncate font-mono text-xs text-fg">{displayName(label)}</span>
     </div>
+  )
+}
+
+function NotLoaded() {
+  const { t } = useI18n()
+  return (
+    <p role="status" className="px-2 py-1 text-xs text-level-error">
+      {t.filters.suggestionsNotLoaded}
+    </p>
   )
 }
 

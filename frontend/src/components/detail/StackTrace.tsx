@@ -3,6 +3,7 @@ import type { StackFrame } from '../../lib/stackTrace'
 import { visibleText } from '../../lib/visibleText'
 import { Highlighted } from '../Highlighted'
 import { useI18n } from '../../i18n'
+import { LongText } from './LongText'
 
 /** How many frames of a run are worth showing before the run is worth collapsing. */
 const COLLAPSE_OVER = 2
@@ -81,9 +82,13 @@ export function StackTrace({ text: raw, highlightTerms }: StackTraceProps) {
   // nothing recognisable in it: show what arrived, exactly as before
   if (stack.frames.length === 0) {
     return (
-      <pre className="rounded-well bg-level-error/[0.07] p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error ring-1 ring-level-error/15">
-        <Highlighted text={text} terms={highlightTerms} />
-      </pre>
+      <div className="rounded-well bg-level-error/[0.07] p-3 ring-1 ring-level-error/15">
+        <LongText text={text} label={t.detail.exception} className="block">
+          <pre className="font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error">
+            <Highlighted text={text} terms={highlightTerms} />
+          </pre>
+        </LongText>
+      </div>
     )
   }
 
@@ -92,69 +97,71 @@ export function StackTrace({ text: raw, highlightTerms }: StackTraceProps) {
 
   return (
     <div className="rounded-well bg-level-error/[0.07] p-3 ring-1 ring-level-error/15">
-      {stack.header.length > 0 && (
-        <p className="mb-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error">
-          <Highlighted text={stack.header.join('\n')} terms={highlightTerms} />
-        </p>
-      )}
-
-      <p className="mb-2 text-[0.6875rem] text-fg-subtle">
-        {t.detail.stackSummary(
-          stack.counts.total.toLocaleString(lang),
-          stack.counts.app.toLocaleString(lang),
+      <LongText text={text} label={t.detail.exception} className="block">
+        {stack.header.length > 0 && (
+          <p className="mb-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error">
+            <Highlighted text={stack.header.join('\n')} terms={highlightTerms} />
+          </p>
         )}
-        {stack.runtime !== 'unknown' && <span className="ml-1.5 font-mono">· {stack.runtime}</span>}
-      </p>
 
-      <ol className="flex flex-col divide-y divide-white/[0.04]">
-        {groups.map((group, groupIndex) => {
-          const collapsible = group.kind !== 'app' && group.frames.length > COLLAPSE_OVER
-          if (!collapsible) {
-            return group.frames.map(({ frame, index }) => (
-              <div
-                key={index}
-                // the frame the reader is looking for takes the only mark in the list
-                className={index === stack.culpritIndex ? 'border-l-2 border-accent pl-2' : 'pl-2.5'}
-              >
-                <FrameRow frame={frame} highlightTerms={highlightTerms} />
-              </div>
-            ))
-          }
-          return (
-            <details key={groupIndex} className="py-0.5 pl-2.5">
-              <summary className="cursor-pointer font-mono text-[0.6875rem] text-fg-subtle hover:text-fg-muted">
-                {t.detail.stackElsewhere(group.frames.length.toLocaleString(lang))}
-              </summary>
-              <ul className="mt-1 border-l border-border pl-2">
-                {group.frames.map(({ frame, index }) => (
-                  <FrameRow key={index} frame={frame} highlightTerms={highlightTerms} />
-                ))}
-              </ul>
-            </details>
-          )
-        })}
-      </ol>
-
-      {hidden > 0 && (
-        <p className="mt-2 text-[0.6875rem] text-fg-subtle">
-          {t.detail.stackMore(hidden, hidden.toLocaleString(lang))}
+        <p className="mb-2 text-[0.6875rem] text-fg-subtle">
+          {t.detail.stackSummary(
+            stack.counts.total.toLocaleString(lang),
+            stack.counts.app.toLocaleString(lang),
+          )}
+          {stack.runtime !== 'unknown' && <span className="ml-1.5 font-mono">· {stack.runtime}</span>}
         </p>
-      )}
 
-      {stack.trailer.length > 0 && (
-        <p className="mt-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error/80">
-          <Highlighted text={stack.trailer.join('\n')} terms={highlightTerms} />
-        </p>
-      )}
+        <ol className="flex flex-col divide-y divide-white/[0.04]">
+          {groups.map((group, groupIndex) => {
+            const collapsible = group.kind !== 'app' && group.frames.length > COLLAPSE_OVER
+            if (!collapsible) {
+              return group.frames.map(({ frame, index }) => (
+                <div
+                  key={index}
+                  // the frame the reader is looking for takes the only mark in the list
+                  className={index === stack.culpritIndex ? 'border-l-2 border-accent pl-2' : 'pl-2.5'}
+                >
+                  <FrameRow frame={frame} highlightTerms={highlightTerms} />
+                </div>
+              ))
+            }
+            return (
+              <details key={groupIndex} className="py-0.5 pl-2.5">
+                <summary className="cursor-pointer font-mono text-[0.6875rem] text-fg-subtle hover:text-fg-muted">
+                  {t.detail.stackElsewhere(group.frames.length.toLocaleString(lang))}
+                </summary>
+                <ul className="mt-1 border-l border-border pl-2">
+                  {group.frames.map(({ frame, index }) => (
+                    <FrameRow key={index} frame={frame} highlightTerms={highlightTerms} />
+                  ))}
+                </ul>
+              </details>
+            )
+          })}
+        </ol>
 
-      <details className="mt-2">
-        <summary className="cursor-pointer text-[0.6875rem] text-fg-subtle hover:text-fg-muted">
-          {t.detail.stackRaw}
-        </summary>
-        <pre className="mt-1 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error/80">
-          <Highlighted text={text} terms={highlightTerms} />
-        </pre>
-      </details>
+        {hidden > 0 && (
+          <p className="mt-2 text-[0.6875rem] text-fg-subtle">
+            {t.detail.stackMore(hidden, hidden.toLocaleString(lang))}
+          </p>
+        )}
+
+        {stack.trailer.length > 0 && (
+          <p className="mt-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error/80">
+            <Highlighted text={stack.trailer.join('\n')} terms={highlightTerms} />
+          </p>
+        )}
+
+        <details className="mt-2">
+          <summary className="cursor-pointer text-[0.6875rem] text-fg-subtle hover:text-fg-muted">
+            {t.detail.stackRaw}
+          </summary>
+          <pre className="mt-1 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error/80">
+            <Highlighted text={text} terms={highlightTerms} />
+          </pre>
+        </details>
+      </LongText>
     </div>
   )
 }

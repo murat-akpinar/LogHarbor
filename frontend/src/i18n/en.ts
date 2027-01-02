@@ -27,6 +27,7 @@ export const en = {
     notLoaded: 'Not loaded',
     requestTimedOut: (seconds: number) => `No answer from the server in ${seconds} seconds.`,
     serverUnreachable: 'The server could not be reached.',
+    unreadableAnswer: 'The answer of the server could not be read.',
     requestFailed: (status: number) => `Request failed: ${status}`,
   },
   onboarding: {
@@ -130,6 +131,7 @@ export const en = {
     extractingArchived: 'Extracting…',
     extractArchivedStarted: 'Extraction started — results will fill in as each day finishes.',
     extractArchivedFailed: 'Extraction could not be started.',
+    tailFailed: 'The live stream could not be started.',
     tailStatus: {
       connected: 'connected',
       connecting: 'connecting',
@@ -166,6 +168,7 @@ export const en = {
     spanId: 'Span id',
     invalidFilter: 'Invalid filter',
     errorAtPosition: (error: string, position: number) => `${error} (position ${position})`,
+    suggestionsNotLoaded: 'Suggestions could not be loaded.',
     validateConnectionError: 'Could not validate filter; check your connection.',
     // read on the operator buttons and on the chip the reader ends up with, so the two always
     // say the same words; the comparisons stay symbols, which every language reads the same

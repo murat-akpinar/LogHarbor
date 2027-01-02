@@ -154,7 +154,7 @@ it('chooses an application from its box, by mouse or keyboard, and lets it go ag
   expect(screen.getByTestId('address').textContent).toBe('/services?tab=traffic&app=payments')
   expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe('payments')
 
-  fireEvent.keyDown(screen.getByRole('button', { name: /^payments:/ }), { key: 'Enter' })
+  fireEvent.keyDown(await screen.findByRole('button', { name: /^payments:/ }), { key: 'Enter' })
   expect(screen.getByTestId('address').textContent).toBe('/services?tab=traffic')
 })
 

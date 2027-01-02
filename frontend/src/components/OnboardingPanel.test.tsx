@@ -46,6 +46,7 @@ function renderPanel() {
       </LanguageProvider>
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 function snippetText(): string {
@@ -98,4 +99,18 @@ it('hides key creation from viewers and tells them to ask an admin', async () =>
   expect(await screen.findByText(/ask an admin/i)).toBeDefined()
   expect(screen.queryByText('Create key')).toBeNull()
   expect(snippetText()).toContain('<API_KEY>')
+})
+
+// the pages that list the keys may have been open before, and would go on showing the old list
+it('puts a created key into the list that was read before, without its token', async () => {
+  const client = renderPanel()
+  client.setQueryData(['apikeys'], [])
+
+  fireEvent.click(screen.getByText('Create key'))
+  await screen.findByText('logharbor_testtoken123')
+
+  expect(client.getQueryData(['apikeys'])).toEqual([
+    { id: 1, title: expect.stringMatching(/^key-/), createdAt: '2026-07-17T10:00:00Z', isActive: true },
+  ])
+  expect(client.getQueryState(['apikeys'])?.isInvalidated).toBe(true)
 })

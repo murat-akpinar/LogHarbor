@@ -54,3 +54,20 @@ it('marks the first 10 matches of each source line, so a short term cannot draw 
   expect(lines.map((line) => line.querySelectorAll('mark').length)).toEqual([10, 10, 10])
   expect(lines[0].textContent).toBe('e'.repeat(300))
 })
+
+it.each([
+  ['read as frames', nodeFrames(40)],
+  ['no reader knows', Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n')],
+])('scrolls a long trace that is %s in a box the keyboard can reach', (_, text) => {
+  draw(text)
+
+  const box = screen.getByRole('group', { name: 'Exception' })
+  expect(box.tabIndex).toBe(0)
+  expect(box.className).toContain('max-h-72')
+})
+
+it('gives a short trace no box and no tab stop', () => {
+  const container = draw(nodeFrames(3))
+
+  expect(container.querySelector('[tabindex]')).toBeNull()
+})

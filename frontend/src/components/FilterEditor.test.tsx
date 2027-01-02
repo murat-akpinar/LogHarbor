@@ -163,3 +163,38 @@ it.each(['Trace id', 'Span id'])('offers is set / is not set on %s', (label) => 
     present: true,
   })
 })
+
+const NOT_LOADED = 'Suggestions could not be loaded.'
+
+it('drops old field names and says so when new ones cannot be loaded, until they can', async () => {
+  suggestFields(['ChartName'], [])
+  renderEditor()
+  await screen.findByText('ChartName')
+  const type = (text: string) => fireEvent.change(screen.getByPlaceholderText('Field…'), { target: { value: text } })
+
+  vi.mocked(suggest).mockRejectedValue(new Error('The server could not be reached.'))
+  type('Ord')
+  expect(await screen.findByText(NOT_LOADED)).toBeDefined()
+  expect(screen.queryByText('ChartName')).toBeNull()
+
+  suggestFields(['OrderId'], [])
+  type('Orde')
+  expect(await screen.findByText('OrderId')).toBeDefined()
+  expect(screen.queryByText(NOT_LOADED)).toBeNull()
+})
+
+it('drops old values and says so when new ones cannot be loaded, and still takes a typed one', async () => {
+  const onSubmit = vi.fn()
+  suggestFields(['ChartName'], ["'revenue-chart'"])
+  renderEditor(onSubmit)
+  fireEvent.click(await screen.findByText('ChartName'))
+  await screen.findByRole('button', { name: 'revenue-chart' })
+
+  vi.mocked(suggest).mockRejectedValue(new Error('The server could not be reached.'))
+  fireEvent.change(screen.getByPlaceholderText('value…'), { target: { value: 'sales' } })
+  expect(await screen.findByText(NOT_LOADED)).toBeDefined()
+  expect(screen.queryByRole('button', { name: 'revenue-chart' })).toBeNull()
+
+  fireEvent.click(screen.getByText('Add'))
+  expect(onSubmit).toHaveBeenCalledWith({ kind: 'field', field: 'ChartName', op: 'is', value: 'sales' })
+})

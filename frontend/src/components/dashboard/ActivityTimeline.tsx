@@ -164,7 +164,6 @@ interface ActivityTimelineProps {
   onBucketClick: (start: string, end: string) => void
   /** Dragging across two or more columns zooms into that range; a plain click stays a click. */
   onBrush: (start: string, end: string) => void
-  fetching?: boolean
 }
 
 /**
@@ -188,7 +187,6 @@ export function ActivityTimeline({
   to,
   onBucketClick,
   onBrush,
-  fetching,
 }: ActivityTimelineProps) {
   const { t, lang } = useI18n()
   const buckets = volume ?? []
@@ -328,7 +326,7 @@ export function ActivityTimeline({
   }
 
   return (
-    <Panel className={`p-5 ${fetching ? 'opacity-60 transition-opacity' : ''}`}>
+    <Panel className="p-5">
       <div className="relative">
         <Lane
           label={t.nav.events}

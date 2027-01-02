@@ -29,6 +29,7 @@ export const tr: Messages = {
     notLoaded: 'Yüklenemedi',
     requestTimedOut: (seconds: number) => `Sunucu ${seconds} saniye içinde yanıt vermedi.`,
     serverUnreachable: 'Sunucuya ulaşılamadı.',
+    unreadableAnswer: 'Sunucunun yanıtı okunamadı.',
     requestFailed: (status: number) => `İstek başarısız oldu: ${status}`,
   },
   onboarding: {
@@ -131,6 +132,7 @@ export const tr: Messages = {
     extractingArchived: 'Çıkartılıyor…',
     extractArchivedStarted: 'Çıkartma başladı — her gün tamamlandıkça sonuçlara eklenecek.',
     extractArchivedFailed: 'Çıkartma başlatılamadı.',
+    tailFailed: 'Canlı akış başlatılamadı.',
     tailStatus: {
       connected: 'bağlı',
       connecting: 'bağlanıyor',
@@ -167,6 +169,7 @@ export const tr: Messages = {
     spanId: 'Span kimliği (span id)',
     invalidFilter: 'Geçersiz filtre',
     errorAtPosition: (error: string, position: number) => `${error} (konum ${position})`,
+    suggestionsNotLoaded: 'Öneriler yüklenemedi.',
     validateConnectionError: 'Filtre doğrulanamadı; bağlantını kontrol et.',
     ops: {
       is: 'eşittir',

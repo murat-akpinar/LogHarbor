@@ -92,7 +92,9 @@ frontend/src/
                 failed since the last answer. Another range, filter, status, property or project starts
                 from a skeleton, and so does Live after a pause, whose window may be hours old. The
                 last calls of a query and the latest occurrence of an exception do the same (useLatestEvents).
-                A row's sparkline says "Not loaded" in the space of its bars, with the reason in its title
+                A row's sparkline says "Not loaded" in the space of its bars, with the reason in its title,
+                and holds a skeleton there until its first answer.
+                A chart is not dimmed while the next window is on its way: it would blink every 10 seconds
   components/   reusable UI (EventRow, EventDetail, LevelBadge, SearchBar, TimeRangePicker)
   pages/        EventsPage, DashboardPage, ErrorsPage, PerformancePage, AlertsPage,
                 SettingsPage, ...
@@ -134,7 +136,8 @@ Autocomplete: the field, then the operator, then the value, by where the cursor 
   10,000 characters gets no suggestions: the server refuses it anyway. Built-in fields,
   operators and levels come from lib/suggestions.ts, the rest from /api/search/suggest. Names
   the query language cannot read are left out: they come from events and could spell a
-  condition of their own. Arrow keys pick, Enter takes a picked one and otherwise applies
+  condition of their own. When suggestions cannot be loaded, the chip editor drops the old ones and says so;
+  a value typed by hand still works. Arrow keys pick, Enter takes a picked one and otherwise applies
   the filter, Escape closes the list and keeps the text. Values come as literals and
   go into the filter as such; the quotes are shown only where they tell the text '42' from
   the number 42. After = and <> a picked value replaces the quotes that are already typed, so the
@@ -380,7 +383,8 @@ The viewer marks the culprit (the topmost app frame) with an accent rule, keeps
 app frames open, and collapses runs of more than two non-app frames into one
 "N frames elsewhere" row. A trace no reader recognises is drawn exactly as before,
 as text under the old path:line pill (lib/exceptionLocation.ts, which the backend
-mirrors for the Errors page's Source column).
+mirrors for the Errors page's Source column). Either way a long one scrolls in a box of
+its own that takes a tab stop (detail/LongText.tsx), the opened raw trace inside it.
 
 --- SETTINGS: REDACTION CARD ---
 
@@ -855,7 +859,8 @@ Read-only for viewers (list only; the create form and edit/delete buttons are ad
 A request that failed is never drawn as an empty answer: "No errors" and 0.0% are claims about the
 logs. An empty answer that was there before goes at the first failed refresh (`isEmpty` in useStats):
 a skeleton through the retries, then the error. Dashboard panels take the query behind them (PulsePanel `query`) and show its error with a
-retry, or a skeleton until the first answer; tiles without an answer show a dash. What shows
+retry, or a skeleton until the first answer; in a window that stands still the rows stay, and the error
+stands above them. Tiles without an answer show a dash. What shows
 nothing when all is well (alarm deck, findings, rejections, lag), and the previous period behind the
 tiles' change, report their failure in the banner on top. The status codes of the Requests tab say it
 in the row of their chips, and so do the saved signals of Events; its chart, the archived days and the
@@ -865,7 +870,8 @@ as "Filter". The archive, directory and redaction settings show what the save an
 it again, so a read that fails later stands above the form and never in its place, and what was typed
 stays. The lists of users, API keys, alert rules, signals and archived days take in what the server
 answered to a change before they are read again (hooks/useListChange.ts), so a read that fails then does
-not look like a failed change; the token of a new API key never goes into that list. An answer that comes
+not look like a failed change, and a day whose extraction failed can be asked for again; the token of a new
+API key never goes into that list, wherever the key is made (hooks/useApiKeys.ts). An answer that comes
 after the account has changed is not put into the cache, neither there nor in the directory settings: the
 next account may not be allowed to see it. The health card asks every 30 s while the tab is visible. It
 keeps its last numbers under the error; its status stays while a poll is on its way, and turns into a dash
@@ -877,7 +883,8 @@ The reason shown is the server's or a proxy's own text. It is cleaned of control
 characters and cut to 1000 (visibleReason in lib/visibleText.ts) where it enters: api/client.ts for
 every request, hooks/useLiveTail.ts for the live tail. What shows an error does not clean it again.
 Where there is no such text, api/client.ts writes its own in the reader's language: no connection, no
-answer in 30 seconds, or the bare status.
+answer in 30 seconds, an answer that is not JSON, or the bare status. Events says in that language that the
+live tail could not start, and puts the reason after it as it came.
 
 Requests are sent and retried also while the browser reports being offline (`networkMode` in App.tsx):
 the server is usually on the local network, which that report says nothing about. Going back online still

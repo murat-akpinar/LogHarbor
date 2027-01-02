@@ -46,6 +46,10 @@ export function PulsePanel({ query, title, to, isEmpty, emptyText, lead, cards =
         <p className="py-6 text-sm text-fg-muted">{emptyText}</p>
       ) : (
         <>
+          {/* the same window asked again: its rows still hold, but they may no longer be current */}
+          {query?.error && (
+            <ErrorState message={query.error.message} onRetry={() => void query.refetch()} className="mb-3" />
+          )}
           {lead && <p className="mb-4 text-lg leading-snug font-semibold text-balance text-fg">{lead}</p>}
           <ul className={cards ? 'space-y-1.5' : '-mx-2 divide-y divide-border/60'}>{children}</ul>
         </>

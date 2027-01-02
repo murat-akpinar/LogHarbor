@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation } from '@tanstack/react-query'
-import { createApiKey } from '../api/settings'
 import type { CreatedApiKey } from '../types'
+import { useCreateApiKey } from '../hooks/useApiKeys'
 import { useIsAdmin } from '../hooks/useAuth'
 import { useI18n } from '../i18n'
 import { Button } from './ui/Button'
@@ -50,10 +49,7 @@ export function OnboardingPanel() {
   const [createdKey, setCreatedKey] = useState<CreatedApiKey | null>(null)
   const [copied, setCopied] = useState(false)
 
-  const create = useMutation({
-    mutationFn: (keyTitle: string) => createApiKey(keyTitle),
-    onSuccess: setCreatedKey,
-  })
+  const create = useCreateApiKey(setCreatedKey)
 
   function handleCreate(event: FormEvent) {
     event.preventDefault()

@@ -8,8 +8,9 @@ import {
   getStorageForecast,
   saveArchiveSettings,
 } from '../api/archive'
-import { createApiKey, getApiKeys, revokeApiKey } from '../api/settings'
+import { getApiKeys, revokeApiKey } from '../api/settings'
 import { HEALTH_POLL_MS, useHealth } from '../hooks/useHealth'
+import { API_KEYS_KEY, useCreateApiKey } from '../hooks/useApiKeys'
 import { useListChange } from '../hooks/useListChange'
 import { useAuthStatus, useIsAdmin, useLogout } from '../hooks/useAuth'
 import {
@@ -40,7 +41,6 @@ import { Button } from '../components/ui/Button'
 import { useI18n } from '../i18n'
 import type { Messages } from '../i18n/en'
 
-const API_KEYS_KEY = ['apikeys']
 const ARCHIVE_SETTINGS_KEY = ['archive-settings']
 const ARCHIVE_SEGMENTS_KEY = ['archive-segments']
 const STORAGE_FORECAST_KEY = ['storage-forecast']
@@ -93,16 +93,9 @@ function ApiKeysCard() {
   const [title, setTitle] = useState('')
   const [createdKey, setCreatedKey] = useState<CreatedApiKey | null>(null)
 
-  const create = useMutation({
-    mutationFn: (newTitle: string) => createApiKey(newTitle),
-    onMutate,
-    onSuccess: (created, _, changeKeys) => {
-      setCreatedKey(created)
-      setTitle('')
-      // field by field: the answer also holds the token, which must not stay in the cache
-      const key = { id: created.id, title: created.title, createdAt: created.createdAt, isActive: true }
-      return changeKeys((list) => [...list.filter(({ id }) => id !== key.id), key])
-    },
+  const create = useCreateApiKey((created) => {
+    setCreatedKey(created)
+    setTitle('')
   })
   const revoke = useMutation({
     mutationFn: (id: number) => revokeApiKey(id),

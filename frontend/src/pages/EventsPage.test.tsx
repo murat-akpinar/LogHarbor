@@ -54,7 +54,7 @@ const useLiveTailSpy = vi.fn((_params: { filter: string; enabled: boolean; pause
   events: [] as never[],
   pendingCount: 0,
   status: 'disconnected' as const,
-  error: null,
+  error: null as string | null,
   flush: () => {},
 }))
 vi.mock('../hooks/useLiveTail', () => ({
@@ -104,8 +104,8 @@ function Browser() {
   )
 }
 
-function renderPage(initialEntry = '/', retry: false | typeof shouldRetry = false) {
-  localStorage.setItem('logharbor-lang', 'en')
+function renderPage(initialEntry = '/', retry: false | typeof shouldRetry = false, lang = 'en') {
+  localStorage.setItem('logharbor-lang', lang)
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry } } })
   render(
     <QueryClientProvider client={queryClient}>
@@ -475,6 +475,20 @@ it('ignores a level in the address that does not exist', async () => {
 
   await waitFor(() => expect(lastFilter()).toContain("'Error'"))
   expect(lastFilter()).not.toContain('Loud')
+})
+
+// the reason comes from a proxy or from SignalR, which know one language
+it.each([
+  ['en', 'The live stream could not be started.'],
+  ['tr', 'Canlı akış başlatılamadı.'],
+])('says in the language of the page (%s) that the live tail failed, and leaves the reason as it is', async (lang, said) => {
+  vi.mocked(getEvents).mockResolvedValue({ events: [SAMPLE_EVENT], hasMore: false, archivedDays: [] })
+  useLiveTailSpy.mockReturnValue({
+    events: [], pendingCount: 0, status: 'disconnected', error: 'Bad gateway', flush: () => {},
+  })
+  renderPage('/events', false, lang)
+
+  expect(await screen.findByText(`${said} Bad gateway`)).toBeDefined()
 })
 
 // a reload would otherwise bring back a window the reader has left

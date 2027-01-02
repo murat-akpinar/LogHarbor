@@ -211,6 +211,15 @@ it('says that a mini chart could not be read, instead of drawing a row with no a
   expect(areBarsShown()).toBe(true)
 })
 
+it('shows that a mini chart is on its way, instead of drawing a row with no activity', async () => {
+  answer = answerWithException(neverAnswer)
+  renderPage(ErrorsPage, '/errors')
+  await pass(2)
+  expect(areBarsShown()).toBe(false)
+  const placeholder = document.querySelector('tbody td [data-skeleton]')
+  expect([...(placeholder?.classList ?? [])]).toEqual(expect.arrayContaining(['h-5', 'w-24'])) // as the bars
+})
+
 it('shows neither the calls nor the error of one query under another', async () => {
   answer = answerWithQuery(answerWithCall)
   renderPage(PerformancePage, '/performance?tab=queries')
@@ -721,6 +730,39 @@ it('does not dim the events chart each time the window moves', async () => {
   expect(await secondsWithout(() => !dimmed())).toBe(0)
 })
 
+it('does not dim the dashboard charts each time the window moves', async () => {
+  const answers: Answer = async (url, signal) =>
+    url.includes('/heatmap') ? Response.json({ cells: [] }) : answerAllButPath('', refuse)(url, signal)
+  answer = async (url, signal) => (/histogram|heatmap/.test(url) ? answers : refuse)(url, signal)
+  renderPage(DashboardPage)
+  await pass(5)
+  answer = answerSlowly(answer)
+  const isDimmed = () => document.querySelector('div.opacity-60') !== null
+  expect(screen.queryByLabelText(/5 events/)).not.toBeNull()
+  expect(await secondsWithout(() => !isDimmed())).toBe(0)
+})
+
+it('says above the rows of a paused dashboard panel that they could not be read again', async () => {
+  answer = async (url, signal) => (url.includes('user-activity') ? answerWithUser('alice') : neverAnswer)(url, signal)
+  renderPage(DashboardPage)
+  await pass(2)
+  pressLive()
+  await pass(2)
+  expect(isShown('alice')).toBe(true)
+
+  answer = async (url, signal) => (url.includes('user-activity') ? refuse : neverAnswer)(url, signal)
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(9)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+  expect(isShown('alice')).toBe(true)
+
+  answer = async (url, signal) => (url.includes('user-activity') ? answerWithUser('alice') : neverAnswer)(url, signal)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+  expect(isShown('alice')).toBe(true)
+})
+
 it('keeps filtering by a chosen signal when the list of signals cannot be read again', async () => {
   const searched: string[] = []
   const record = (next: Answer): Answer => (url, signal) => {
@@ -1089,6 +1131,31 @@ it('shows an extracted day as searchable once the server says so, when the days 
   await expectUnread()
   expect(screen.getAllByText('Searchable')).toHaveLength(1)
   expect(screen.getAllByText('Archived')).toHaveLength(1) // the other day
+})
+
+it('offers a day again whose extraction failed, when the days cannot be read again', async () => {
+  let status = 'hydrating'
+  let list: Answer = async () => Response.json([SEGMENT])
+  const statuses = () => Response.json({ segments: [{ day: SEGMENT.day, status }] })
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url, 'http://localhost')
+    if (init.method || pathname === '/api/archive/hydrate/status') return statuses()
+    return answerAllButPath('/api/archive/segments', list)(url, init.signal!)
+  })
+  renderPage(SettingsPage, '/settings?tab=storage')
+  await pass(2)
+  press('Extract')
+  list = async () => Response.json([{ ...SEGMENT, status }])
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(2)
+  expect(screen.queryByRole('button', { name: 'Extract' })).toBeNull()
+
+  list = refuse
+  status = 'cold'
+  await pass(2)
+  await expectUnread()
+  expect(isShown('Archived')).toBe(true)
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Extract' }).disabled).toBe(false)
 })
 
 const HEALTH_PATH = '/healthz'

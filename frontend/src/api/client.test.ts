@@ -172,11 +172,13 @@ it.each([
   expect(await failureOf(api.get('/api/events'))).toMatchObject({ message })
 })
 
-// a browser quotes the start of the body when it cannot parse it
-it('cleans what it says of an answer that is not JSON', async () => {
+// a browser says it in English and quotes the start of the body
+it.each([
+  ['en', 'The answer of the server could not be read.'],
+  ['tr', 'Sunucunun yanıtı okunamadı.'],
+])('says in the language of the page (%s) that an answer is not JSON', async (lang, message) => {
+  localStorage.setItem('logharbor-lang', lang)
   vi.stubGlobal('fetch', vi.fn(async () => new Response('\u202e<!DOCTYPE html>', { status: 200 })))
-  const { message } = await failureOf(api.get('/api/events')) as Error
 
-  expect(message).toContain('<!DOCTYPE')
-  expect(message).not.toContain('\u202e')
+  expect(await failureOf(api.get('/api/events'))).toMatchObject({ message })
 })

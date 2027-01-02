@@ -92,8 +92,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   return response.json().catch((cause: Error) => {
     // the connection was lost halfway; what cannot be parsed is a SyntaxError
     if (cause instanceof TypeError) throw unreachable(cause)
-    // a browser quotes the body it could not parse
-    throw new Error(visibleReason(cause.message), { cause })
+    throw new Error(messages().unreadableAnswer, { cause })
   }) as Promise<T>
 }
 

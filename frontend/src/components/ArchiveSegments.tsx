@@ -54,16 +54,18 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
       while (!cancelledRef.current) {
         await delay(POLL_INTERVAL_MS)
         const { segments: requested } = await getHydrationStatus(from, to)
-        if (requested.every((segment) => segment.status === 'hydrated')) {
+        const isDone = requested.every((segment) => segment.status === 'hydrated')
+        // the server returns a failed segment to cold; keep the row actionable so it can retry
+        const hasFailed = requested.some((segment) => segment.status === 'cold')
+        if (isDone || hasFailed) {
           await changeSegments((list) =>
             list.map((segment) => ({ ...segment, ...requested.find(({ day }) => day === segment.day) })),
           )
+        }
+        if (hasFailed) throw new Error(t.settings.extractionFailed)
+        if (isDone) {
           await queryClient.invalidateQueries({ queryKey: ['events'] })
           return
-        }
-        if (requested.some((segment) => segment.status === 'cold')) {
-          // the server returns a failed segment to cold; keep the row actionable so it can retry
-          throw new Error(t.settings.extractionFailed)
         }
       }
     } catch (cause) {

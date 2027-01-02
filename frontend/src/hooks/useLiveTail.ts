@@ -19,6 +19,7 @@ interface UseLiveTailResult {
   events: Event[]
   pendingCount: number
   status: TailStatus
+  /** Why the tail could not start, in the words of the server or of SignalR; may be empty. */
   error: string | null
   /** Moves held-back events into the visible list. */
   flush: () => void
@@ -121,7 +122,7 @@ export function useLiveTail({ filter, enabled, paused }: UseLiveTailParams): Use
       } catch (startError) {
         if (!disposed) {
           setStatus('disconnected')
-          setError(startError instanceof Error ? visibleReason(startError.message) : 'Live tail connection failed.')
+          setError(startError instanceof Error ? visibleReason(startError.message) : '')
         }
       }
     }

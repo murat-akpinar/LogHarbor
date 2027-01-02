@@ -316,7 +316,6 @@ export function DashboardPage() {
           to={range.to}
           onBucketClick={goToEvents}
           onBrush={(from, to) => setRange({ from, to })}
-          fetching={histogram.isFetching || latency.isFetching}
         />
       </SectionBlock>
 
@@ -356,11 +355,7 @@ export function DashboardPage() {
           {heatmap.error && !heatmap.data && (
             <ErrorState message={heatmap.error.message} onRetry={() => void heatmap.refetch()} />
           )}
-          {heatmap.data && (
-            <div className={heatmap.isFetching ? 'opacity-60 transition-opacity' : ''}>
-              <Heatmap cells={heatmap.data.cells} />
-            </div>
-          )}
+          {heatmap.data && <Heatmap cells={heatmap.data.cells} />}
         </Panel>
       </SectionBlock>
       </div>

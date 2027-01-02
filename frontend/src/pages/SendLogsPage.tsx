@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { createApiKey, getApiKeys } from '../api/settings'
+import { useQuery } from '@tanstack/react-query'
+import { getApiKeys } from '../api/settings'
 import type { CreatedApiKey } from '../types'
+import { API_KEYS_KEY, useCreateApiKey } from '../hooks/useApiKeys'
 import { useIsAdmin } from '../hooks/useAuth'
 import { KEY_PLACEHOLDER, SEND_OPTIONS } from '../lib/sendSnippets'
 import type { SendOption } from '../lib/sendSnippets'
@@ -15,8 +16,6 @@ import { Button } from '../components/ui/Button'
 import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { CopyButton } from '../components/detail/CopyButton'
-
-const API_KEYS_KEY = ['apikeys']
 
 // The name is pasted into a terminal, and zsh runs what follows a # unless told otherwise, so only
 // characters that mean nothing to a shell stay.
@@ -37,13 +36,9 @@ export function SendLogsPage() {
   const [createdKey, setCreatedKey] = useState<CreatedApiKey | null>(null)
   const [pickedTitle, setPickedTitle] = useState('')
 
-  const create = useMutation({
-    mutationFn: (keyTitle: string) => createApiKey(keyTitle),
-    onSuccess: (key) => {
-      setCreatedKey(key)
-      setPickedTitle(key.title)
-      void keys.refetch()
-    },
+  const create = useCreateApiKey((key) => {
+    setCreatedKey(key)
+    setPickedTitle(key.title)
   })
 
   function handleCreate(event: FormEvent) {
@@ -132,7 +127,7 @@ export function SendLogsPage() {
         </Panel>
       </SectionBlock>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {SEND_OPTIONS.filter((option) => option.id !== 'http').map((option, index) => (
           <OptionCard
             key={option.id}

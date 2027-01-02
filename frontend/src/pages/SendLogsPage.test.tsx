@@ -63,6 +63,7 @@ function renderPage() {
       </LanguageProvider>
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 function snippets(): string[] {
@@ -185,4 +186,17 @@ it('says what arrives for every option', async () => {
   expect(screen.getByText(/only if you send @tr and @sp yourself/)).toBeDefined()
   expect(screen.getByText(/inside an active span/)).toBeDefined()
   expect(screen.getByText(/inside an active Activity/)).toBeDefined()
+})
+
+it('lists a created key when the list cannot be read again, and keeps its token out of the list', async () => {
+  const client = renderPage()
+  await screen.findByRole('option', { name: 'checkout-prod' })
+  vi.mocked(getApiKeys).mockRejectedValue(new Error('The database is locked.'))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Create key' }))
+
+  await waitFor(() => expect(getApiKeys).toHaveBeenCalledTimes(2))
+  expect(screen.queryByRole('option', { name: 'new-key' })).not.toBeNull()
+  expect(screen.getByRole<HTMLSelectElement>('combobox').value).toBe('new-key')
+  expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(CREATED.token)
 })
