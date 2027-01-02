@@ -219,6 +219,21 @@ public sealed class QueryParserTests
         Assert.Equal(10_000, ex.Position);
     }
 
+    [Theory]
+    [InlineData("", " = 1", 0)]
+    [InlineData("A = 1 and ", " = 1", 10)]
+    [InlineData("Has(", ")", 4)]
+    public void Rejects_APropertyNameLongerThanTheLimit(string before, string after, int position)
+    {
+        QueryParser.Parse(before + new string('a', 200) + after);
+
+        var ex = Assert.Throws<QueryParseException>(
+            () => QueryParser.Parse(before + new string('a', 201) + after));
+
+        Assert.Equal("property name is too long (limit 200 characters)", ex.Message);
+        Assert.Equal(position, ex.Position);
+    }
+
     // the message quotes the filter and ends up in the server log through the live-tail hub
     [Fact]
     public void ErrorMessage_IsCappedAndOnOneLine()

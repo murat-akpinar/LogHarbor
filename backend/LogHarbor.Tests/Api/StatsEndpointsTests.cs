@@ -611,6 +611,46 @@ public sealed class StatsEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TopErrors_ARepeatedLevel_ChangesNothing()
+    {
+        var url = $"/api/stats/top-errors?{AnalysisRange}&levels=Error";
+
+        var once = await _client.GetStringAsync(url);
+        var repeated = await _client.GetStringAsync(url + "&levels=Error&levels=Error");
+
+        Assert.Contains("\"count\":2", once);
+        Assert.Equal(once, repeated);
+    }
+
+    [Theory]
+    [InlineData("slow-operations", "floorMs", "NaN")]
+    [InlineData("slow-operations", "floorMs", "Infinity")]
+    [InlineData("slow-operations", "factor", "NaN")]
+    [InlineData("slow-operations", "factor", "1e999")]
+    [InlineData("ingestion-lag", "lateAfterSeconds", "NaN")]
+    [InlineData("ingestion-lag", "lateAfterSeconds", "-Infinity")]
+    public async Task ANumberThatIsNotFinite_Returns400(string endpoint, string parameter, string value)
+    {
+        var response = await _client.GetAsync($"/api/stats/{endpoint}?{AnalysisRange}&{parameter}={value}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains(parameter, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task ServiceStatus_SourceLongerThan200Characters_Returns400()
+    {
+        var url = $"/api/stats/service-status?{AnalysisRange}&source=";
+
+        var longest = await _client.GetAsync(url + new string('a', 200));
+        var tooLong = await _client.GetAsync(url + new string('a', 201));
+
+        Assert.Equal(HttpStatusCode.OK, longest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Contains("source must be at most 200 characters", await tooLong.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task TopErrors_WithFilter_OnlyCountsMatching()
     {
         var response = await _client.GetAsync(
@@ -632,6 +672,30 @@ public sealed class StatsEndpointsTests : IAsyncLifetime
         var response = await _client.GetAsync(url);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("findings", "routeProperty")]
+    [InlineData("findings", "methodProperty")]
+    [InlineData("slow-operations", "property")]
+    [InlineData("operations", "routeProperty")]
+    [InlineData("operations", "methodProperty")]
+    [InlineData("operations", "statusProperty")]
+    [InlineData("user-activity", "property")]
+    [InlineData("queries", "property")]
+    [InlineData("queries", "durationProperty")]
+    [InlineData("queries", "connectionProperty")]
+    [InlineData("property-values", "property")]
+    public async Task PropertyName_LongerThan200Characters_Returns400(string endpoint, string parameter)
+    {
+        var url = $"/api/stats/{endpoint}?{AnalysisRange}&{parameter}=";
+
+        var longest = await _client.GetAsync(url + new string('a', 200));
+        var tooLong = await _client.GetAsync(url + new string('a', 201));
+
+        Assert.Equal(HttpStatusCode.OK, longest.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Contains("at most 200", await tooLong.Content.ReadAsStringAsync());
     }
 
     [Fact]

@@ -75,6 +75,24 @@ public sealed class AlertEvaluatorTests : IDisposable
         return JsonSerializer.Deserialize<JsonElement>(payload);
     }
 
+    /// <summary>A filter saved before the parser refused it: the rule says so where it is listed.</summary>
+    [Fact]
+    public async Task AStoredSignalWithANameOverTheLimit_IsReportedOnTheRule()
+    {
+        await ArrangeFiringRuleAsync("generic");
+        var signals = _factory.Services.GetRequiredService<ISignalStore>();
+        var signal = Assert.Single(await signals.ListAsync());
+        await signals.UpdateAsync(signal.Id, signal.Title, $"not Has({new string('a', 201)})");
+        var alerts = _factory.Services.GetRequiredService<IAlertStore>();
+
+        var fired = await new AlertEvaluator(alerts, _factory.Services.GetRequiredService<IEventStore>(), _sender)
+            .EvaluateAsync(DateTimeOffset.UtcNow);
+
+        Assert.Equal(0, fired);
+        Assert.Equal("invalid signal filter: property name is too long (limit 200 characters)",
+            Assert.Single(await alerts.GetEnabledWithSignalAsync()).Rule.LastError);
+    }
+
     [Fact]
     public async Task SlackFormat_SendsATextPayload()
     {

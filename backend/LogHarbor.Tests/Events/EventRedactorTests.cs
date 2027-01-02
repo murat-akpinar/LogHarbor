@@ -89,6 +89,74 @@ public class EventRedactorTests
             .RootElement.GetProperty(name).GetString());
     }
 
+    /// <summary>A letter and its mark can be one character or two, and look the same either way. In
+    /// that order with the forms of i: I and U+0307 compose to İ, i and U+0307 to nothing.</summary>
+    [Theory]
+    [InlineData("\u015fifre", "s\u0327ifre")]
+    [InlineData("\u015fifre", "S\u0327\u0130FRE")]
+    [InlineData("\u015fifre", "S\u0327I\u0307FRE")]
+    [InlineData("\u015fifre", "s\u0327i\u0307fre")]
+    [InlineData("\u015fifre", "S\u0327\u0131fre")]
+    [InlineData("\u015fifre", "Kullan\u0131c\u0131S\u0327ifresi")]
+    [InlineData("s\u0327ifre", "\u015eifre")]
+    [InlineData("s\u0327i\u0307fre", "KULLANICI\u015e\u0130FRES\u0130")]
+    // the dot gone, the accent is next to the i and composes with it
+    [InlineData("\u00edd", "\u0130\u0301d")]
+    // two marks, in either order
+    [InlineData("\u1ec7", "e\u0302\u0323")]
+    // composed in lower case only
+    [InlineData("\u1e96x", "H\u0331X")]
+    [InlineData("\u01f0x", "J\u030CX")]
+    [InlineData("\u0390x", "\u0399\u0308\u0301X")]
+    // no character to ICU, which refuses to compose a text that holds it
+    [InlineData("\u015fifre", "s\u0327ifre\uFFFE")]
+    public void TakesAComposedAndADecomposedLetterAsOne(string denied, string name)
+    {
+        var stored = EventRedactor.Apply(
+            Make($$"""{"{{name}}":"dummy","S\u0327ehir":"ada"}"""), [denied]);
+
+        Assert.Equal(["[redacted]", "ada"], JsonDocument.Parse(stored.Properties!)
+            .RootElement.EnumerateObject().Select(property => property.Value.GetString()!));
+    }
+
+    /// <summary>Found before letters were composed, and composing takes the fragment apart.</summary>
+    [Theory]
+    [InlineData("s", "s\u0327ehir")]
+    [InlineData("pas", "Pas\u0327")]
+    [InlineData("\u0327ifre", "s\u0327ifre")]
+    [InlineData("h\u0331", "H\u0331")]
+    [InlineData("i", "I\u0307\u0301")]
+    public void StillMatchesPartOfADecomposedLetter(string denied, string name)
+    {
+        var stored = EventRedactor.Apply(Make($$"""{"{{name}}":"dummy"}"""), [denied]);
+
+        Assert.Equal("[redacted]", JsonDocument.Parse(stored.Properties!)
+            .RootElement.GetProperty(name).GetString());
+    }
+
+    // not as InlineData, which replaces half a pair before the test sees it
+    [Fact]
+    public void AListedNameThatHoldsHalfASurrogatePair_LeavesTheOthersWorking()
+    {
+        var stored = EventRedactor.Apply(Make("""{"Token":"dummy"}"""), ["s\u0327\ud800", "token"]);
+
+        Assert.Equal(EventRedactor.Placeholder, Property(stored, "Token"));
+    }
+
+    /// <summary>Marks are put in order in the square of their number: this name took seconds.</summary>
+    [Theory]
+    [InlineData("\u0301\u0327")]
+    [InlineData("\U0001D165\U0001D16D\U0001E8D0")]
+    public async Task ReadsANameOfNothingButMarksInTime(string marks)
+    {
+        var name = string.Concat(Enumerable.Repeat(marks, 200_000 / marks.Length)) + "s\u0327ifre";
+
+        var match = Task.Run(() => EventRedactor.Apply(Make($$"""{"{{name}}":"dummy"}"""), ["\u015fifre"]));
+
+        var stored = await match.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Contains("[redacted]", stored.Properties);
+    }
+
     /// <summary>A property bag is a tree — an Authorization header sits two levels down inside
     /// the request object, which is exactly where a middleware puts it.</summary>
     [Fact]

@@ -336,6 +336,22 @@ public sealed class RedactionEndpointsTests : IDisposable
         Assert.Equal(["şifre", "token"], properties);
     }
 
+    /// <summary>Saving both spellings of a letter may not stop what either of them masked: some
+    /// letters compose only in lower case, and another mark can follow the fragment.</summary>
+    [Theory]
+    [InlineData("\u1e96x", "h\u0331x", "H\u0331X")]
+    [InlineData("\u01f0x", "j\u030cx", "J\u030CX")]
+    [InlineData("\u0390x", "\u03b9\u0308\u0301x", "\u0399\u0308\u0301X")]
+    [InlineData("\u015fifre", "s\u0327ifre", "s\u0327ifre")]
+    [InlineData("\u015fifre", "s\u0327ifre", "s\u0327ifre\u0301")]
+    public async Task Saving_BothSpellingsOfALetter_MasksWhatEitherDid(string composed, string decomposed, string name)
+    {
+        await _client.PutAsJsonAsync("/api/settings/redaction", new { properties = new[] { composed, decomposed } });
+        await IngestAsync($$"""{"@t":"2026-08-07T10:00:00Z","@mt":"Signed in","{{name}}":"dummy-1"}""");
+
+        Assert.DoesNotContain("dummy-1", (await NewestEventAsync()).GetProperty("properties").GetString());
+    }
+
     [Theory]
     [InlineData(60)]
     public async Task Saving_RejectsAListTooLongToRead(int count)

@@ -161,6 +161,11 @@ public static class QueryTokenizer
         {
             i++;
         }
+        if (i - start > QueryParser.MaxNameLength)
+        {
+            throw new QueryParseException(
+                $"property name is too long (limit {QueryParser.MaxNameLength} characters)", start);
+        }
         return input[start..i];
     }
 }

@@ -43,6 +43,8 @@ public sealed class QueryParser
     // of and/or bounds the tree the translator walks. Together they also stay under SQLite's own
     // expression depth limit of 1000.
     public const int MaxLength = 10_000;
+    /// <summary>Of a property name, here and wherever a request names or looks up a property.</summary>
+    public const int MaxNameLength = 200;
     private const int MaxNesting = 32;
     private const int MaxConditions = 200;
 

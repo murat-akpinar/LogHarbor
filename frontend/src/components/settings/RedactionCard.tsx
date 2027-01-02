@@ -25,8 +25,10 @@ const SUGGESTIONS = [
   'credential',
 ]
 
-/** The form the server compares (DeniedNames.cs): İ, which lowercases to i and U+0307, and ı are i. */
-const fold = (name: string): string => name.toLowerCase().replace(/[iı]\u0307?/g, 'i')
+/** The form the server compares (DeniedNames.cs): composed, and İ, which lowercases to i and U+0307,
+ *  and ı are i. Composed again after that: an accent may now be next to its i. */
+const fold = (name: string): string =>
+  name.toLowerCase().normalize('NFC').replace(/[iı]\u0307?/g, 'i').normalize('NFC')
 
 /** What the reader changed: a name to have on the list (true) or off it (false). */
 type Edits = ReadonlyMap<string, boolean>

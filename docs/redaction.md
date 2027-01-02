@@ -23,8 +23,10 @@ X-Csrf-Token; that is what makes a short list worth keeping.
 Every form of the letter i counts as the same letter: i, I, İ, ı, and the i with a
 separate combining dot (U+0307) that a browser makes of İ. "ŞİFRE" covers Şifre, ŞIFRE and
 KullanıcıŞifresi, whichever way either side is written, and a name saved before this
-rule needs no new save. Other letters are compared character by character, ignoring case,
-whatever the server's locale: "sifre" does not cover Şifre.
+rule needs no new save. A letter whose mark is a character of its own (s and U+0327), as some
+systems write it, counts as the composed one (ş): the two look the same. Other letters are
+compared character by character, ignoring case, whatever the server's locale: "sifre" does not
+cover Şifre.
 
 The value is **replaced, not deleted**:
 
@@ -123,7 +125,8 @@ cannot be here" stops people looking at the places it cannot clean:
 
 PUT trims, lowercases and deduplicates before saving — the match is
 case-insensitive, so two entries differing only in case, or in the form of an i, are
-one rule wearing two hats; the first one is kept. At most 50 names, each at most 64 characters, no
+one rule wearing two hats; the first one is kept. Sent in both spellings of a letter and its mark, a
+name is kept in both, so that saving a list never masks less. At most 50 names, each at most 64 characters, no
 character that cannot be seen and no space other than the ordinary one (400 with a ProblemDetails
 otherwise). "pass\u200bword", pasted from a web page with a zero-width space in it, would read as
 "password" in the list and not match it, so the answer writes the character out. If a

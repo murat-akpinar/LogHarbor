@@ -159,7 +159,7 @@ GET /api/events/export
   quietly incomplete download — extract them first (POST /api/archive/hydrate).
 
 GET /api/search/suggest
-  Query params: prefix (default ""), property (optional)
+  Query params: prefix (default ""), property (optional), each at most 200 characters
   Without property: 200 { "suggestions": [propertyName, ...] } — up to 10 distinct
     JSON property keys seen on recent events, matching the prefix.
   With property: 200 { "suggestions": [literal, ...] } — up to 10 distinct values seen
@@ -316,6 +316,8 @@ GET /api/stats/ingest-rejections
 These endpoints share filter?/from/to (from/to required) and limit?
 (default 20 unless noted, max 100), and search hot + hydrated data (same
 UNION as /api/events). Results are ordered by count descending.
+A property name in a parameter (property, routeProperty, ...), here and on the other
+/api/stats endpoints, is at most 200 characters of [A-Za-z0-9_.], otherwise 400.
 
 GET /api/stats/top-errors
   Query: also levels? (repeatable, default Error and Fatal)
@@ -336,8 +338,9 @@ GET /api/settings/redaction
 PUT /api/settings/redaction
   Body: { "properties": ["Password", " token "] }
   Saves the list, trimmed, lowercased and deduplicated — matching is case-insensitive and
-  takes i, I, İ and ı as one letter, so two entries differing only in that are one rule. An empty
-  list redacts nothing. 400 when `properties` is missing, null or holds a null, there are more than 50 names,
+  takes i, I, İ and ı as one letter, so two entries differing only in that are one rule. A letter and its
+  combining mark match the composed letter (Unicode NFC), but both spellings are kept when both are
+  sent. An empty list redacts nothing. 400 when `properties` is missing, null or holds a null, there are more than 50 names,
   a name is longer than 64 characters, or one holds a character that cannot be seen (control, zero-width and direction
   characters, variation selectors, fillers) or a space other than U+0020; the answer names the entry
   with that character written out (`pass\u200bword`). Admin only, like every mutation.
@@ -386,7 +389,7 @@ GET /api/stats/traffic
 
 GET /api/stats/slow-operations
   Query: also property? (default Elapsed, [A-Za-z0-9_.] only), minSamples? (default 20),
-         floorMs? (default 50), factor? (default 2.0)
+         floorMs? (default 50), factor? (default 2.0); both finite, otherwise 400
   Operation groups (by message_template) whose p95 of the numeric `property` in [from, to)
   is >= factor x the group's own baseline p95, most-regressed first. Guardrails: a group
   needs >= minSamples timed events in each window and a baseline p95 >= floorMs. No global
@@ -453,7 +456,7 @@ GET /api/stats/services
   200: { "services": [ { service, total, errorCount, p95ElapsedMs } ] }
 
 GET /api/stats/service-status
-  Query: source? default "service-probe", staleMinutes? default 5 (1..1440),
+  Query: source? default "service-probe" (max 200 characters), staleMinutes? default 5 (1..1440),
          limit? default 100
   Up/down for the host's own services, from the events tools/service-probe sends
   (docs/service-status.md). Takes the newest reading per (host, service) — readings
@@ -465,7 +468,7 @@ GET /api/stats/service-status
     unknown    fresh reading with no `up` at all (the probe could not ask)
     up         fresh, up = 1
   Ordered worst first in exactly that order, then by host, then service. 400 when
-  staleMinutes is out of range.
+  staleMinutes is out of range or source is too long.
   200: { "staleMinutes": N, "asOf": "<to>",
          "services": [ { host, kind, service, status, state, health, lastSeen,
                          secondsSinceLastSeen } ] }

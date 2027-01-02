@@ -44,13 +44,9 @@ public static class StatsEndpoints
         string routeProperty = "Path",
         string methodProperty = "Method")
     {
-        foreach (var name in new[] { routeProperty, methodProperty })
+        if (CheckPropertyNames(routeProperty, methodProperty) is { } nameError)
         {
-            if (name.Length == 0 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
-            {
-                return Problems.BadRequest(
-                    "Invalid query", "property names must contain only letters, digits, underscores, or dots.");
-            }
+            return nameError;
         }
         if (!TryParseRange(from, to, out var fromValue, out var toValue, out var rangeError))
         {
@@ -102,7 +98,7 @@ public static class StatsEndpoints
         {
             return error!;
         }
-        var effectiveLevels = levels is { Length: > 0 } ? levels : DefaultErrorLevels;
+        var effectiveLevels = levels is { Length: > 0 } ? levels.Distinct().ToArray() : DefaultErrorLevels;
         var unknown = effectiveLevels.FirstOrDefault(level => !Levels.All.Contains(level));
         if (unknown is not null)
         {
@@ -146,13 +142,15 @@ public static class StatsEndpoints
         double factor = 2.0,
         int limit = 20)
     {
-        if (property.Length == 0 || !property.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
+        if (CheckPropertyNames(property) is { } nameError)
         {
-            return Problems.BadRequest("Invalid query", "property must contain only letters, digits, underscores, or dots.");
+            return nameError;
         }
-        if (minSamples < 1 || floorMs < 0 || factor < 1)
+        // IsFinite: NaN is not below any limit, and SQLite does not store it
+        if (minSamples < 1 || !double.IsFinite(floorMs) || floorMs < 0 || !double.IsFinite(factor) || factor < 1)
         {
-            return Problems.BadRequest("Invalid query", "minSamples>=1, floorMs>=0 and factor>=1 are required.");
+            return Problems.BadRequest("Invalid query",
+                "minSamples>=1, floorMs>=0 and factor>=1 are required, as finite numbers.");
         }
         if (!TryValidateCommon(from, to, filter, limit, out var fromValue, out var toValue, out var filterSql, out var error))
         {
@@ -245,6 +243,11 @@ public static class StatsEndpoints
         {
             return Problems.BadRequest("Invalid query", "staleMinutes must be between 1 and 1440.");
         }
+        if (source.Length > QueryParser.MaxNameLength)
+        {
+            return Problems.BadRequest("Invalid query",
+                $"source must be at most {QueryParser.MaxNameLength} characters.");
+        }
         if (!TryValidateCommon(from, to, filter, limit, out var fromValue, out var toValue, out var filterSql, out var error))
         {
             return error!;
@@ -276,13 +279,9 @@ public static class StatsEndpoints
             return error!;
         }
         // sinks disagree on the spelling (Path, RequestPath, http.route), so all three are settings
-        foreach (var name in new[] { routeProperty, methodProperty, statusProperty })
+        if (CheckPropertyNames(routeProperty, methodProperty, statusProperty) is { } nameError)
         {
-            if (name.Length == 0 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
-            {
-                return Problems.BadRequest("Invalid query",
-                    "property names must contain only letters, digits, underscores, or dots.");
-            }
+            return nameError;
         }
         // a caller that wants no strips pays for none; the ceiling is the widest strip any page
         // draws, and asking for more columns than that only makes the response bigger
@@ -308,10 +307,9 @@ public static class StatsEndpoints
         int limit = 50,
         int trendBuckets = 0)
     {
-        // same alphabet as query-language identifiers; anything else could escape the JSON path
-        if (property.Length == 0 || !property.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
+        if (CheckPropertyNames(property) is { } nameError)
         {
-            return Problems.BadRequest("Invalid query", "property must contain only letters, digits, underscores, or dots.");
+            return nameError;
         }
         if (!TryValidateCommon(from, to, filter, limit, out var fromValue, out var toValue, out var filterSql, out var error))
         {
@@ -340,13 +338,9 @@ public static class StatsEndpoints
         string connectionProperty = "connection",
         int limit = 50)
     {
-        // same alphabet as query-language identifiers; anything else could escape the JSON path
-        foreach (var name in new[] { property, durationProperty, connectionProperty })
+        if (CheckPropertyNames(property, durationProperty, connectionProperty) is { } nameError)
         {
-            if (name.Length == 0 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
-            {
-                return Problems.BadRequest("Invalid query", "property names must contain only letters, digits, underscores, or dots.");
-            }
+            return nameError;
         }
         if (!TryValidateCommon(from, to, filter, limit, out var fromValue, out var toValue, out var filterSql, out var error))
         {
@@ -368,10 +362,9 @@ public static class StatsEndpoints
         string? filter = null,
         int limit = 20)
     {
-        // same alphabet as query-language identifiers; anything else could escape the JSON path
-        if (property.Length == 0 || !property.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
+        if (CheckPropertyNames(property) is { } nameError)
         {
-            return Problems.BadRequest("Invalid query", "property must contain only letters, digits, underscores, or dots.");
+            return nameError;
         }
         if (!TryValidateCommon(from, to, filter, limit, out var fromValue, out var toValue, out var filterSql, out var error))
         {
@@ -383,6 +376,17 @@ public static class StatsEndpoints
             property, limit, cancellationToken);
         return Results.Ok(new { values });
     }
+
+    /// <summary>The same alphabet as query-language identifiers; anything else could escape the JSON
+    /// path. And no longer than a name can be: one of 7,800 characters took 1.8 s on 500,000 events
+    /// where a short one took 0.3.</summary>
+    private static IResult? CheckPropertyNames(params string[] names) =>
+        names.All(name => name.Length is > 0 and <= QueryParser.MaxNameLength
+            && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
+            ? null
+            : Problems.BadRequest("Invalid query",
+                "property names must contain only letters, digits, underscores, or dots, "
+                + $"and be at most {QueryParser.MaxNameLength} characters.");
 
     /// <summary>Range + filter, which every stats endpoint takes.</summary>
     private static bool TryValidateRange(
@@ -491,7 +495,7 @@ public static class StatsEndpoints
     {
         // a negative threshold would count clock-skewed events as late, which is the one thing
         // this endpoint separates out; an unbounded one makes "late" meaningless
-        if (lateAfterSeconds is < 0 or > 86400)
+        if (lateAfterSeconds is not (>= 0 and <= 86400))
         {
             return Problems.BadRequest("Invalid query", "lateAfterSeconds must be between 0 and 86400.");
         }

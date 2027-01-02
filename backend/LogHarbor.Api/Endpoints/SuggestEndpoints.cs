@@ -1,3 +1,4 @@
+using LogHarbor.Core.Query;
 using LogHarbor.Core.Storage;
 
 namespace LogHarbor.Api.Endpoints;
@@ -5,7 +6,6 @@ namespace LogHarbor.Api.Endpoints;
 public static class SuggestEndpoints
 {
     private const int SuggestionLimit = 10;
-    private const int MaxInputLength = 200;
 
     public static void MapSuggest(this IEndpointRouteBuilder app)
     {
@@ -20,10 +20,10 @@ public static class SuggestEndpoints
         string? prefix = null)
     {
         prefix ??= "";
-        if (prefix.Length > MaxInputLength || property?.Length > MaxInputLength)
+        if (prefix.Length > QueryParser.MaxNameLength || property?.Length > QueryParser.MaxNameLength)
         {
             return Results.Problem(statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid request", detail: $"property/prefix must be at most {MaxInputLength} characters.");
+                title: "Invalid request", detail: $"property/prefix must be at most {QueryParser.MaxNameLength} characters.");
         }
 
         var suggestions = string.IsNullOrEmpty(property)

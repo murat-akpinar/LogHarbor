@@ -112,7 +112,7 @@ public static class SettingsEndpoints
             var names = sent
                 .Select(name => name!.Trim().ToLowerInvariant())
                 .Where(name => name.Length > 0)
-                .DistinctBy(DeniedNames.Fold)
+                .DistinctBy(DeniedNames.FoldI)
                 .ToArray();
 
             var errors = new Dictionary<string, string[]>();

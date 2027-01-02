@@ -76,6 +76,19 @@ it('does not add a name that a stored one with a combining dot already covers', 
   expect(screen.queryByRole('button', { name: '+ api_key' })).toBeNull()
 })
 
+// the two look the same on the chips, and the server matches them as one
+it('does not add a name that differs only in how a letter is composed', async () => {
+  vi.mocked(getRedactionSettings).mockResolvedValue({ properties: ['\u015fifre', '\u00edd'], enabled: true })
+  renderCard()
+  const input = await screen.findByLabelText('Property name to redact')
+  for (const typed of ['s\u0327ifre', 'S\u0327\u0130FRE', 'S\u0327I\u0307FRE', '\u0130\u0301d']) {
+    fireEvent.change(input, { target: { value: typed } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(screen.getByRole('alert')).toBeTruthy()
+  }
+  expect(screen.getAllByRole('listitem')).toHaveLength(2)
+})
+
 it('removes a name from the list', async () => {
   renderCard()
   ;(await screen.findByRole('button', { name: 'Stop redacting password' })).click()
