@@ -658,7 +658,9 @@ boxes keep the exact text: cleaned there, saving would change what the filter ma
 A name in a summary row is cut to 1000 characters and shortened on screen (visibleLine), because
 whoever holds an ingestion key chooses its length; the tooltip shows the cut text. A query row
 is cut there too, its "Full" view included, and ends in "…"; the detail beside the list holds the
-whole statement. The filter editor shortens a field name to 100 characters and filters by all of it.
+whole statement. An identity chip in the event detail and the message of an exception's latest
+occurrence are cut the same way (visibleStart); the chip is one line, and the property row under it
+holds the whole value. The filter editor shortens a field name to 100 characters and filters by all of it.
 Filters and copy buttons use the exact value, and the raw JSON spells the characters out (\u202e).
 
 Restyled 2026-07-31, having been skipped by the visual pass on the grounds that
@@ -786,6 +788,7 @@ Row click expands an inline context panel: the group's latest occurrence
 when that event carries a trace id, the same-trace events in time order (/api/traces/{id}/events)
 with the latest occurrence highlighted and a "View full trace" link to
 Events filtered by @TraceId (which renders the trace waterfall).
+The panel never widens the table around it (contain-inline-size), however long a line in it is.
 
 --- ALERTS PAGE ---
 

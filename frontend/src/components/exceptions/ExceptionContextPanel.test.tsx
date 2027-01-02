@@ -53,9 +53,18 @@ it('shows the latest occurrence and its trace without their invisible characters
   // the trace row arrives last, so both queries have answered once it is there
   expect(await screen.findByText(/^admnimda m/, { selector: 'li span' })).toBeDefined()
   expect(document.body.innerHTML).not.toContain('\u202E')
-  // the row is one truncated line; the paragraph above it carries the whole message
+  // the row is one truncated line
   expect(document.querySelector('li')!.textContent!.length).toBeLessThan(2_000)
   expect(document.querySelector('pre')?.textContent).toBe('Boom: bad\n   at A.B()')
+})
+
+// whoever holds an ingestion key chooses the length, and the same-trace events stand below it
+it('cuts a very long message of the latest occurrence', async () => {
+  renderPanel()
+
+  const message = await screen.findByText(/admnimda m/, { selector: 'p' })
+  expect(message.textContent).toMatch(/m…$/)
+  expect(message.textContent!.length).toBeLessThan(1_100)
 })
 
 it('says why the latest occurrence could not be loaded, and loads it on retry', async () => {

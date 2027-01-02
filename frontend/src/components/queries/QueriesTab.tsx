@@ -17,7 +17,7 @@ import { formatDuration } from '../../lib/duration'
 import { propertyEqualsText } from '../../lib/filter'
 import { SERIES } from '../../lib/series'
 import { useI18n } from '../../i18n'
-import { MAX_LINE, visibleLine } from '../../lib/visibleText'
+import { visibleLine, visibleStart } from '../../lib/visibleText'
 
 const ROW_LIMIT = 50
 
@@ -37,11 +37,6 @@ const CLAMP_CLASS: Record<QueryLines, string> = {
   // anywhere, not break-words: a statement without a space would set the width of the table
   '3': 'line-clamp-3 min-w-60 wrap-anywhere',
   all: 'min-w-60 wrap-anywhere',
-}
-
-/** A sender chooses the length, and the detail beside the list holds the whole statement. */
-function rowText(query: string): string {
-  return query.length > MAX_LINE ? `${visibleLine(query)}…` : visibleLine(query)
 }
 
 function sortValue(row: QueryOverview, key: SortKey): number {
@@ -150,10 +145,10 @@ export function QueriesTab() {
                 >
                   <td
                     className={`${TD_CLASS} align-top font-mono ${queryLines === '1' ? 'max-w-0' : ''}`}
-                    title={rowText(row.value)}
+                    title={visibleStart(row.value)}
                   >
                     <div className={CLAMP_CLASS[queryLines]}>
-                      <SqlText text={rowText(row.value)} />
+                      <SqlText text={visibleStart(row.value)} />
                     </div>
                   </td>
                   <td className={`${TD_CLASS} tabular align-top text-right whitespace-nowrap`}>

@@ -206,6 +206,20 @@ it('marks a redacted value instead of showing it as an ordinary string', () => {
   expect(screen.queryByLabelText('Filter by Password')).toBeNull()
 })
 
+// whoever holds an ingestion key chooses the length; the property row below holds the whole value
+it('cuts a very long value on an identity chip, and filters by the whole of it', () => {
+  const onFilter = vi.fn()
+  const value = 'x'.repeat(200_000)
+  renderDetail({ ...base, properties: JSON.stringify({ UserId: value }) }, { onFilter })
+
+  const chip = screen.getByRole('button', { name: /^UserId: x+/ })
+  expect(chip.textContent).toBe(`UserId: ${'x'.repeat(1000)}…`)
+  expect(chip.getAttribute('aria-label')).toBe(chip.textContent)
+
+  chip.click()
+  expect(onFilter.mock.lastCall![0] === `UserId = '${value}'`).toBe(true)
+})
+
 it('marks a redacted identity chip and offers no filter for it', () => {
   const onFilter = vi.fn()
   renderDetail({ ...base, properties: '{"UserId":"[redacted]","Service":"checkout"}' }, { onFilter })

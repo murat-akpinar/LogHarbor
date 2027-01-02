@@ -16,6 +16,11 @@ export function visibleLine(text: string): string {
   return visibleText(text.slice(0, MAX_LINE))
 }
 
+/** visibleLine for text that wraps, or whose whole is kept elsewhere: "…" says there is more of it. */
+export function visibleStart(text: string): string {
+  return text.length > MAX_LINE ? `${visibleLine(text)}…` : visibleLine(text)
+}
+
 /** Why a request failed, as it is safe to show. The server or a proxy in between wrote it, and JSON
  * of a proxy's own may hold anything there; empty when it is not text or has nothing to see. */
 export function visibleReason(reason: unknown): string {

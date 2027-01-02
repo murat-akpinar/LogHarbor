@@ -6,7 +6,7 @@ import { exceptionLocation } from '../lib/exceptionLocation'
 import { parseJson } from '../lib/json'
 import { parseStackTrace } from '../lib/stackTrace'
 import { hasLiteral, propertyEquals } from '../lib/filter'
-import { escapeInvisible, visibleText } from '../lib/visibleText'
+import { escapeInvisible, visibleStart, visibleText } from '../lib/visibleText'
 import { LEVEL_HEX } from '../lib/levels'
 import { STATUS_PROPERTY } from '../lib/status'
 import { useI18n } from '../i18n'
@@ -219,12 +219,12 @@ export function EventDetail({
                   type="button"
                   onClick={() => onFilter?.(propertyEquals(key, value))}
                   disabled={!onFilter || !filterable}
-                  aria-label={`${key}: ${visibleText(text)}`}
+                  aria-label={`${key}: ${visibleStart(text)}`}
                   title={onFilter && filterable ? t.detail.filterBy(key) : undefined}
-                  className="rounded-full border border-border bg-surface-inset px-2 py-0.5 font-mono text-xs transition-all duration-200 enabled:hover:border-accent/40 enabled:hover:bg-accent/10 enabled:hover:text-accent"
+                  className="max-w-full truncate rounded-full border border-border bg-surface-inset px-2 py-0.5 font-mono text-xs transition-all duration-200 enabled:hover:border-accent/40 enabled:hover:bg-accent/10 enabled:hover:text-accent"
                 >
                   <span className="text-fg-subtle">{key}: </span>
-                  <span className={redacted ? 'text-level-warning' : 'text-fg'}>{visibleText(text)}</span>
+                  <span className={redacted ? 'text-level-warning' : 'text-fg'}>{visibleStart(text)}</span>
                 </button>
                 {key === STATUS_PROPERTY && t.detail.statusMeaning[Number(text)] && (
                   <span className="mr-1 text-xs text-fg-muted">{t.detail.statusMeaning[Number(text)]}</span>

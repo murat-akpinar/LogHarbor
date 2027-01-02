@@ -7,7 +7,7 @@ import { ErrorState } from '../ui/States'
 import { formatTimestamp } from '../../lib/dates'
 import { exceptionOfType } from '../../lib/filter'
 import { traceUrl } from '../../lib/trace'
-import { visibleLine, visibleText } from '../../lib/visibleText'
+import { visibleLine, visibleStart, visibleText } from '../../lib/visibleText'
 import { useI18n } from '../../i18n'
 
 interface ExceptionContextPanelProps {
@@ -34,12 +34,13 @@ export function ExceptionContextPanel({ type, from, to }: ExceptionContextPanelP
   if (!latest) return null
 
   return (
-    <div className="flex flex-col gap-3 bg-surface p-3">
+    // it sits in a table cell, where a long line in here would set the width of the whole table
+    <div className="flex flex-col gap-3 bg-surface p-3 contain-inline-size">
       <div>
         <p className="text-xs font-medium tracking-wider text-fg-muted uppercase">{t.exceptions.latestOccurrence}</p>
-        <p className="mt-1 text-sm text-fg">
+        <p className="mt-1 text-sm break-words text-fg">
           <span className="mr-2 whitespace-nowrap text-fg-muted">{formatTimestamp(latest.timestamp, lang)}</span>
-          {visibleText(latest.message)}
+          {visibleStart(latest.message)}
         </p>
         {latest.exception && (
           <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-surface-inset p-2 text-xs whitespace-pre-wrap text-fg">
