@@ -233,15 +233,94 @@ it('does not ask about compression when there is no ceiling', async () => {
   expect(vi.mocked(saveArchiveSettings)).toHaveBeenCalledTimes(1)
 })
 
-// saving sends every field, so a page opened before someone else's change would undo it
 it('compares with what the server holds now, not with what the page loaded', async () => {
-  const confirmed = await saveArchiveForm(false, [], {}, () => {
+  const confirmed = await saveArchiveForm(false, [[RETENTION, '400']], {}, () => {
     archive.saved = { ...SAVED_ARCHIVE, retentionDays: 900 }
   })
 
   expect(confirmed).toHaveBeenCalledTimes(1)
   expect(confirmed.mock.calls[0][0]).toContain('900 days')
   expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+})
+
+// saving sends every field, so a page opened before someone else's change would undo it
+it.each([['longer', 900], ['shorter', 30]])(
+  'keeps a %s retention set by someone else meanwhile, and does not ask about it',
+  async (_, retentionDays) => {
+    const confirmed = await saveArchiveForm(true, [[/^Keep extracted/, '3']], {}, () => {
+      archive.saved = { ...SAVED_ARCHIVE, retentionDays }
+    })
+
+    expect(vi.mocked(saveArchiveSettings).mock.calls[0]?.[0])
+      .toEqual({ ...SAVED_ARCHIVE, hydrationKeepDays: 3, retentionDays })
+    expect(confirmed).not.toHaveBeenCalled()
+  },
+)
+
+it('asks about the values it sends, someone else\'s new ceiling included', async () => {
+  const confirmed = await saveArchiveForm(true, [[COMPRESSION, '300']], { maxDatabaseBytes: 0 }, () => {
+    archive.saved = { ...SAVED_ARCHIVE }
+  })
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(confirmed.mock.calls[0][0]).toContain('instead of archived')
+  expect(vi.mocked(saveArchiveSettings).mock.calls[0]?.[0]).toEqual({ ...SAVED_ARCHIVE, compressAfterDays: 300 })
+})
+
+it('keeps a value typed while the save was running', async () => {
+  let answer = () => {}
+  vi.mocked(saveArchiveSettings).mockImplementationOnce((sent) => new Promise((resolve) => {
+    answer = () => resolve(sent)
+  }))
+  await saveArchiveForm(true, [[RETENTION, '400']])
+  fireEvent.change(screen.getByLabelText(RETENTION), { target: { value: '500' } })
+  answer()
+
+  await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save archive settings' }).disabled).toBe(false))
+  expect(screen.queryByText('Saved')).toBeNull()
+  expect(screen.getByLabelText<HTMLInputElement>(RETENTION).value).toBe('500')
+})
+
+it('says saved only until the next edit', async () => {
+  await saveArchiveForm(true, [[RETENTION, '400']])
+  await screen.findByText('Saved')
+
+  fireEvent.change(screen.getByLabelText(RETENTION), { target: { value: '500' } })
+  expect(screen.queryByText('Saved')).toBeNull()
+})
+
+/** Shortens retention to 30 days; someone else saves `theirs` while the first question is open. */
+async function changeDuringQuestion(theirs: Partial<typeof SAVED_ARCHIVE>, secondAnswer: boolean) {
+  return saveArchiveForm(true, [[RETENTION, '30']], {}, () => {
+    vi.mocked(window.confirm)
+      .mockImplementationOnce(() => {
+        archive.saved = { ...SAVED_ARCHIVE, ...theirs }
+        return true
+      })
+      .mockReturnValueOnce(secondAnswer)
+  })
+}
+
+it('asks again when the stored settings changed the question while it was open', async () => {
+  const confirmed = await changeDuringQuestion({ retentionDays: 900, hydrationKeepDays: 3 }, true)
+
+  expect(confirmed).toHaveBeenCalledTimes(2)
+  expect(confirmed.mock.calls[1][0]).toContain('900 days')
+  expect(vi.mocked(saveArchiveSettings).mock.calls).toEqual([[{ ...SAVED_ARCHIVE, hydrationKeepDays: 3, retentionDays: 30 }]])
+})
+
+it('sends nothing when the second question is refused', async () => {
+  const confirmed = await changeDuringQuestion({ retentionDays: 900 }, false)
+
+  expect(confirmed).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+})
+
+it('keeps a change made while the question was open, without asking the same again', async () => {
+  const confirmed = await changeDuringQuestion({ hydrationKeepDays: 3 }, false)
+
+  expect(confirmed).toHaveBeenCalledTimes(1)
+  expect(vi.mocked(saveArchiveSettings).mock.calls).toEqual([[{ ...SAVED_ARCHIVE, hydrationKeepDays: 3, retentionDays: 30 }]])
 })
 
 it('saves nothing when the current settings cannot be read', async () => {

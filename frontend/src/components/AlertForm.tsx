@@ -5,6 +5,7 @@ import { validateFilter } from '../api/events'
 import type { AlertRequest } from '../api/alerts'
 import type { AlertPayloadFormat } from '../types'
 import { useI18n } from '../i18n'
+import { applyEdits } from '../lib/edits'
 import { visibleLine } from '../lib/visibleText'
 import { Input } from './ui/Input'
 import { Select } from './ui/Select'
@@ -12,6 +13,8 @@ import { Button } from './ui/Button'
 
 interface AlertFormProps {
   initial?: AlertRequest
+  /** Reads the rule being edited again; undefined when it is gone. */
+  reread?: () => Promise<AlertRequest | undefined>
   submitLabel: string
   onSubmit: (request: AlertRequest) => Promise<unknown>
   onCancel?: () => void
@@ -36,10 +39,12 @@ const OWN_FILTER = 'filter'
 
 const watchedValue = (form: AlertRequest) => (form.signalId === null ? OWN_FILTER : `signal:${form.signalId}`)
 
-export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFormProps) {
+export function AlertForm({ initial, reread, submitLabel, onSubmit, onCancel }: AlertFormProps) {
   const { t } = useI18n()
   const { data: signals } = useSignals()
-  const [form, setForm] = useState<AlertRequest>(initial ?? DEFAULTS)
+  // only the edited fields: a save must not bring back old values of the others
+  const [edits, setEdits] = useState<Partial<AlertRequest>>({})
+  const form: AlertRequest = { ...(initial ?? DEFAULTS), ...edits }
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -47,6 +52,20 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
   // a list that is late, failed or without this signal still needs an option for it: the browser
   // would show the first one, and the rule would read as watching its own filter
   const isUnlisted = form.signalId !== null && !signals?.some((signal) => signal.id === form.signalId)
+
+  // fields that only mean something together: an edit of one sends them all as they are on screen,
+  // or a save could mix two people's edits into a rule neither chose
+  const watched = { signalId: form.signalId, filter: form.filter }
+  const trigger = {
+    condition: form.condition,
+    thresholdCount: form.thresholdCount,
+    windowMinutes: form.windowMinutes,
+  }
+  const webhook = { webhookUrl: form.webhookUrl, payloadFormat: form.payloadFormat }
+
+  function edit(changes: Partial<AlertRequest>) {
+    setEdits((current) => ({ ...current, ...changes }))
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -71,13 +90,14 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
           return
         }
       }
-      await onSubmit({
+      const request = {
         ...form,
         title: form.title.trim(),
         webhookUrl: form.webhookUrl.trim(),
         filter: watchesOwnFilter ? filter : null,
-      })
-      if (!initial) setForm(DEFAULTS)
+      }
+      await onSubmit(applyEdits(request, edits, await reread?.()))
+      if (!initial) setEdits({})
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : t.alerts.couldNotSave)
     } finally {
@@ -91,7 +111,7 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
         <Input
           type="text"
           value={form.title}
-          onChange={(event) => setForm((current) => ({ ...current, title: event.target.value }))}
+          onChange={(event) => edit({ title: event.target.value })}
           placeholder={t.alerts.titlePlaceholder}
           className="sm:w-48"
           disabled={isSubmitting}
@@ -100,11 +120,7 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
           value={form.condition}
           onChange={(event) => {
             const condition = event.target.value as AlertRequest['condition']
-            setForm((current) => ({
-              ...current,
-              condition,
-              thresholdCount: condition === 'silence' ? 0 : current.thresholdCount || 1,
-            }))
+            edit({ ...trigger, condition, thresholdCount: condition === 'silence' ? 0 : form.thresholdCount || 1 })
           }}
           title={t.alerts.conditionTitle}
           disabled={isSubmitting}
@@ -115,11 +131,11 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
         <Select
           value={watchedValue(form)}
           onChange={(event) => {
-            const watched = event.target.value
-            setForm((current) => ({
-              ...current,
-              signalId: watched === OWN_FILTER ? null : Number(watched.slice('signal:'.length)),
-            }))
+            const choice = event.target.value
+            edit({
+              ...watched,
+              signalId: choice === OWN_FILTER ? null : Number(choice.slice('signal:'.length)),
+            })
           }}
           title={t.alerts.watchTitle}
           disabled={isSubmitting}
@@ -140,7 +156,7 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
           <Input
             type="text"
             value={form.filter ?? ''}
-            onChange={(event) => setForm((current) => ({ ...current, filter: event.target.value }))}
+            onChange={(event) => edit({ ...watched, filter: event.target.value })}
             placeholder="@Level = 'Error'"
             title={t.alerts.filterTitle}
             mono
@@ -153,7 +169,7 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
             type="number"
             min={1}
             value={form.thresholdCount}
-            onChange={(event) => setForm((current) => ({ ...current, thresholdCount: Number(event.target.value) }))}
+            onChange={(event) => edit({ ...trigger, thresholdCount: Number(event.target.value) })}
             placeholder={t.alerts.countPlaceholder}
             title={t.alerts.thresholdTitle}
             className="w-20"
@@ -164,7 +180,7 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
           type="number"
           min={1}
           value={form.windowMinutes}
-          onChange={(event) => setForm((current) => ({ ...current, windowMinutes: Number(event.target.value) }))}
+          onChange={(event) => edit({ ...trigger, windowMinutes: Number(event.target.value) })}
           placeholder={t.alerts.minutesPlaceholder}
           title={form.condition === 'silence' ? t.alerts.silenceWindowTitle : t.alerts.windowTitle}
           className="w-24"
@@ -173,16 +189,14 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
         <Input
           type="text"
           value={form.webhookUrl}
-          onChange={(event) => setForm((current) => ({ ...current, webhookUrl: event.target.value }))}
+          onChange={(event) => edit({ ...webhook, webhookUrl: event.target.value })}
           placeholder="https://example.com/webhook"
           className="min-w-64 flex-1"
           disabled={isSubmitting}
         />
         <Select
           value={form.payloadFormat}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, payloadFormat: event.target.value as AlertPayloadFormat }))
-          }
+          onChange={(event) => edit({ ...webhook, payloadFormat: event.target.value as AlertPayloadFormat })}
           title={t.alerts.formatTitle}
           disabled={isSubmitting}
         >
@@ -194,7 +208,7 @@ export function AlertForm({ initial, submitLabel, onSubmit, onCancel }: AlertFor
           <input
             type="checkbox"
             checked={form.isEnabled}
-            onChange={(event) => setForm((current) => ({ ...current, isEnabled: event.target.checked }))}
+            onChange={(event) => edit({ isEnabled: event.target.checked })}
             disabled={isSubmitting}
           />
           {t.alerts.enabledLabel}

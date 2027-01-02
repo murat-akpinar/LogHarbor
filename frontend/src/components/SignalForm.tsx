@@ -3,21 +3,32 @@ import type { FormEvent } from 'react'
 import { validateFilter } from '../api/events'
 import type { SignalRequest } from '../api/signals'
 import { useI18n } from '../i18n'
+import { applyEdits } from '../lib/edits'
 import { Input } from './ui/Input'
 import { Button } from './ui/Button'
 
 interface SignalFormProps {
   initialTitle?: string
   initialFilter?: string
+  /** Reads the signal being edited again; undefined when it is gone. */
+  reread?: () => Promise<SignalRequest | undefined>
   submitLabel: string
   onSubmit: (request: SignalRequest) => Promise<unknown>
   onCancel?: () => void
 }
 
-export function SignalForm({ initialTitle = '', initialFilter = '', submitLabel, onSubmit, onCancel }: SignalFormProps) {
+export function SignalForm({
+  initialTitle = '',
+  initialFilter = '',
+  reread,
+  submitLabel,
+  onSubmit,
+  onCancel,
+}: SignalFormProps) {
   const { t } = useI18n()
-  const [title, setTitle] = useState(initialTitle)
-  const [filter, setFilter] = useState(initialFilter)
+  // only the edited fields: a save must not bring back an old value of the other
+  const [edits, setEdits] = useState<Partial<SignalRequest>>({})
+  const { title, filter } = { title: initialTitle, filter: initialFilter, ...edits }
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -42,11 +53,9 @@ export function SignalForm({ initialTitle = '', initialFilter = '', submitLabel,
         )
         return
       }
-      await onSubmit({ title: trimmedTitle, filter: trimmedFilter })
-      if (!initialTitle) {
-        setTitle('')
-        setFilter('')
-      }
+      const request = { title: trimmedTitle, filter: trimmedFilter }
+      await onSubmit(applyEdits(request, edits, await reread?.()))
+      if (!initialTitle) setEdits({})
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : t.signals.couldNotSave)
     } finally {
@@ -59,7 +68,7 @@ export function SignalForm({ initialTitle = '', initialFilter = '', submitLabel,
       <Input
         type="text"
         value={title}
-        onChange={(event) => setTitle(event.target.value)}
+        onChange={(event) => setEdits((current) => ({ ...current, title: event.target.value }))}
         placeholder={t.signals.titlePlaceholder}
         className="sm:w-48"
         disabled={isSubmitting}
@@ -67,7 +76,7 @@ export function SignalForm({ initialTitle = '', initialFilter = '', submitLabel,
       <Input
         type="text"
         value={filter}
-        onChange={(event) => setFilter(event.target.value)}
+        onChange={(event) => setEdits((current) => ({ ...current, filter: event.target.value }))}
         placeholder="@Level = 'Error'"
         mono
         className="flex-1"

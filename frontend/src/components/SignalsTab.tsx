@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Signal } from '../types'
+import { getSignals } from '../api/signals'
 import { useCreateSignal, useDeleteSignal, useSignals, useUpdateSignal } from '../hooks/useSignals'
 import { useIsAdmin } from '../hooks/useAuth'
 import { SignalForm } from './SignalForm'
@@ -27,6 +28,10 @@ function SignalRow({ signal, isAdmin }: { signal: Signal; isAdmin: boolean }) {
         <SignalForm
           initialTitle={signal.title}
           initialFilter={signal.filter}
+          reread={async () => {
+            const current = (await getSignals()).find(({ id }) => id === signal.id)
+            return current && { title: current.title, filter: current.filter }
+          }}
           submitLabel={t.common.save}
           onCancel={() => setIsEditing(false)}
           onSubmit={async (request) => {

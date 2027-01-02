@@ -124,6 +124,10 @@ vi.mock('../hooks/useAlerts', () => {
     useUpdateAlert: () => ({ mutateAsync: save.alert }),
   }
 })
+// a save reads the list again
+vi.mock('../api/signals', () => ({ getSignals: vi.fn(async () => [SIGNAL]) }))
+vi.mock('../api/alerts', () => ({ getAlerts: vi.fn(async () => [ALERT]) }))
+
 vi.mock('../hooks/useAuth', () => ({ useIsAdmin: vi.fn(() => false) }))
 
 afterEach(() => {

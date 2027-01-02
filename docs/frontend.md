@@ -66,7 +66,13 @@ archive-setting changes) are hidden; the Users section under Settings is admin-o
 Deleting a signal, an alert rule or a user, and revoking an API key, asks first (window.confirm)
 and names the item. Saving archive settings asks too when they delete more than the stored ones:
 a shorter retention, a lower or newly set database size ceiling, or later or no compression
-while a ceiling is set. It compares with a fresh read, not with what the page loaded.
+while a ceiling is set. It compares what is sent with a fresh read, not with what the page loaded,
+and reads once more after a yes: if the question has changed by then, it asks again.
+Saving an alert rule, a signal or the archive settings reads the stored one again and sends it with
+only the edited fields changed (lib/edits.ts for the first two), so what another admin changed
+meanwhile stays; a field both changed gets the value saved last. If that read fails, nothing is sent.
+In an alert rule some fields count as one, and editing any sends them all as they were on screen:
+signal and filter; condition, count and window; webhook address and payload format.
 API key names, usernames and the rejected-ingestion banner are shown without control and direction
 characters. In the snippets on /send a key name also loses everything but letters, digits, spaces
 and . _ : / - because they are pasted into a terminal, and zsh runs what follows a # comment.

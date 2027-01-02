@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { AlertRule } from '../types'
+import { getAlerts } from '../api/alerts'
+import type { AlertRequest } from '../api/alerts'
 import { useAcknowledgeAlert, useAlerts, useCreateAlert, useDeleteAlert, useUpdateAlert } from '../hooks/useAlerts'
 import { useSignals } from '../hooks/useSignals'
 import { useIsAdmin } from '../hooks/useAuth'
@@ -17,6 +19,20 @@ import { Tabs } from '../components/ui/Tabs'
 import { useI18n } from '../i18n'
 import { displayName } from '../lib/serviceMap'
 import { visibleLine, visibleText } from '../lib/visibleText'
+
+function toRequest(alert: AlertRule): AlertRequest {
+  return {
+    title: alert.title,
+    signalId: alert.signalId,
+    filter: alert.filter,
+    thresholdCount: alert.thresholdCount,
+    windowMinutes: alert.windowMinutes,
+    webhookUrl: alert.webhookUrl,
+    payloadFormat: alert.payloadFormat,
+    isEnabled: alert.isEnabled,
+    condition: alert.condition,
+  }
+}
 
 function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: string; isAdmin: boolean }) {
   const { t, lang } = useI18n()
@@ -36,16 +52,10 @@ function AlertRow({ alert, watching, isAdmin }: { alert: AlertRule; watching: st
     return (
       <div className="border-b border-border p-3 last:border-b-0">
         <AlertForm
-          initial={{
-            title: alert.title,
-            signalId: alert.signalId,
-            filter: alert.filter,
-            thresholdCount: alert.thresholdCount,
-            windowMinutes: alert.windowMinutes,
-            webhookUrl: alert.webhookUrl,
-            payloadFormat: alert.payloadFormat,
-            isEnabled: alert.isEnabled,
-            condition: alert.condition,
+          initial={toRequest(alert)}
+          reread={async () => {
+            const current = (await getAlerts()).find(({ id }) => id === alert.id)
+            return current && toRequest(current)
           }}
           submitLabel={t.common.save}
           onCancel={() => setIsEditing(false)}

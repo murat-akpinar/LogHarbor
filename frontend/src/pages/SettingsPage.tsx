@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -182,6 +182,31 @@ interface ArchiveFormState {
   maxDatabaseMb: string
 }
 
+function toForm(settings: ArchiveSettings): ArchiveFormState {
+  return {
+    compressAfterDays: String(settings.compressAfterDays),
+    hydrationKeepDays: String(settings.hydrationKeepDays),
+    retentionDays: String(settings.retentionDays),
+    maxDatabaseMb: String(ceilingMb(settings)),
+  }
+}
+
+/** The stored settings with the edited fields put over them. */
+function withEdits(stored: ArchiveSettings, edits: Partial<ArchiveFormState>): ArchiveSettings {
+  const form = { ...toForm(stored), ...edits }
+  return {
+    compressAfterDays: Number(form.compressAfterDays),
+    hydrationKeepDays: Number(form.hydrationKeepDays),
+    retentionDays: Number(form.retentionDays),
+    // the form shows whole megabytes; an untouched ceiling goes back as it was stored, unless the
+    // server would refuse it: then what the form shows is sent
+    maxDatabaseBytes: form.maxDatabaseMb === String(ceilingMb(stored))
+      && stored.maxDatabaseBytes >= MIN_CEILING_BYTES
+      ? stored.maxDatabaseBytes
+      : Number(form.maxDatabaseMb) * BYTES_PER_MB,
+  }
+}
+
 function ArchiveField({
   label,
   hint,
@@ -227,36 +252,36 @@ function ArchiveCard() {
   const storageForecast = useQuery({ queryKey: STORAGE_FORECAST_KEY, queryFn: getStorageForecast })
   const segments = segmentList.data
   const forecast = storageForecast.data
-  const [form, setForm] = useState<ArchiveFormState | null>(null)
-
-  // the form is editable state seeded from the server value once it arrives
-  useEffect(() => {
-    if (settings) {
-      setForm({
-        compressAfterDays: String(settings.compressAfterDays),
-        hydrationKeepDays: String(settings.hydrationKeepDays),
-        retentionDays: String(settings.retentionDays),
-        maxDatabaseMb: String(ceilingMb(settings)),
-      })
-    }
-  }, [settings])
+  // only the edited fields: a save must not bring back old values of the others
+  const [edits, setEdits] = useState<Partial<ArchiveFormState>>({})
+  const form = settings && { ...toForm(settings), ...edits }
 
   const save = useMutation({
     /** Resolves to what the server stored: null is a refused confirmation. */
-    mutationFn: async (next: ArchiveSettings): Promise<ArchiveSettings | null> => {
-      // read again: saving sends every field, so on a page opened before someone else's change
-      // an untouched field can be the one that deletes
-      const question = archiveLossQuestion(await getArchiveSettings(), next, t.settings.archiveLoss)
-      if (question !== null && !window.confirm(question)) return null
-      return saveArchiveSettings(next)
+    mutationFn: async (sent: Partial<ArchiveFormState>): Promise<ArchiveSettings | null> => {
+      let confirmed: string | null = null
+      for (;;) {
+        // read again: the values on screen can be old, and the one that deletes may be someone
+        // else's. Once more after an answer: they can change while the question is open
+        const stored = await getArchiveSettings()
+        const next = withEdits(stored, sent)
+        const question = archiveLossQuestion(stored, next, t.settings.archiveLoss)
+        if (question === null || question === confirmed) return saveArchiveSettings(next)
+        if (!window.confirm(question)) return null
+        confirmed = question
+      }
     },
-    // a refusal keeps what was typed, so only a save reloads the form
-    onSuccess: async (saved) => {
+    // a refusal keeps what was typed, so only a save drops the edits
+    onSuccess: async (saved, sent) => {
       if (!saved) return
       // a read that started before the save would bring the old values back
       await queryClient.cancelQueries({ queryKey: ARCHIVE_SETTINGS_KEY })
       // the answer, not another read: if that one failed, the save would look as if it had too
       queryClient.setQueryData(ARCHIVE_SETTINGS_KEY, saved)
+      // edited during the save: not saved yet
+      setEdits((current) => Object.fromEntries(
+        Object.entries(current).filter(([key, value]) => value !== sent[key as keyof ArchiveFormState]),
+      ))
       // dropped, not only read again: it counts down to the old ceiling. Not awaited: the save is done
       void queryClient.resetQueries({ queryKey: STORAGE_FORECAST_KEY })
     },
@@ -264,18 +289,7 @@ function ArchiveCard() {
 
   function handleSave(event: FormEvent) {
     event.preventDefault()
-    if (!form || !settings) return
-    save.mutate({
-      compressAfterDays: Number(form.compressAfterDays),
-      hydrationKeepDays: Number(form.hydrationKeepDays),
-      retentionDays: Number(form.retentionDays),
-      // the form shows whole megabytes; an untouched ceiling goes back as it was stored, unless the
-      // server would refuse it: then what the form shows is sent
-      maxDatabaseBytes: form.maxDatabaseMb === String(ceilingMb(settings))
-        && settings.maxDatabaseBytes >= MIN_CEILING_BYTES
-        ? settings.maxDatabaseBytes
-        : Number(form.maxDatabaseMb) * BYTES_PER_MB,
-    })
+    save.mutate(edits)
   }
 
   const totalSize = (segments ?? []).reduce((sum, segment) => sum + segment.sizeBytes, 0)
@@ -295,21 +309,21 @@ function ArchiveCard() {
           hint={t.settings.compressHint}
           unit={t.settings.days}
           value={form?.compressAfterDays ?? ''}
-          onChange={(value) => setForm((current) => current && { ...current, compressAfterDays: value })}
+          onChange={(value) => setEdits((current) => ({ ...current, compressAfterDays: value }))}
           disabled={!isAdmin}
         />
         <ArchiveField
           label={t.settings.keepExtracted}
           unit={t.settings.days}
           value={form?.hydrationKeepDays ?? ''}
-          onChange={(value) => setForm((current) => current && { ...current, hydrationKeepDays: value })}
+          onChange={(value) => setEdits((current) => ({ ...current, hydrationKeepDays: value }))}
           disabled={!isAdmin}
         />
         <ArchiveField
           label={t.settings.deleteArchives}
           unit={t.settings.days}
           value={form?.retentionDays ?? ''}
-          onChange={(value) => setForm((current) => current && { ...current, retentionDays: value })}
+          onChange={(value) => setEdits((current) => ({ ...current, retentionDays: value }))}
           disabled={!isAdmin}
         />
         <ArchiveField
@@ -317,7 +331,7 @@ function ArchiveCard() {
           hint={t.settings.maxDatabaseHint}
           unit={t.settings.megabytes}
           value={form?.maxDatabaseMb ?? ''}
-          onChange={(value) => setForm((current) => current && { ...current, maxDatabaseMb: value })}
+          onChange={(value) => setEdits((current) => ({ ...current, maxDatabaseMb: value }))}
           disabled={!isAdmin}
         />
         {timeline && (
@@ -339,10 +353,10 @@ function ArchiveCard() {
         )}
         {isAdmin && (
           <div className="flex items-center gap-3">
-            <Button type="submit" variant="primary" disabled={!form || save.isPending} className="self-start">
+            <Button type="submit" variant="primary" disabled={save.isPending} className="self-start">
               {t.settings.saveArchive}
             </Button>
-            {save.data && <span className="text-xs text-accent">{t.settings.saved}</span>}
+            {save.data && Object.keys(edits).length === 0 && <span className="text-xs text-accent">{t.settings.saved}</span>}
           </div>
         )}
         {save.error && <p className="text-xs text-level-error">{save.error.message}</p>}

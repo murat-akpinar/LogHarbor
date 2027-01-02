@@ -5,7 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../i18n'
 import type { AlertRule } from '../types'
-import { acknowledgeAlert, deleteAlert, getAlerts, resumeAlert } from '../api/alerts'
+import { acknowledgeAlert, createAlert, deleteAlert, getAlerts, resumeAlert, updateAlert } from '../api/alerts'
 import { AlertsPage } from './AlertsPage'
 
 const RULE: AlertRule = {
@@ -38,7 +38,10 @@ vi.mock('../api/alerts', () => ({
 }))
 
 vi.mock('../api/signals', () => ({
-  getSignals: vi.fn(async () => [{ id: 7, title: 'errors', filter: "@Level = 'Error'", createdAt: '' }]),
+  getSignals: vi.fn(async () => [
+    { id: 7, title: 'errors', filter: "@Level = 'Error'", createdAt: '' },
+    { id: 8, title: 'slow', filter: 'Elapsed > 500', createdAt: '' },
+  ]),
   createSignal: vi.fn(),
   updateSignal: vi.fn(),
   deleteSignal: vi.fn(),
@@ -51,6 +54,7 @@ afterEach(() => {
   localStorage.clear()
   current = RULE
   vi.unstubAllGlobals()
+  vi.clearAllMocks()
 })
 
 function ShownSearch() {
@@ -157,4 +161,120 @@ it('opens the signals from a link to them, and the rules for a tab it does not k
 
   renderPage('/alerts?tab=teapot')
   expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Alerts')
+})
+
+/** Opens the rule's form and types a new title, without saving. */
+async function retitle() {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  fireEvent.change(screen.getByDisplayValue('errors-spike'), { target: { value: 'errors-burst' } })
+}
+
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+const SENT = {
+  title: 'errors-spike',
+  signalId: 7,
+  filter: null,
+  thresholdCount: 10,
+  windowMinutes: 5,
+  webhookUrl: 'https://example.com/hook',
+  isEnabled: true,
+  payloadFormat: 'generic',
+  condition: 'at-least',
+}
+
+it('leaves a rule disabled that someone else disabled while its title was edited', async () => {
+  await retitle()
+  current = { ...RULE, isEnabled: false, webhookUrl: 'https://example.com/rotated' }
+  save()
+
+  await waitFor(() => expect(vi.mocked(updateAlert)).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(updateAlert)).toHaveBeenCalledWith(1, {
+    ...SENT, title: 'errors-burst', isEnabled: false, webhookUrl: 'https://example.com/rotated',
+  })
+})
+
+// the list is polled, so the change can also arrive while the form is open
+it('does not take a change that arrived while the form was open for an edit', async () => {
+  await retitle()
+  current = { ...RULE, isEnabled: false }
+  fireEvent(window, new Event('visibilitychange')) // React Query reads again when the page is looked at
+  await waitFor(() => expect(vi.mocked(getAlerts).mock.calls.length).toBeGreaterThan(1))
+  save()
+
+  await waitFor(() => expect(vi.mocked(updateAlert)).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(updateAlert)).toHaveBeenCalledWith(1, { ...SENT, title: 'errors-burst', isEnabled: false })
+})
+
+// the server refuses a rule with both a signal and a filter
+it('sends the signal picked here without the filter someone else gave the rule', async () => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  fireEvent.change(await screen.findByDisplayValue('errors'), { target: { value: 'signal:8' } })
+  current = { ...RULE, signalId: null, filter: 'Elapsed > 900', windowMinutes: 30 }
+  save()
+
+  await waitFor(() => expect(vi.mocked(updateAlert)).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(updateAlert)).toHaveBeenCalledWith(1, { ...SENT, signalId: 8, windowMinutes: 30 })
+})
+
+// a save that timed out may have been stored: what was typed is then sent even if it is the old value
+it('sends a value that was changed back after a failed save', async () => {
+  await retitle()
+  vi.mocked(updateAlert).mockRejectedValueOnce(new Error('no answer'))
+  save()
+  await screen.findByText('no answer')
+  current = { ...RULE, title: 'errors-burst' }
+  fireEvent.change(screen.getByDisplayValue('errors-burst'), { target: { value: 'errors-spike' } })
+  save()
+
+  await waitFor(() => expect(vi.mocked(updateAlert)).toHaveBeenCalledTimes(2))
+  expect(vi.mocked(updateAlert)).toHaveBeenLastCalledWith(1, SENT)
+})
+
+it('sends nothing when the rule cannot be read again, and keeps what was typed', async () => {
+  await retitle()
+  vi.mocked(getAlerts).mockRejectedValueOnce(new Error('server unreachable'))
+  save()
+
+  expect(await screen.findByText('server unreachable')).toBeDefined()
+  expect(vi.mocked(updateAlert)).not.toHaveBeenCalled()
+  expect(screen.getByDisplayValue('errors-burst')).toBeDefined()
+})
+
+it('says so when the rule was deleted meanwhile, and does not create it again', async () => {
+  await retitle()
+  vi.mocked(getAlerts).mockResolvedValueOnce([])
+  vi.mocked(updateAlert).mockRejectedValueOnce(new Error('Alert rule not found'))
+  save()
+
+  expect(await screen.findByText('Alert rule not found')).toBeDefined()
+  expect(vi.mocked(createAlert)).not.toHaveBeenCalled()
+})
+
+// fields that only mean something together are sent together, as they were on screen when one was edited
+const TRIGGER = { condition: 'at-least', thresholdCount: 10, windowMinutes: 5 }
+const OTHER_TRIGGER = { condition: 'at-least', thresholdCount: 40, windowMinutes: 60 } as const
+const WEBHOOK = { webhookUrl: 'https://example.com/hook', payloadFormat: 'generic' }
+const OTHER_WEBHOOK = { webhookUrl: 'https://discord.test/hook', payloadFormat: 'discord' } as const
+it.each<[string, string, string, Partial<AlertRule>, object]>([
+  ['count', 'Threshold count', '100', OTHER_TRIGGER, { ...TRIGGER, thresholdCount: 100 }],
+  ['window', 'Window (minutes)', '15', OTHER_TRIGGER, { ...TRIGGER, windowMinutes: 15 }],
+  ['condition', 'Alert condition', 'silence', OTHER_TRIGGER, { condition: 'silence', thresholdCount: 0, windowMinutes: 5 }],
+  ['payload format', 'Webhook payload format', 'slack', OTHER_WEBHOOK, { ...WEBHOOK, payloadFormat: 'slack' }],
+  ['webhook address', '', 'https://example.com/new', OTHER_WEBHOOK, { ...WEBHOOK, webhookUrl: 'https://example.com/new' }],
+])('does not mix an edited %s with what someone else set beside it', async (_, title, value, theirs, sent) => {
+  renderPage()
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+  // the form for a new rule comes first and has the same fields
+  const field = title ? screen.getAllByTitle(title).at(-1)! : screen.getByDisplayValue(RULE.webhookUrl)
+  fireEvent.change(field, { target: { value } })
+  current = { ...RULE, ...theirs, title: 'renamed' }
+  fireEvent(window, new Event('visibilitychange'))
+  await screen.findByDisplayValue('renamed') // the background read has reached the form
+  save()
+
+  await waitFor(() => expect(vi.mocked(updateAlert)).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(updateAlert)).toHaveBeenCalledWith(1, { ...SENT, title: 'renamed', ...sent })
 })
