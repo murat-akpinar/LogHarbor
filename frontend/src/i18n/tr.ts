@@ -118,6 +118,7 @@ export const tr: Messages = {
     relativeTime: 'Göreceli zaman',
     absoluteTime: 'Mutlak zaman',
     toggleTimestamps: 'Göreceli zaman damgalarını aç/kapat',
+    chartFailed: (reason: string) => `Grafik yüklenemedi. ${reason}`,
     export: 'Dışa aktar',
     newEvents: (count: number) => `${count} yeni olay — devam etmek için tıkla`,
     noEventsMatch: 'Bu filtreyle eşleşen olay yok.',
@@ -716,6 +717,7 @@ export const tr: Messages = {
         'Arşivleri sıkıştırıldıklarından daha erken silmek, her günü diske yazıp aynı geçişte ' +
         'silmek demek. Silme süresini en az sıkıştırma gecikmesi kadar yap.',
     },
+    forecastFailed: (reason: string) => `Depolama tahmini yüklenemedi. ${reason}`,
     forecast: {
       measuring:
         'Büyüme henüz ölçülüyor: saatlik bakım geçişi veritabanı boyutunu kaydediyor, bir ' +

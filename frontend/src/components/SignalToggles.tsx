@@ -1,4 +1,6 @@
 import { useSignals } from '../hooks/useSignals'
+import { useI18n } from '../i18n'
+import { ErrorState, Skeleton } from './ui/States'
 import { visibleLine, visibleText } from '../lib/visibleText'
 
 interface SignalTogglesProps {
@@ -7,11 +9,12 @@ interface SignalTogglesProps {
 }
 
 export function SignalToggles({ activeSignalIds, onToggle }: SignalTogglesProps) {
-  const { data: signals } = useSignals()
+  const { t } = useI18n()
+  const { data: signals, error, isPending, refetch } = useSignals()
 
-  if (!signals || signals.length === 0) {
-    return null
-  }
+  // no chips means no saved signals, so a list that is late or failed has to say so
+  if (isPending) return <Skeleton className="h-6 w-24" />
+  if (!error && !signals?.length) return null
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -20,7 +23,7 @@ export function SignalToggles({ activeSignalIds, onToggle }: SignalTogglesProps)
       <span aria-hidden className="select-none text-fg-subtle">
         |
       </span>
-      {signals.map((signal) => {
+      {signals?.map((signal) => {
         const isActive = activeSignalIds.has(signal.id)
         return (
           <button
@@ -38,6 +41,12 @@ export function SignalToggles({ activeSignalIds, onToggle }: SignalTogglesProps)
           </button>
         )
       })}
+      {error && (
+        <>
+          <span className="text-xs text-fg-subtle">{t.signals.title}</span>
+          <ErrorState className="min-w-0 flex-1" message={error.message} onRetry={() => void refetch()} />
+        </>
+      )}
     </div>
   )
 }

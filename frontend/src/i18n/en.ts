@@ -116,6 +116,7 @@ export const en = {
     relativeTime: 'Relative time',
     absoluteTime: 'Absolute time',
     toggleTimestamps: 'Toggle relative timestamps',
+    chartFailed: (reason: string) => `Could not load the chart. ${reason}`,
     export: 'Export',
     newEvents: (count: number) => `${count} new event${count === 1 ? '' : 's'} — click to resume`,
     noEventsMatch: 'No events match this filter.',
@@ -729,6 +730,7 @@ export const en = {
         'Deleting archives sooner than they are compressed would write each day to disk and ' +
         'delete it on the same pass. Set deletion to at least the compression delay.',
     },
+    forecastFailed: (reason: string) => `Could not load the storage forecast. ${reason}`,
     forecast: {
       measuring:
         'Still measuring growth: the hourly maintenance pass records the database size, and a ' +

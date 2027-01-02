@@ -9,9 +9,16 @@ import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
 import { shouldRetry } from '../api/client'
 import { DashboardPage } from './DashboardPage'
 import { ErrorsPage } from './ErrorsPage'
+import { EventsPage } from './EventsPage'
 import { PerformancePage } from './PerformancePage'
 import { ServicesPage } from './ServicesPage'
+import { SettingsPage } from './SettingsPage'
 import { UsersPage } from './UsersPage'
+
+// SignalR opens its own connection, which the fetch stub below does not reach
+vi.mock('../hooks/useLiveTail', () => ({
+  useLiveTail: () => ({ events: [], pendingCount: 0, status: 'disconnected', error: null, flush: () => {} }),
+}))
 
 const SERVER_DOWN = 'Request failed: 502'
 const TIMED_OUT = /30 seconds/
@@ -31,6 +38,8 @@ beforeEach(() => {
   // the start of a window, so a test knows when the next one comes
   vi.setSystemTime('2027-01-02T10:00:00Z')
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => answer(url, init.signal!))
+  // jsdom has none, and the event list needs one to mount
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   // the real one runs on a clock that fake timers do not move
   vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
     const controller = new AbortController()
@@ -365,4 +374,113 @@ it('keeps the error of a request that was on its way when the window was paused'
 
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(await secondsWithout(isSaid)).toBe(0)
+})
+
+const SIGNAL = { id: 4, title: 'Slow orders', filter: "Service = 'orders'" }
+const SEGMENT = {
+  day: '2026-12-01', filePath: '2026-12-01.br', eventCount: 7, sizeBytes: 100, uncompressedBytes: 900,
+  status: 'cold', hydratedAt: null, lastAccessedAt: null, fileMissing: false,
+}
+const FORECAST = {
+  databaseBytes: 1_000_000, maxDatabaseBytes: 0, sampleCount: 48, observedHours: 48,
+  dailyGrowthBytes: 1_000, daysUntilFull: null, oldestDay: null, status: 'growing',
+}
+
+/** Everything Events and Settings ask for, except that `helper` answers for `path`. */
+const answerAllButPath = (path: string, helper: Answer): Answer => async (url, signal) => {
+  const { pathname } = new URL(url, 'http://localhost')
+  if (pathname === path) return helper(url, signal)
+  if (pathname === '/api/events')
+    return Response.json({ events: [{ ...CALL, message: 'Order shipped' }], hasMore: false, archivedDays: [] })
+  if (pathname === '/api/signals') return Response.json([SIGNAL])
+  if (pathname === '/api/archive/segments') return Response.json([SEGMENT])
+  if (pathname === '/api/archive/forecast') return Response.json(FORECAST)
+  if (pathname === '/api/settings/archive')
+    return Response.json({ compressAfterDays: 7, hydrationKeepDays: 1, retentionDays: 365, maxDatabaseBytes: 0 })
+  if (pathname === '/api/auth/status')
+    return Response.json({ authRequired: true, authenticated: true, username: 'admin', role: 'admin' })
+  if (pathname === '/healthz') return Response.json({ status: 'ok', eventCount: 5, dbSizeBytes: 1, freeDiskBytes: 1 })
+  return Response.json({ buckets: [{ start: CALL.timestamp, counts: { ...NO_COUNTS, Information: 5 } }] })
+}
+
+// No saved signals, no chart, no archived days, no forecast: each is also what a healthy server can show.
+it.each<[string, ComponentType, string, string, () => boolean, string]>([
+  ['the saved signals', EventsPage, '/events', '/api/signals', () => isShown('Slow orders'), SERVER_DOWN],
+  ['the chart', EventsPage, '/events', '/api/stats/histogram', () => screen.queryByLabelText(/5 events/) !== null, `Could not load the chart. ${SERVER_DOWN}`],
+  ['the archived days', SettingsPage, '/settings?tab=storage', '/api/archive/segments', () => isShown(SEGMENT.day), SERVER_DOWN],
+  ['the storage forecast', SettingsPage, '/settings?tab=storage', '/api/archive/forecast', () => isShown(/^Growing/), `Could not load the storage forecast. ${SERVER_DOWN}`],
+])('says that %s could not be read, and reads it on a retry', async (_, Page, entry, path, isRead, reason) => {
+  answer = answerAllButPath(path, refuse)
+  renderPage(Page, entry)
+  await pass(1)
+  expect(isShown('No archived days yet.')).toBe(false)
+  await pass(8) // three retries take seven
+  expect(isShown(reason)).toBe(true)
+  expect(isRead()).toBe(false)
+  expect(isShown('No archived days yet.')).toBe(false)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown(reason) || isLoadingShown()).toBe(true) // a gap here would read as the answer
+
+  answer = answerAllButPath(path, answerAllButPath('', refuse))
+  await pass(12)
+  expect(isRead()).toBe(true)
+  expect(isShown(reason)).toBe(false)
+})
+
+it('keeps filtering by a chosen signal when the list of signals cannot be read again', async () => {
+  const searched: string[] = []
+  const record = (next: Answer): Answer => (url, signal) => {
+    if (url.startsWith('/api/events')) searched.push(new URL(url, 'http://localhost').searchParams.get('filter') ?? '')
+    return next(url, signal)
+  }
+  answer = record(answerAllButPath('', refuse))
+  renderPage(EventsPage, '/events')
+  await pass(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Slow orders' }))
+
+  let refusals = 0
+  answer = record(answerAllButPath('/api/signals', (url, signal) => (refusals++, refuse(url, signal))))
+  searched.length = 0
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(25)
+  expect(refusals).toBe(4)
+  expect(searched.length).toBeGreaterThan(1)
+  expect(searched.filter((filter) => !filter.includes(SIGNAL.filter))).toEqual([])
+  expect(isShown('Slow orders')).toBe(true)
+})
+
+// What is on screen stays, but a day that was just extracted would otherwise still read as archived.
+it.each<[string, ComponentType, string, string, string, string]>([
+  ['saved signals', EventsPage, '/events', '/api/signals', 'Slow orders', SERVER_DOWN],
+  ['archived days', SettingsPage, '/settings?tab=storage', '/api/archive/segments', SEGMENT.day, SERVER_DOWN],
+  ['storage forecast', SettingsPage, '/settings?tab=storage', '/api/archive/forecast', 'Growing 1,000 B/day over the last 2 days.', `Could not load the storage forecast. ${SERVER_DOWN}`],
+])('keeps the %s and says that they could not be read again', async (_, Page, entry, path, shown, reason) => {
+  answer = answerAllButPath('', refuse)
+  renderPage(Page, entry)
+  await pass(2)
+  expect(isShown(shown)).toBe(true)
+  expect(isShown(reason)).toBe(false)
+
+  answer = answerAllButPath(path, refuse)
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(9)
+  expect(isShown(reason)).toBe(true)
+  expect(isShown(shown)).toBe(true)
+})
+
+it('offers one retry for the events and their chart when both failed', async () => {
+  answer = async (url, signal) => (/^\/api\/(events|stats)/.test(url) ? refuse : answerAllButPath('', refuse))(url, signal)
+  renderPage(EventsPage, '/events')
+  await pass(2)
+  fireEvent.click(screen.getByRole('button', { name: /live/i })) // a window that stands still does not ask again
+  await pass(9)
+  expect(screen.getAllByText(new RegExp(SERVER_DOWN))).toHaveLength(1)
+
+  answer = answerAllButPath('', refuse)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(2)
+  expect(isShown(new RegExp(SERVER_DOWN))).toBe(false)
+  expect(screen.queryByLabelText(/5 events/)).not.toBeNull()
 })

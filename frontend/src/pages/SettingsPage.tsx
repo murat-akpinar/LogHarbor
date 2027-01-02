@@ -222,8 +222,10 @@ function ArchiveCard() {
   const isAdmin = useIsAdmin()
   const queryClient = useQueryClient()
   const { data: settings, error } = useQuery({ queryKey: ARCHIVE_SETTINGS_KEY, queryFn: getArchiveSettings })
-  const { data: segments } = useQuery({ queryKey: ARCHIVE_SEGMENTS_KEY, queryFn: getArchiveSegments })
-  const { data: forecast } = useQuery({ queryKey: STORAGE_FORECAST_KEY, queryFn: getStorageForecast })
+  const segmentList = useQuery({ queryKey: ARCHIVE_SEGMENTS_KEY, queryFn: getArchiveSegments })
+  const storageForecast = useQuery({ queryKey: STORAGE_FORECAST_KEY, queryFn: getStorageForecast })
+  const segments = segmentList.data
+  const forecast = storageForecast.data
   const [form, setForm] = useState<ArchiveFormState | null>(null)
 
   // the form is editable state seeded from the server value once it arrives
@@ -314,6 +316,13 @@ function ArchiveCard() {
             {timeline.text}
           </p>
         )}
+        {storageForecast.isPending && <Skeleton className="h-4 w-3/5" />}
+        {storageForecast.error && (
+          <ErrorState
+            message={t.settings.forecastFailed(storageForecast.error.message)}
+            onRetry={() => void storageForecast.refetch()}
+          />
+        )}
         {trend && (
           <p className={`text-xs ${trend.warning ? 'text-level-warning' : 'text-fg-muted'}`}>
             {trend.text}
@@ -346,7 +355,11 @@ function ArchiveCard() {
       </dl>
 
       <div className="border-t border-border pt-3">
-        <ArchiveSegments segments={segments ?? []} canExtract={isAdmin} />
+        {segments && <ArchiveSegments segments={segments} canExtract={isAdmin} />}
+        {segmentList.isPending && <Skeleton className="h-5 w-2/5" />}
+        {segmentList.error && (
+          <ErrorState message={segmentList.error.message} onRetry={() => void segmentList.refetch()} />
+        )}
       </div>
     </div>
   )

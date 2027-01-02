@@ -30,6 +30,11 @@ vi.mock('../api/settings', () => ({
   // the onboarding panel asks the server how many events it holds in total; zero is a first run
   getHealth: vi.fn(async () => ({ status: 'ok', eventCount: 0, dbSizeBytes: 0, freeDiskBytes: 0 })),
 }))
+// a plain function, so that resetAllMocks leaves it: unanswered, the chart puts an error on the page
+vi.mock('../api/stats', async (original) => ({
+  ...(await original<typeof import('../api/stats')>()),
+  getHistogram: async () => ({ buckets: [] }),
+}))
 let signals: { id: number; title: string; filter: string }[] = []
 vi.mock('../hooks/useSignals', () => ({
   useSignals: () => ({ data: signals }),

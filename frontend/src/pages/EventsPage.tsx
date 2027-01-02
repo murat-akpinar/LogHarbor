@@ -210,6 +210,9 @@ function EventsView() {
   // an empty plot is a 160px hole that teaches nothing; the page keeps its full height instead
   const hasChart = chartBuckets.some((bucket) => sumLevels(bucket.counts) > 0)
 
+  // one reason and one retry when neither the events nor their chart came
+  const isSearchDown = search.error !== null && events.length === 0
+
   // every page of one range reports the same cold days, so the first page is enough
   const archivedDays = search.data?.pages[0]?.archivedDays ?? []
 
@@ -342,7 +345,14 @@ function EventsView() {
       {/* The level chips directly above are already the chart's colour key, so it carries no
           legend of its own. Clicking a bar narrows the range to it, dragging across bars zooms
           — the same two gestures the dashboard's timeline answers to. */}
-      {hasChart && (
+      {chart.error && !isSearchDown && (
+        <ErrorState
+          className="mx-3 mt-3 shrink-0"
+          message={t.events.chartFailed(chart.error.message)}
+          onRetry={() => void chart.refetch()}
+        />
+      )}
+      {!chart.error && hasChart && (
         <div className="shrink-0 px-3 pt-3">
           <Panel className={`p-4 ${chart.isFetching ? 'opacity-60 transition-opacity' : ''}`}>
             <Histogram
@@ -357,7 +367,14 @@ function EventsView() {
       )}
 
       {search.error && (
-        <p className="shrink-0 bg-level-error/10 p-2 text-sm text-level-error">{search.error.message}</p>
+        <ErrorState
+          className="mx-3 mt-3 shrink-0"
+          message={search.error.message}
+          onRetry={() => {
+            void search.refetch()
+            if (chart.error) void chart.refetch()
+          }}
+        />
       )}
       {tail.error && <p className="shrink-0 bg-level-error/10 p-2 text-sm text-level-error">{tail.error}</p>}
 
