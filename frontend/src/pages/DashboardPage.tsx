@@ -136,8 +136,9 @@ export function DashboardPage() {
     new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 }).format(value)
 
   // what has no place of its own to fail in; the alarm deck and the strips show nothing when all
-  // is well, so their silence has to be explained as much as a missing number
-  const queryError = [summary, histogram, latency, alerts, findings, rejections, ingestionLag]
+  // is well, and a tile no change when there is nothing to compare with, so their silence has to be
+  // explained as much as a missing number
+  const queryError = [summary, previousSummary, histogram, latency, alerts, findings, rejections, ingestionLag]
     .find((query) => query.error)?.error
 
   function goToEvents(from: string, to: string) {

@@ -47,6 +47,9 @@ function ExceptionsTable() {
         <p className="mb-3 px-2 pt-1 text-xl font-semibold text-fg">{t.exceptions.headline(total)}</p>
       )}
       <Panel className="overflow-x-auto">
+      {!exceptions.error && rows.length > 0 && baseline.error && !baseline.data && (
+        <ErrorState className="m-3" message={t.analysis.newNotChecked(baseline.error.message)} onRetry={() => baseline.refetch()} />
+      )}
       {exceptions.error ? (
         <ErrorState className="m-3" message={exceptions.error.message} onRetry={() => exceptions.refetch()} />
       ) : (

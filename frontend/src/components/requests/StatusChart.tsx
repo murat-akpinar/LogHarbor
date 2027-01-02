@@ -222,7 +222,14 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
         <p className="mt-3 text-sm text-fg-muted">{t.requests.noStatus}</p>
       )}
 
-      {codeChips.length > 0 && (
+      {/* a failed chart says so above, and its retry asks for the codes too */}
+      {codes.error && !failure && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
+          <span className="mr-0.5 text-xs text-fg-subtle">{t.requests.byCode}</span>
+          <ErrorState className="min-w-0 flex-1" message={codes.error.message} onRetry={() => void codes.refetch()} />
+        </div>
+      )}
+      {!codes.error && codeChips.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
           <span className="mr-0.5 text-xs text-fg-subtle">{t.requests.byCode}</span>
           {codeChips.map(({ code: value, count }) => (

@@ -20,12 +20,12 @@ interface UseEventSearchParams {
 export function useEventSearch({ filter, from, to, chosen, pollWhenEmpty = false }: UseEventSearchParams) {
   // a new object for each filter and each pick, so what was asked before is told apart
   const search = useMemo(() => ({ filter, chosen }), [filter, chosen])
-  const { failure, watch } = useStandingError(search)
+  const { failure, watch } = useStandingError(search, JSON.stringify([filter, from, to]))
 
   const query = useInfiniteQuery({
     queryKey: ['events', filter, from, to],
     queryFn: ({ pageParam }) =>
-      watch(`${from} ${to}`, () => getEvents({ filter, from, to, count: PAGE_SIZE, afterId: pageParam })),
+      watch(() => getEvents({ filter, from, to, count: PAGE_SIZE, afterId: pageParam })),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.events.at(-1)?.id : undefined),
     refetchInterval: pollWhenEmpty

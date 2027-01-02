@@ -48,6 +48,9 @@ export function TopErrorsTable() {
   return (
     <SectionBlock icon="exceptions" title={t.analysis.topErrors} meta={errors.data && !errors.error ? errors.data.errors.length.toLocaleString(lang) : '—'}>
       <Panel className="overflow-x-auto">
+        {!errors.error && (errors.data?.errors.length ?? 0) > 0 && baseline.error && !baseline.data && (
+          <ErrorState className="m-3" message={t.analysis.newNotChecked(baseline.error.message)} onRetry={() => baseline.refetch()} />
+        )}
         {errors.error ? (
           <ErrorState className="m-3" message={errors.error.message} onRetry={() => errors.refetch()} />
         ) : (

@@ -775,7 +775,8 @@ a template group (lib/operations.ts).
 
 Top errors table: /api/stats/top-errors grouped by (message template, level);
   a "new" badge marks groups that never occurred before the selected range
-  (checked against a baseline top-errors query ending at the range start);
+  (checked against a baseline top-errors query ending at the range start); when that query
+  fails, a line above the rows says it could not be checked, in both tables of the page;
   each row shows a 24-bucket sparkline (/api/stats/histogram filtered to the
   row's template + level, colored by level). Row click: navigates to Events with
   the same template + level (errorGroupFilter in lib/filter.ts) and the range as from/to; EventsPage reads the ?filter=
@@ -818,8 +819,9 @@ Read-only for viewers (list only; the create form and edit/delete buttons are ad
 A request that failed is never drawn as an empty answer: "No errors" and 0.0% are claims about the
 logs. Dashboard panels take the query behind them (PulsePanel `query`) and show its error with a
 retry, or a skeleton until the first answer; tiles without an answer show a dash. What shows
-nothing when all is well (alarm deck, findings, rejections, lag) reports its failure in the banner
-on top. A failed sign-out is an alert(), since its button has no room for a message.
+nothing when all is well (alarm deck, findings, rejections, lag), and the previous period behind the
+tiles' change, report their failure in the banner on top. The status codes of the Requests tab say it
+in the row of their chips. A failed sign-out is an alert(), since its button has no room for a message.
 
 The reason shown is the server's or a proxy's own text. It is cleaned of control and direction
 characters and cut to 1000 (visibleReason in lib/visibleText.ts) where it enters: api/client.ts for

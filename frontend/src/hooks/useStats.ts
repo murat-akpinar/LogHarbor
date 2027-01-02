@@ -28,19 +28,21 @@ function useStatsQuery<T>(
   const asked = JSON.stringify({ ...params, from: undefined, to: undefined })
   // a new object for each question and each pick, so what was asked before is told apart
   const search = useMemo(() => ({ asked, chosen }), [asked, chosen])
-  const { failure, watch } = useStandingError(search)
   const window = JSON.stringify(params)
+  const { failure, watch } = useStandingError(search, window)
 
   const query = useQuery({
     queryKey: ['stats', name, params],
-    queryFn: () => watch(window, request),
+    queryFn: () => watch(request),
     placeholderData: keepPreviousData,
     ...options,
   })
 
   const isWaiting = query.isPending || query.isPlaceholderData
-  // in the window that failed first a retry may still make it good, and the numbers stay until then
-  if (!isWaiting || !failure || failure.window === window) return query
+  // in the window that failed first a retry may still make it good, and the numbers stay until then;
+  // once it has given up, asking it again is no reason to put them back
+  const mayStillAnswer = failure?.window === window && query.errorUpdateCount === 0
+  if (!isWaiting || !failure || mayStillAnswer) return query
   return { ...query, data: undefined, error: failure.error, isPending: false, isLoading: false, isPlaceholderData: false }
 }
 

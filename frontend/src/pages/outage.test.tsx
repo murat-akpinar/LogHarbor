@@ -271,3 +271,98 @@ it.each([
   expect(isShown(SERVER_DOWN)).toBe(false)
   expect(isLoadingShown()).toBe(true)
 })
+
+const NO_COUNTS = { Verbose: 0, Debug: 0, Information: 0, Warning: 0, Error: 0, Fatal: 0 }
+const SEEN = { count: 3, firstSeen: CALL.timestamp, lastSeen: CALL.timestamp }
+
+/** Everything a stats page asks for, except that `helper` answers the requests `isHelper` picks. */
+const answerAllBut = (isHelper: (url: URL) => boolean, helper: Answer): Answer => async (path, signal) => {
+  const url = new URL(path, 'http://localhost')
+  if (isHelper(url)) return helper(path, signal)
+  if (url.pathname === '/api/alerts') return Response.json([])
+  const isBaseline = url.searchParams.get('from')?.startsWith('2000')
+  return Response.json({
+    total: 200, byLevel: { ...NO_COUNTS, Information: 180, Error: 20 },
+    buckets: [{ start: CALL.timestamp, counts: { ...NO_COUNTS, Information: 5 }, avgMs: 1, p95Ms: 2 }],
+    errors: isBaseline ? [] : [{ template: 'Order failed', level: 'Error', ...SEEN }],
+    exceptions: isBaseline ? [] : [{ type: 'Boom', ...SEEN }],
+    values: [{ value: '502', count: 4 }],
+    avgMs: 1, p95Ms: 2, sampled: 5,
+    lateAfterSeconds: 60,
+    lag: { total: 0, lateCount: 0, skewedCount: 0, p50Seconds: 0, p95Seconds: 0, maxSeconds: 0, worstTimestamp: null, worstIngestedAt: null },
+    findings: [], rejections: [], totalRequests: 0, services: [], operations: [], users: [], cells: [],
+    timedOperationCount: 0, comparableOperationCount: 0, baselineFrom: CALL.timestamp,
+  })
+}
+const answerHalf: Answer = async () => Response.json({ total: 100, byLevel: { ...NO_COUNTS, Information: 90, Error: 10 } })
+const answerWithCode: Answer = async () => Response.json({ values: [{ value: '502', count: 4 }] })
+const answerNothingBefore: Answer = async () => Response.json({ errors: [], exceptions: [] })
+
+const isBaselineOf = (name: string) => (url: URL) =>
+  url.pathname.endsWith(name) && url.searchParams.get('from')!.startsWith('2000')
+const isPreviousSummary = (url: URL) =>
+  url.pathname.endsWith('/summary') && Date.parse(url.searchParams.get('to')!) < Date.now() - 5 * 60_000
+
+// Each of these leaves a gap that is also an answer: no codes, nothing new, no change.
+it.each<[string, ComponentType, string, (url: URL) => boolean, Answer, string, string]>([
+  ['the status codes', PerformancePage, '/performance', (url) => url.pathname.endsWith('/property-values'), answerWithCode, '502', SERVER_DOWN],
+  ['which errors are new', ErrorsPage, '/errors', isBaselineOf('/top-errors'), answerNothingBefore, 'new', `Could not check which ones are new. ${SERVER_DOWN}`],
+  ['which exceptions are new', ErrorsPage, '/errors', isBaselineOf('/top-exceptions'), answerNothingBefore, 'new', `Could not check which ones are new. ${SERVER_DOWN}`],
+  ['the previous period', DashboardPage, '/', isPreviousSummary, answerHalf, 'vs previous period', SERVER_DOWN],
+])('says that %s could not be read, until an answer comes', async (_, Page, entry, isHelper, helper, mark, reason) => {
+  answer = answerAllBut(isHelper, helper)
+  renderPage(Page, entry)
+  await pass(5)
+  const marks = screen.getAllByText(mark).length
+  expect(isShown(reason)).toBe(false)
+
+  answer = answerAllBut(isHelper, refuse)
+  await pass(14) // the window moves after five, and its retries take seven
+  expect(await secondsWithout(() => isShown(reason) && screen.queryAllByText(mark).length < marks)).toBe(0)
+
+  answer = answerAllBut(isHelper, helper)
+  await pass(11)
+  expect(screen.getAllByText(mark)).toHaveLength(marks)
+  expect(isShown(reason)).toBe(false)
+})
+
+// A window that stands still is asked again in place, and the numbers of the one before it must not fill in.
+it('keeps the error through a retry of a window that does not roll', async () => {
+  const isHelper = isBaselineOf('/top-errors')
+  answer = answerAllBut(isHelper, answerNothingBefore)
+  vi.setSystemTime('2027-01-02T10:00:05Z') // mid-window, so that pausing at :11 holds the next one
+  renderPage(ErrorsPage, '/errors')
+  await pass(6)
+  expect(screen.getAllByText('new')).toHaveLength(2) // one error, one exception
+
+  answer = answerAllBut(isHelper, refuse)
+  fireEvent.click(screen.getByRole('button', { name: /live/i }))
+  await pass(9) // three retries take seven
+  const isSaid = () => isShown(/^Could not check/) && screen.getAllByText('new').length === 1
+  expect(isSaid()).toBe(true)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await secondsWithout(isSaid)).toBe(0)
+
+  answer = answerAllBut(isHelper, answerNothingBefore)
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await pass(1)
+  expect(isShown(/^Could not check/)).toBe(false)
+  expect(screen.getAllByText('new')).toHaveLength(2)
+})
+
+it('keeps the error of a request that was on its way when the window was paused', async () => {
+  const isHelper = isBaselineOf('/top-errors')
+  answer = answerAllBut(isHelper, answerNothingBefore)
+  renderPage(ErrorsPage, '/errors')
+  await pass(9)
+  answer = answerAllBut(isHelper, neverAnswer)
+  await pass(2) // the window at 10 s asks, and pausing holds that same window
+  fireEvent.click(screen.getByRole('button', { name: /live/i }))
+  await pass(31)
+  const isSaid = () => isShown(/^Could not check/) && screen.getAllByText('new').length === 1
+  expect(isSaid()).toBe(true)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await secondsWithout(isSaid)).toBe(0)
+})
