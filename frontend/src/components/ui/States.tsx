@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from './Button'
 import { PageIcon } from '../icons'
@@ -111,5 +112,37 @@ export function TableSkeletonBody({ columns, rows = 6 }: { columns: number; rows
         </tr>
       ))}
     </tbody>
+  )
+}
+
+/**
+ * Keeps the height of the last answer while the next one is on its way, so what is below does not
+ * jump and come back. Only the height is kept: the children are the placeholder by then, or nothing
+ * for a section that may not come back, and a bar stands in for it. The first load has nothing to hold.
+ */
+export function HeldSpace({
+  isWaiting,
+  className = '',
+  children,
+}: {
+  isWaiting: boolean
+  className?: string
+  children?: ReactNode
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const held = useRef<number | undefined>(undefined)
+  // the last answer is still in the page during the first render that waits for the next
+  if (isWaiting) held.current ??= box.current?.getBoundingClientRect().height
+  else held.current = undefined
+  const height = held.current || undefined
+  return (
+    // flow-root keeps the children's margins inside, where they are measured
+    <div
+      ref={box}
+      className={`flow-root empty:hidden ${className}`}
+      style={height ? { height, overflowY: 'clip' } : undefined}
+    >
+      {children || (height && <Skeleton className="h-full" />)}
+    </div>
   )
 }

@@ -14,7 +14,7 @@ import { Card } from '../ui/Card'
 import { Panel } from '../ui/Panel'
 import { PillLink } from '../ui/PillLink'
 import { SeriesChip } from '../ui/SeriesChip'
-import { ErrorState, Skeleton } from '../ui/States'
+import { ErrorState, HeldSpace, Skeleton } from '../ui/States'
 import { TrendLine } from '../Sparkline'
 import { TimeAxis } from '../TimeAxis'
 
@@ -56,13 +56,16 @@ interface LaneProps {
   /** The lane's colour key, which is also its readout. */
   chips: ReactNode
   action?: ReactNode
+  isWaiting: boolean
   children: ReactNode
 }
 
 /** One row of the timeline: what it measures, its series, and the plot itself. */
-function Lane({ label, chips, action, children }: LaneProps) {
+function Lane({ label, chips, action, isWaiting, children }: LaneProps) {
   return (
     <div className="mt-4 first:mt-0">
+      {/* chips without their numbers are narrower, and may need a line less */}
+      <HeldSpace isWaiting={isWaiting}>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h3 className="flex min-w-0 items-center gap-2 text-[0.625rem] font-semibold tracking-[0.12em] text-fg-muted uppercase">
           <span className="truncate">{label}</span>
@@ -70,7 +73,8 @@ function Lane({ label, chips, action, children }: LaneProps) {
         </h3>
         <div className="flex flex-wrap items-center gap-1.5">{chips}</div>
       </div>
-      {children}
+      </HeldSpace>
+      <HeldSpace isWaiting={isWaiting}>{children}</HeldSpace>
     </div>
   )
 }
@@ -328,6 +332,7 @@ export function ActivityTimeline({
       <div className="relative">
         <Lane
           label={t.nav.events}
+          isWaiting={!volume && !volumeFailed}
           chips={volumeSeries.map(({ key, label, color, total }) => (
             <SeriesChip
               key={key}
@@ -400,6 +405,7 @@ export function ActivityTimeline({
 
         <Lane
           label={t.dashboard.duration}
+          isWaiting={!latency && !latencyFailed}
           chips={durationSeries.map(({ key, label, color, ms }) => (
             <SeriesChip
               key={key}
@@ -437,6 +443,7 @@ export function ActivityTimeline({
 
         <Lane
           label={t.requests.title}
+          isWaiting={isStatusWaiting && !statusError}
           action={<PillLink to={statusClass ? `/performance?status=${statusClass}` : '/performance'}>{t.dashboard.viewAll}</PillLink>}
           chips={statusSeries.map(({ key, label, color, data, dimmed, isAnswered }) => (
             <SeriesChip
@@ -506,7 +513,7 @@ export function ActivityTimeline({
         {/* One axis for three lanes. It was the window's two ends until 2026-07-31, on the
             argument that a reader can place a bar between them; at 120 columns over an
             arbitrary window that is arithmetic nobody should be doing, so it ticks now. */}
-        {columns > 0 && <TimeAxis from={starts[0]} to={to} className="mt-2" />}
+        {(columns > 0 || (!volume && !volumeFailed)) && <TimeAxis from={starts[0] ?? from} to={to} className="mt-2" />}
       </div>
     </Panel>
   )

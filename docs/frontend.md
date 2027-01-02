@@ -424,6 +424,9 @@ EmptyState   title, optional description, optional page icon and action slot,
 TableSkeletonBody / Skeleton
              the shape of what is coming. The table keeps its header and swaps its
              whole <tbody>, so nothing jumps when rows land.
+HeldSpace    keeps the height of the last answer while the next is on its way, so what is below
+             does not jump and come back after another range, status code or box. It keeps the
+             height only, never the old numbers. Used on Dashboard, the Requests tab and Traffic.
 
 The skeleton is the one that fixes a real defect rather than tidying: a pending
 table and an empty table were both nothing at all, and React Query holds "pending"
@@ -433,7 +436,7 @@ because test/perf-check counts how many elements animate at once.
 
 A number nobody has given yet is not 0. Until the first answer, and after a failure, a
 section's count and a tile read "—", a chart's chips carry no number, a tile compares
-nothing with the previous window, and a chart holds a skeleton as tall as its plot. What is
+nothing with the previous window, and a chart holds a skeleton as tall as its plot, over its time axis. What is
 silent when there is nothing to say shows that it is still asked for: a bar in the place of a
 tile's change and of the status codes, "Checking which ones are new…" in the header of both
 tables on Errors. The

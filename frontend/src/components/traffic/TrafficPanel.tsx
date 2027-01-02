@@ -11,7 +11,7 @@ import { useI18n } from '../../i18n'
 import { StatTile } from '../StatTile'
 import { SectionBlock } from '../ui/SectionBlock'
 import { Select } from '../ui/Select'
-import { EmptyState, ErrorState, Skeleton } from '../ui/States'
+import { EmptyState, ErrorState, HeldSpace, Skeleton } from '../ui/States'
 import { RecentRequests } from './RecentRequests'
 import { MapLegend } from './MapLegend'
 import { TrafficMap } from './TrafficMap'
@@ -143,7 +143,7 @@ function Pictures({ traffic, arrived, chosen, isPending, onChoose }: ChoiceProps
 
   return (
     <>
-      {isPending ? <Skeleton className="h-28" /> : <Figures traffic={traffic} />}
+      <HeldSpace isWaiting={isPending}>{!isPending && <Figures traffic={traffic} />}</HeldSpace>
       <SectionBlock title={t.traffic.map} index={1}>
         {traffic.mapTooLarge ? (
           <EmptyState title={t.traffic.mapTooLarge} />
@@ -163,11 +163,9 @@ function Pictures({ traffic, arrived, chosen, isPending, onChoose }: ChoiceProps
         )}
       </SectionBlock>
       <SectionBlock title={t.traffic.recent} index={2}>
-        {isPending ? (
-          <Skeleton className="h-64" />
-        ) : (
-          <RecentRequests requests={traffic.recent} arrived={arrived} colorOf={colorOf} />
-        )}
+        <HeldSpace isWaiting={isPending}>
+          {!isPending && <RecentRequests requests={traffic.recent} arrived={arrived} colorOf={colorOf} />}
+        </HeldSpace>
       </SectionBlock>
     </>
   )

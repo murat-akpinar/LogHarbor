@@ -4,7 +4,7 @@ import { useLiveRange } from '../../hooks/useLiveRange'
 import { Sparkline } from '../Sparkline'
 import { SectionBlock } from '../ui/SectionBlock'
 import { Panel } from '../ui/Panel'
-import { ErrorState, TableSkeletonBody } from '../ui/States'
+import { ErrorState, HeldSpace, TableSkeletonBody } from '../ui/States'
 import { formatSpan } from '../../lib/dates'
 import { formatDuration, formatFactor } from '../../lib/duration'
 import { quote } from '../../lib/filter'
@@ -35,6 +35,7 @@ export function SlowerThanUsual() {
       meta={slow.data && !slow.error ? slow.data.operations.length.toLocaleString(lang) : '—'}
     >
       <Panel className="overflow-x-auto">
+        <HeldSpace isWaiting={slow.isPending}>
         {slow.error ? (
           <ErrorState className="m-3" message={slow.error.message} onRetry={() => slow.refetch()} />
         ) : (
@@ -113,6 +114,7 @@ export function SlowerThanUsual() {
             )}
           </p>
         )}
+        </HeldSpace>
       </Panel>
     </SectionBlock>
   )

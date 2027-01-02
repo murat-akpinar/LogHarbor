@@ -22,7 +22,7 @@ import { IngestionLagStrip } from '../components/dashboard/IngestionLagStrip'
 import { IngestRejectionBanner } from '../components/dashboard/IngestRejectionBanner'
 import { SectionBlock } from '../components/ui/SectionBlock'
 import { Panel } from '../components/ui/Panel'
-import { ErrorState, Skeleton } from '../components/ui/States'
+import { ErrorState, HeldSpace, Skeleton } from '../components/ui/States'
 import { StatTile } from '../components/StatTile'
 import { HelpLines } from '../components/ui/Tooltip'
 import { formatDuration, formatPercent } from '../lib/duration'
@@ -181,10 +181,13 @@ export function DashboardPage() {
         }`}
       >
       {/* Inside the dimmed block on purpose: while a real alarm is up, a guess is context too. */}
+      <HeldSpace isWaiting={findings.isPending}>
       {(findings.data?.findings.length ?? 0) > 0 && (
         <FindingsBand findings={findings.data!.findings} from={range.from} to={range.to} />
       )}
+      </HeldSpace>
 
+      <HeldSpace isWaiting={summary.isPending}>
       {summary.data && total === 0 && (
         <Card className="p-6 text-center">
           <p className="text-sm text-fg-muted">{t.dashboard.noEventsYet}</p>
@@ -193,6 +196,7 @@ export function DashboardPage() {
           </Link>
         </Card>
       )}
+      </HeldSpace>
 
       {/* Events the server refused: not in any chart below, because they were never stored */}
       {rejections.data && (
@@ -300,11 +304,9 @@ export function DashboardPage() {
         index={1}
       >
         {/* sits above the timeline on purpose: it says whether to trust its x-axis */}
-        {ingestionLag.data && (
-          <div className="mb-3">
-            <IngestionLagStrip lag={ingestionLag.data.lag} />
-          </div>
-        )}
+        <HeldSpace isWaiting={ingestionLag.isPending} className="mb-3">
+          {ingestionLag.data && <IngestionLagStrip lag={ingestionLag.data.lag} />}
+        </HeldSpace>
         <ActivityTimeline
           buckets={histogram.data?.buckets}
           volumeFailed={histogram.error !== null && !histogram.data}

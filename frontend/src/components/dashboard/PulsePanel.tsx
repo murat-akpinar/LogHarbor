@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Panel } from '../ui/Panel'
 import { PillLink } from '../ui/PillLink'
-import { ErrorState, Skeleton } from '../ui/States'
+import { ErrorState, HeldSpace, Skeleton } from '../ui/States'
 import { useI18n } from '../../i18n'
 
 /** The request behind a panel: without an answer there is nothing to call empty. */
@@ -35,6 +35,7 @@ export function PulsePanel({ query, title, to, isEmpty, emptyText, lead, cards =
         <h3 className="truncate text-xs font-semibold tracking-[0.12em] text-fg-subtle uppercase">{title}</h3>
         <PillLink to={to}>{t.dashboard.viewAll}</PillLink>
       </div>
+      <HeldSpace isWaiting={query !== undefined && query.data === undefined && !query.error}>
       {query && query.data === undefined ? (
         query.error ? (
           <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
@@ -49,6 +50,7 @@ export function PulsePanel({ query, title, to, isEmpty, emptyText, lead, cards =
           <ul className={cards ? 'space-y-1.5' : '-mx-2 divide-y divide-border/60'}>{children}</ul>
         </>
       )}
+      </HeldSpace>
     </Panel>
   )
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useHistogram, usePropertyValues } from '../../hooks/useStats'
 import { Card } from '../ui/Card'
 import { SeriesChip } from '../ui/SeriesChip'
-import { ErrorState, Skeleton } from '../ui/States'
+import { ErrorState, HeldSpace, Skeleton } from '../ui/States'
 import { LEVELS } from '../../lib/levels'
 import { STATUS_COLOR, STATUS_FILTERS, STATUS_PROPERTY, STATUS_SERIES, statusClassOf, statusFilter } from '../../lib/status'
 import type { StatusSelection } from '../../lib/status'
@@ -128,6 +128,8 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
 
   return (
     <div>
+      {/* chips without their numbers are narrower, and may need a line less */}
+      <HeldSpace isWaiting={isWaiting && !failure}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         {title === null ? (
           // The section header above already names this chart, so the chips are the whole of its
@@ -149,7 +151,9 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
           </>
         )}
       </div>
+      </HeldSpace>
 
+      <HeldSpace isWaiting={isWaiting && !failure}>
       {failure ? (
         <ErrorState
           className="mt-3"
@@ -160,9 +164,12 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
           }}
         />
       ) : isWaiting ? (
-        <div className="mt-3" style={{ height: PLOT_HEIGHT_PX }}>
-          <Skeleton className="h-full w-full" />
-        </div>
+        <>
+          <div className="mt-3" style={{ height: PLOT_HEIGHT_PX }}>
+            <Skeleton className="h-full w-full" />
+          </div>
+          <TimeAxis from={from} to={to} className="mt-1.5" />
+        </>
       ) : grandTotal > 0 ? (
         <>
           <div className="mt-3">
@@ -221,7 +228,9 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
       ) : (
         <p className="mt-3 text-sm text-fg-muted">{t.requests.noStatus}</p>
       )}
+      </HeldSpace>
 
+      <HeldSpace isWaiting={codes.isPending && !failure}>
       {codes.isPending && !failure && (
         <div className="mt-3 border-t border-border pt-3">
           <Skeleton className="h-[26px] w-64 max-w-full" />
@@ -251,6 +260,7 @@ export function StatusChart({ from, to, selected, onSelect, title, action }: Sta
           ))}
         </div>
       )}
+      </HeldSpace>
     </div>
   )
 }

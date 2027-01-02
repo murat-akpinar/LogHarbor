@@ -2,11 +2,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { LanguageProvider } from '../../i18n'
-import { EmptyState, ErrorState, TableSkeletonBody } from './States'
+import { EmptyState, ErrorState, HeldSpace, TableSkeletonBody } from './States'
 
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.restoreAllMocks()
 })
 
 function renderInEnglish(node: React.ReactNode) {
@@ -48,4 +49,46 @@ it('draws the skeleton in the shape of the table it stands in', () => {
   expect(document.querySelectorAll('[data-skeleton] td')).toHaveLength(12)
   // one animated element per table, not one per cell: test/perf-check counts these
   expect(document.querySelectorAll('.animate-pulse')).toHaveLength(1)
+})
+
+// jsdom lays nothing out, so the height is given
+function withHeight(height: number) {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height } as DOMRect)
+}
+const space = (isWaiting: boolean, children?: React.ReactNode) => (
+  <HeldSpace isWaiting={isWaiting}>{children}</HeldSpace>
+)
+
+it('keeps the space of the last answer until the next one is there', () => {
+  withHeight(240)
+  const { container, rerender } = render(space(false, 'three rows'))
+  const held = container.firstElementChild as HTMLElement
+  expect(held.style.height).toBe('')
+
+  rerender(space(true, 'loading'))
+  expect(held.style.height).toBe('240px')
+  expect(held.textContent).toBe('loading')
+
+  withHeight(90) // another change while waiting still stands for the same answer
+  rerender(space(true, 'loading'))
+  expect(held.style.height).toBe('240px')
+
+  rerender(space(false, 'one row'))
+  expect(held.style.height).toBe('')
+  rerender(space(true, 'loading'))
+  expect(held.style.height).toBe('90px')
+})
+
+it('puts a placeholder where a section that may not come back was, and none where there was none', () => {
+  withHeight(150)
+  const { container, rerender } = render(space(false, 'findings'))
+  rerender(space(true))
+  expect(container.querySelector('[data-skeleton]')).not.toBeNull()
+  expect(container.textContent).toBe('')
+  cleanup()
+
+  withHeight(0)
+  const first = render(space(true))
+  first.rerender(space(true))
+  expect(first.container.querySelector('[data-skeleton]')).toBeNull()
 })

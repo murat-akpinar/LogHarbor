@@ -577,6 +577,7 @@ it('does not show one status code as another', async () => {
   fireEvent.click(screen.getByRole('button', { name: /^500/ }))
   await pass(1)
   expect(isLoadingShown()).toBe(true)
+  expect(screen.queryByTestId('time-axis')).not.toBeNull() // or the routes below jump
 })
 
 it('shows that the status codes of another range are on their way', async () => {

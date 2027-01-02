@@ -29,7 +29,8 @@ interface StatTileProps {
   value: string
   icon?: PageIconName
   plate?: keyof typeof PLATE_CLASS
-  /** The figure's shape over the same window, drawn as a line. Omitted when it has none. */
+  /** The figure's shape over the same window, drawn as a line. Omitted when it has none; empty while
+   *  it is not known, which keeps its place. */
   trend?: number[]
   trendColor?: string
   /** Percent change against the previous window of equal length. */
@@ -87,7 +88,7 @@ export function StatTile({
 
   return (
     <Card
-      className={`animate-rise group relative overflow-hidden px-4 pt-3 ${hasTrend ? TREND_CLEARANCE : 'pb-4'}`}
+      className={`animate-rise group relative overflow-hidden px-4 pt-3 ${trend ? TREND_CLEARANCE : 'pb-4'}`}
       style={{ '--delay': `${index * 26}ms` } as CSSProperties}
     >
       {/* drawn even for a figure that has no shape, so a tile without one still belongs to the
@@ -123,9 +124,17 @@ export function StatTile({
         )}
       </p>
 
-      <div className="relative mt-2 flex flex-wrap items-baseline justify-between gap-x-3">
-        <p className="tabular text-2xl font-semibold text-fg">{value}</p>
-        {isDeltaPending ? <Skeleton className="h-3 w-24" /> : <Delta value={delta} upIsBad={upIsBad} />}
+      {/* the tile's width decides whether the change gets a line of its own, and the line is there
+          without one: with wrapping, the tile grew and shrank with its numbers */}
+      <div className="@container relative mt-2">
+        <div className="flex flex-col justify-between gap-x-3 @3xs:flex-row @3xs:items-baseline">
+          <p className="tabular text-2xl font-semibold text-fg">{value}</p>
+          {delta !== undefined && (
+            <div className="min-h-4">
+              {isDeltaPending ? <Skeleton className="h-3 w-24" /> : <Delta value={delta} upIsBad={upIsBad} />}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* full bleed, so the shape is the tile's floor rather than a thumbnail parked in a corner */}
