@@ -1,6 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { acknowledgeAlert, createAlert, deleteAlert, getAlerts, resumeAlert, updateAlert } from '../api/alerts'
 import type { AlertRequest } from '../api/alerts'
+import type { AlertRule } from '../types'
+import { useListChange, withSaved } from './useListChange'
 
 const ALERTS_KEY = ['alerts']
 
@@ -11,35 +13,39 @@ export function useAlerts() {
 }
 
 export function useCreateAlert() {
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<AlertRule>(ALERTS_KEY)
   return useMutation({
     mutationFn: (request: AlertRequest) => createAlert(request),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ALERTS_KEY }),
+    onMutate,
+    onSuccess: (saved, _, changeList) => changeList((alerts) => withSaved(alerts, saved)),
   })
 }
 
 export function useUpdateAlert() {
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<AlertRule>(ALERTS_KEY)
   return useMutation({
     mutationFn: ({ id, request }: { id: number; request: AlertRequest }) => updateAlert(id, request),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ALERTS_KEY }),
+    onMutate,
+    onSuccess: (saved, _, changeList) => changeList((alerts) => withSaved(alerts, saved)),
   })
 }
 
 export function useDeleteAlert() {
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<AlertRule>(ALERTS_KEY)
   return useMutation({
     mutationFn: (id: number) => deleteAlert(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ALERTS_KEY }),
+    onMutate,
+    onSuccess: (_, id, changeList) => changeList((alerts) => alerts.filter((alert) => alert.id !== id)),
   })
 }
 
 /** Silences a firing rule for a while, or lifts the silence (minutes null). */
 export function useAcknowledgeAlert() {
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<AlertRule>(ALERTS_KEY)
   return useMutation({
     mutationFn: ({ id, minutes }: { id: number; minutes: number | null }) =>
       minutes === null ? resumeAlert(id) : acknowledgeAlert(id, minutes),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ALERTS_KEY }),
+    onMutate,
+    onSuccess: (saved, _, changeList) => changeList((alerts) => withSaved(alerts, saved)),
   })
 }

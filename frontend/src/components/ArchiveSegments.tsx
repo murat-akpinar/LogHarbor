@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { getHydrationStatus, startHydration } from '../api/archive'
+import { useListChange } from '../hooks/useListChange'
 import { formatBytes } from '../lib/bytes'
 import { useI18n } from '../i18n'
 import type { ArchiveSegment } from '../types'
@@ -30,6 +31,7 @@ function delay(ms: number): Promise<void> {
 export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) {
   const { t, lang } = useI18n()
   const queryClient = useQueryClient()
+  const startChange = useListChange<ArchiveSegment>(['archive-segments'])
   const [extractingDay, setExtractingDay] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const cancelledRef = useRef(false)
@@ -46,13 +48,16 @@ export function ArchiveSegments({ segments, canExtract }: ArchiveSegmentsProps) 
     const to = `${day}T23:59:59Z`
     setExtractingDay(day)
     setError(null)
+    const changeSegments = startChange()
     try {
       await startHydration(from, to)
       while (!cancelledRef.current) {
         await delay(POLL_INTERVAL_MS)
         const { segments: requested } = await getHydrationStatus(from, to)
         if (requested.every((segment) => segment.status === 'hydrated')) {
-          await queryClient.invalidateQueries({ queryKey: ['archive-segments'] })
+          await changeSegments((list) =>
+            list.map((segment) => ({ ...segment, ...requested.find(({ day }) => day === segment.day) })),
+          )
           await queryClient.invalidateQueries({ queryKey: ['events'] })
           return
         }

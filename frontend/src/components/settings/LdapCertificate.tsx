@@ -3,6 +3,7 @@ import type { ChangeEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { deleteLdapCertificate, getLdapCertificates, uploadLdapCertificate } from '../../api/settings'
 import { useI18n } from '../../i18n'
+import { watchEntry } from '../../hooks/useListChange'
 import { formatTimestamp } from '../../lib/dates'
 import { displayName } from '../../lib/serviceMap'
 import type { LdapCertificate as StoredCertificate } from '../../types'
@@ -57,22 +58,26 @@ export function LdapCertificate({
   const [tooLarge, setTooLarge] = useState<string | null>(null)
 
   /** An answer still on its way describes what was stored before, and must not overwrite this. */
-  async function showStored(certificates: StoredCertificate[]) {
+  async function showStored(certificates: StoredCertificate[], isSameEntry: () => boolean) {
     onStoredChange()
     await queryClient.cancelQueries({ queryKey: CERTIFICATE_KEY })
-    queryClient.setQueryData(CERTIFICATE_KEY, { certificates })
+    if (isSameEntry()) queryClient.setQueryData(CERTIFICATE_KEY, { certificates })
+    else void queryClient.invalidateQueries({ queryKey: CERTIFICATE_KEY })
   }
 
+  const onMutate = () => watchEntry(queryClient, CERTIFICATE_KEY)
   const upload = useMutation({
     mutationFn: uploadLdapCertificate,
-    onSuccess: async (saved) => {
-      await showStored(saved.certificates)
+    onMutate,
+    onSuccess: async (saved, _, isSameEntry) => {
+      await showStored(saved.certificates, isSameEntry)
       onFileChange(null)
     },
   })
   const remove = useMutation({
     mutationFn: deleteLdapCertificate,
-    onSuccess: () => showStored([]),
+    onMutate,
+    onSuccess: (_, _sent, isSameEntry) => showStored([], isSameEntry),
   })
   const busy = upload.isPending || remove.isPending
 

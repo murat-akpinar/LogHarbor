@@ -9,7 +9,8 @@ import {
   saveArchiveSettings,
 } from '../api/archive'
 import { createApiKey, getApiKeys, revokeApiKey } from '../api/settings'
-import { useHealth } from '../hooks/useHealth'
+import { HEALTH_POLL_MS, useHealth } from '../hooks/useHealth'
+import { useListChange } from '../hooks/useListChange'
 import { useAuthStatus, useIsAdmin, useLogout } from '../hooks/useAuth'
 import {
   archiveLossQuestion,
@@ -24,7 +25,7 @@ import { formatTimestamp } from '../lib/dates'
 import { formatFactor } from '../lib/duration'
 import { displayName } from '../lib/serviceMap'
 import { visibleLine } from '../lib/visibleText'
-import type { ArchiveSettings, CreatedApiKey } from '../types'
+import type { ApiKey, ArchiveSettings, CreatedApiKey } from '../types'
 import { ArchiveSegments } from '../components/ArchiveSegments'
 import { KeyValueList } from '../components/ui/KeyValueList'
 import { SectionBlock } from '../components/ui/SectionBlock'
@@ -43,46 +44,58 @@ const ARCHIVE_SETTINGS_KEY = ['archive-settings']
 const ARCHIVE_SEGMENTS_KEY = ['archive-segments']
 const STORAGE_FORECAST_KEY = ['storage-forecast']
 
+// one poll, and the 30 s a request may take (api/client.ts)
+const HEALTH_MAX_AGE_MS = HEALTH_POLL_MS + 31_000
+
 const TH_CLASS = 'pb-2 font-medium'
 const TD_CLASS = 'py-2 text-fg'
 
 function HealthCard() {
   const { t, lang } = useI18n()
-  const { data: health, error } = useHealth()
+  const { data: health, error, refetch, fetchStatus, failureCount, dataUpdatedAt } = useHealth(HEALTH_POLL_MS)
+  // the numbers of the last answer stay, its "ok" does not: a server that is not answering would read as
+  // healthy. An answer too old to come from the last poll is one from before the tab was hidden
+  const isCurrent = !error && failureCount === 0 && fetchStatus !== 'paused'
+    && Date.now() - dataUpdatedAt < HEALTH_MAX_AGE_MS
 
-  if (error) {
-    return <p className="text-sm text-level-error">{error.message}</p>
-  }
   return (
-    <KeyValueList
-      items={[
-        { label: t.settings.status, value: health?.status ?? '—' },
-        { label: t.settings.events, value: health?.eventCount.toLocaleString(lang) ?? '—' },
-        { label: t.settings.dbSize, value: health ? formatBytes(health.dbSizeBytes, lang) : '—' },
-      ]}
-    />
+    <div className="flex flex-col gap-3">
+      {error && <ErrorState message={error.message} onRetry={() => void refetch()} />}
+      <KeyValueList
+        items={[
+          { label: t.settings.status, value: (isCurrent && health?.status) || '—' },
+          { label: t.settings.events, value: health?.eventCount.toLocaleString(lang) ?? '—' },
+          { label: t.settings.dbSize, value: health ? formatBytes(health.dbSizeBytes, lang) : '—' },
+        ]}
+      />
+    </div>
   )
 }
 
 function ApiKeysCard() {
   const { t, lang } = useI18n()
   const isAdmin = useIsAdmin()
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<ApiKey>(API_KEYS_KEY)
   const { data: keys, isLoading, error, refetch } = useQuery({ queryKey: API_KEYS_KEY, queryFn: getApiKeys })
   const [title, setTitle] = useState('')
   const [createdKey, setCreatedKey] = useState<CreatedApiKey | null>(null)
 
   const create = useMutation({
     mutationFn: (newTitle: string) => createApiKey(newTitle),
-    onSuccess: (created) => {
+    onMutate,
+    onSuccess: (created, _, changeKeys) => {
       setCreatedKey(created)
       setTitle('')
-      return queryClient.invalidateQueries({ queryKey: API_KEYS_KEY })
+      // field by field: the answer also holds the token, which must not stay in the cache
+      const key = { id: created.id, title: created.title, createdAt: created.createdAt, isActive: true }
+      return changeKeys((list) => [...list.filter(({ id }) => id !== key.id), key])
     },
   })
   const revoke = useMutation({
     mutationFn: (id: number) => revokeApiKey(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: API_KEYS_KEY }),
+    onMutate,
+    onSuccess: (_, id, changeKeys) =>
+      changeKeys((list) => list.map((key) => (key.id === id ? { ...key, isActive: false } : key))),
   })
 
   function handleCreate(event: FormEvent) {

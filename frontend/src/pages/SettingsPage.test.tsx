@@ -33,7 +33,7 @@ vi.mock('../hooks/useAuth', () => ({
   useLogout: () => ({ mutate: vi.fn() }),
 }))
 
-vi.mock('../hooks/useHealth', () => ({ useHealth: () => ({ data: undefined, error: null }) }))
+vi.mock('../hooks/useHealth', () => ({ HEALTH_POLL_MS: 30_000, useHealth: () => ({ data: undefined, error: null }) }))
 
 afterEach(() => {
   cleanup()

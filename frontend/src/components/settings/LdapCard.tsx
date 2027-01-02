@@ -4,6 +4,7 @@ import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-
 import { getLdapSettings, saveLdapSettings, testLdap } from '../../api/settings'
 import { useI18n } from '../../i18n'
 import { useIsAdmin } from '../../hooks/useAuth'
+import { watchEntry } from '../../hooks/useListChange'
 import type { LdapSettings } from '../../types'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
@@ -119,16 +120,18 @@ export function LdapCard() {
 
   const save = useMutation({
     mutationFn: saveLdapSettings,
-    onSuccess: async (saved, sent) => {
+    onMutate: () => watchEntry(queryClient, LDAP_SETTINGS_KEY),
+    onSuccess: async (saved, sent, isSameEntry) => {
       // a read that started before the save would bring the old values back
       await queryClient.cancelQueries({ queryKey: LDAP_SETTINGS_KEY })
       // the answer, not another read: if that one failed, the save would look as if it had too
-      queryClient.setQueryData(LDAP_SETTINGS_KEY, saved)
+      const isShown = isSameEntry()
+      if (isShown) queryClient.setQueryData(LDAP_SETTINGS_KEY, saved)
       setDraft((current) => editedSince(sent, current))
       // enabling it turns authentication on for the whole server, which auth status reports.
       // Not awaited: the save is done
       void queryClient.invalidateQueries({
-        predicate: (query) => query.queryHash !== hashKey(LDAP_SETTINGS_KEY),
+        predicate: (query) => !isShown || query.queryHash !== hashKey(LDAP_SETTINGS_KEY),
       })
     },
   })

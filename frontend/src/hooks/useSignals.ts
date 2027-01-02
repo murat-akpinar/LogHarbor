@@ -1,6 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { createSignal, deleteSignal, getSignals, updateSignal } from '../api/signals'
 import type { SignalRequest } from '../api/signals'
+import type { Signal } from '../types'
+import { useListChange, withSaved } from './useListChange'
 
 const SIGNALS_KEY = ['signals']
 
@@ -9,25 +11,28 @@ export function useSignals() {
 }
 
 export function useCreateSignal() {
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<Signal>(SIGNALS_KEY)
   return useMutation({
     mutationFn: (request: SignalRequest) => createSignal(request),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SIGNALS_KEY }),
+    onMutate,
+    onSuccess: (saved, _, changeList) => changeList((signals) => withSaved(signals, saved)),
   })
 }
 
 export function useUpdateSignal() {
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<Signal>(SIGNALS_KEY)
   return useMutation({
     mutationFn: ({ id, request }: { id: number; request: SignalRequest }) => updateSignal(id, request),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SIGNALS_KEY }),
+    onMutate,
+    onSuccess: (saved, _, changeList) => changeList((signals) => withSaved(signals, saved)),
   })
 }
 
 export function useDeleteSignal() {
-  const queryClient = useQueryClient()
+  const onMutate = useListChange<Signal>(SIGNALS_KEY)
   return useMutation({
     mutationFn: (id: number) => deleteSignal(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SIGNALS_KEY }),
+    onMutate,
+    onSuccess: (_, id, changeList) => changeList((signals) => signals.filter((signal) => signal.id !== id)),
   })
 }

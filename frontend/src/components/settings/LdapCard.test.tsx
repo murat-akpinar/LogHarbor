@@ -4,9 +4,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../../i18n'
 import type { LdapCertificate, LdapSettings, LdapTestResult } from '../../types'
+import { forgetLoaded } from '../../hooks/useAuth'
 import { LdapCard } from './LdapCard'
 
-vi.mock('../../hooks/useAuth', () => ({ useIsAdmin: () => true }))
+vi.mock('../../hooks/useAuth', async (original) => ({
+  ...(await original<typeof import('../../hooks/useAuth')>()),
+  useIsAdmin: () => true,
+}))
 
 const SETTINGS: LdapSettings = {
   enabled: true,
@@ -93,11 +97,13 @@ function mountCard() {
       </LanguageProvider>
     </QueryClientProvider>,
   )
+  return queryClient
 }
 
 async function renderCard() {
-  mountCard()
+  const queryClient = mountCard()
   await screen.findByLabelText('Server')
+  return queryClient
 }
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
@@ -630,4 +636,30 @@ it('does not say Saved while something typed is not', async () => {
 
   typeServer('dc02.corp.example')
   expect(screen.queryByText('Saved')).toBeNull()
+})
+
+// the server keeps both from a viewer, who may be the next to sign in on this tab
+it.each<[string, string, unknown, () => void]>([
+  ['directory settings', 'PUT /api/settings/ldap', SETTINGS, () => {
+    fireEvent.change(screen.getByLabelText('Server'), { target: { value: 'dc02.corp.example' } })
+    fireEvent.click(button('Save directory settings'))
+  }],
+  ['CA certificate', `PUT ${CERTIFICATE}`, { certificates: [ROOT] }, () => {
+    choose()
+    fireEvent.click(button('Upload'))
+  }],
+])('does not keep saved %s that are answered after the account has changed', async (_, request, saved, send) => {
+  let answer = () => {}
+  answers[request] = () => new Promise((resolve) => { answer = () => resolve(json(saved)) })
+  const client = await renderCard()
+  await screen.findByText('No CA certificate is stored.')
+  send()
+  const [method, path] = request.split(' ')
+  await waitFor(() => expect(callsTo(method, path)).toHaveLength(1))
+
+  cleanup()
+  forgetLoaded(client)
+  answer()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(client.getQueryCache().getAll().map((query) => query.state.data)).toEqual([])
 })

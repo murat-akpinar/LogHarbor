@@ -837,7 +837,13 @@ storage forecast say it where they would be drawn. Alert rules say it above the 
 under its rules when the signals they name are missing; a rule's form then shows the signal as #4, never
 as "Filter". The archive, directory and redaction settings show what the save answered instead of reading
 it again, so a read that fails later stands above the form and never in its place, and what was typed
-stays. The user list takes in a created or deleted account before it is read again. A failed sign-out is an alert(), since its button
+stays. The lists of users, API keys, alert rules, signals and archived days take in what the server
+answered to a change before they are read again (hooks/useListChange.ts), so a read that fails then does
+not look like a failed change; the token of a new API key never goes into that list. An answer that comes
+after the account has changed is not put into the cache, neither there nor in the directory settings: the
+next account may not be allowed to see it. The health card asks every 30 s while the tab is visible. It
+keeps its last numbers under the error; its status stays while a poll is on its way, and turns into a dash
+when the poll fails or the last answer is over a minute old. A failed sign-out is an alert(), since its button
 has no room for a message.
 
 The reason shown is the server's or a proxy's own text. It is cleaned of control and direction

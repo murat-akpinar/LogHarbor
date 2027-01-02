@@ -69,6 +69,7 @@ function renderPage(Page: ComponentType, entry = '/') {
       </LanguageProvider>
     </QueryClientProvider>,
   )
+  return client
 }
 
 /** In steps, because nothing renders inside one act: a window that came and went would never be asked for. */
@@ -641,4 +642,233 @@ it('keeps what was typed when the archive settings cannot be read again', async 
   await pass(2)
   expect(isShown(SERVER_DOWN)).toBe(false)
   expect(retentionField()?.value).toBe('400')
+})
+
+const OTHER_RULE = { ...RULE, id: 2, title: 'Other rule' }
+const KEY = { id: 3, title: 'billing', createdAt: CALL.timestamp, isActive: true }
+const SIGNAL_2 = { id: 5, title: 'Other signal', filter: '@Level = 1' }
+const TOKEN = 'not-a-real-token'
+
+const press = (name: string, index = 0) => fireEvent.click(screen.getAllByRole('button', { name })[index])
+const type = (field: HTMLElement, value: string) => fireEvent.change(field, { target: { value } })
+const isBefore = (first: string, second: string) =>
+  Boolean(screen.getByText(first).compareDocumentPosition(screen.getByText(second)) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+/** A server that makes one change, answers it with `reply`, and cannot read `path` from then on. */
+async function changeUnread(
+  Page: ComponentType, entry: string, path: string, list: unknown[], reply: unknown, change: () => void,
+) {
+  let isChanged = false
+  vi.stubGlobal('confirm', () => true)
+  const readable = answerAllButPath(path, async () => Response.json(list))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url, 'http://localhost')
+    if (pathname === '/api/query/validate') return Response.json({ valid: true })
+    if (init.method) {
+      isChanged = true
+      return reply === undefined ? new Response(null, { status: 204 }) : Response.json(reply)
+    }
+    return (isChanged && pathname === path ? refuse : readable)(url, init.signal!)
+  })
+  const client = renderPage(Page, entry)
+  await pass(2)
+  change()
+  await pass(1)
+  expect(isChanged).toBe(true)
+  return client
+}
+
+/** The list cannot be read again, and says so next to what the change left in it. */
+async function expectUnread() {
+  await pass(9) // three retries take seven
+  expect(isShown(SERVER_DOWN)).toBe(true)
+}
+
+// The change was made; the old list, under an error or without one, reads as if it had not been.
+it('lists a created alert rule, in its place, when the list cannot be read again', async () => {
+  await changeUnread(AlertsPage, '/alerts', '/api/alerts', [RULE], { ...OTHER_RULE, lastTriggeredAt: null }, () => {
+    type(screen.getByPlaceholderText('Title'), 'Other rule')
+    type(screen.getByPlaceholderText("@Level = 'Error'"), '@Level = 1')
+    type(screen.getByPlaceholderText('https://example.com/webhook'), RULE.webhookUrl)
+    press('Create')
+  })
+  expect(isShown('Other rule')).toBe(true)
+  expect(isBefore('Other rule', 'Too slow')).toBe(true)
+  await expectUnread()
+  expect(isShown('Other rule')).toBe(true)
+})
+
+it('shows an edited alert rule when the list cannot be read again', async () => {
+  await changeUnread(AlertsPage, '/alerts', '/api/alerts', [RULE, OTHER_RULE], { ...RULE, title: 'A new name' }, () => {
+    press('Edit')
+    type(screen.getByDisplayValue('Too slow'), 'A new name')
+    press('Save')
+  })
+  await expectUnread()
+  expect(isShown('Too slow')).toBe(false)
+  expect(isShown('A new name')).toBe(true)
+  expect(isShown('Other rule')).toBe(true)
+  expect(isBefore('A new name', 'Other rule')).toBe(true)
+})
+
+it('drops a deleted alert rule when the list cannot be read again', async () => {
+  await changeUnread(AlertsPage, '/alerts', '/api/alerts', [OTHER_RULE, RULE], undefined, () => press('Delete', 1))
+  await expectUnread()
+  expect(isShown('Too slow')).toBe(false)
+  expect(isShown('Other rule')).toBe(true)
+})
+
+it('shows a silenced alert rule as silenced when the list cannot be read again', async () => {
+  const silenced = { ...RULE, acknowledgedUntil: '2027-01-02T12:00:00.000Z', acknowledgedBy: 'admin' }
+  await changeUnread(AlertsPage, '/alerts', '/api/alerts', [RULE], silenced, () =>
+    fireEvent.click(screen.getAllByRole('button', { name: /^Acknowledge|^Silence/ })[0]))
+  await expectUnread()
+  expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeNull()
+})
+
+it('lists a created signal, in its place, when the list cannot be read again', async () => {
+  await changeUnread(AlertsPage, '/alerts?tab=signals', '/api/signals', [SIGNAL], SIGNAL_2, () => {
+    type(screen.getByPlaceholderText('Title'), SIGNAL_2.title)
+    type(screen.getByPlaceholderText("@Level = 'Error'"), SIGNAL_2.filter)
+    press('Create')
+  })
+  await expectUnread()
+  expect(isShown('Other signal')).toBe(true)
+  expect(isBefore('Other signal', 'Slow orders')).toBe(true)
+})
+
+it('shows an edited signal when the list cannot be read again', async () => {
+  await changeUnread(AlertsPage, '/alerts?tab=signals', '/api/signals', [SIGNAL], { ...SIGNAL, title: 'A new name' }, () => {
+    press('Edit')
+    type(screen.getByDisplayValue('Slow orders'), 'A new name')
+    press('Save')
+  })
+  await expectUnread()
+  expect(isShown('Slow orders')).toBe(false)
+  expect(isShown('A new name')).toBe(true)
+})
+
+it('drops a deleted signal when the list cannot be read again', async () => {
+  await changeUnread(AlertsPage, '/alerts?tab=signals', '/api/signals', [SIGNAL_2, SIGNAL], undefined, () => press('Delete', 1))
+  await expectUnread()
+  expect(isShown('Slow orders')).toBe(false)
+  expect(isShown('Other signal')).toBe(true)
+})
+
+it('lists a created API key when the list cannot be read again, and keeps its token out of the list', async () => {
+  const created = { id: 4, title: 'orders', createdAt: CALL.timestamp, token: TOKEN }
+  const client = await changeUnread(SettingsPage, '/settings?tab=ingestion', '/api/apikeys', [KEY], created, () =>
+    press('Create key'))
+  expect(isShown(TOKEN)).toBe(true)
+  await expectUnread()
+  expect(isShown('orders')).toBe(true)
+  expect(screen.getAllByRole('button', { name: 'Revoke' })).toHaveLength(2)
+  expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(TOKEN)
+  press('Dismiss')
+  expect(isShown(TOKEN)).toBe(false)
+})
+
+it('shows a revoked API key as revoked when the list cannot be read again', async () => {
+  await changeUnread(SettingsPage, '/settings?tab=ingestion', '/api/apikeys', [KEY], undefined, () => press('Revoke'))
+  await expectUnread()
+  expect(isShown('billing')).toBe(true)
+  expect(isShown('Revoked')).toBe(true)
+  expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull()
+})
+
+it('shows an extracted day as searchable once the server says so, when the days cannot be read again', async () => {
+  let status = 'hydrating'
+  const statusPath = '/api/archive/hydrate/status'
+  const older = { ...SEGMENT, day: '2026-11-30' }
+  const statuses = () => Response.json({ segments: [{ day: SEGMENT.day, status }] })
+  let isStarted = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const { pathname } = new URL(url, 'http://localhost')
+    if (init.method) {
+      isStarted = true
+      return statuses()
+    }
+    if (pathname === statusPath) return statuses()
+    if (pathname !== '/api/archive/segments') return answerAllButPath('', refuse)(url, init.signal!)
+    return isStarted ? refuse(url, init.signal!) : Response.json([SEGMENT, older])
+  })
+  renderPage(SettingsPage, '/settings?tab=storage')
+  await pass(2)
+  press('Extract')
+  await pass(4)
+  expect(isStarted).toBe(true)
+  expect(isShown('Searchable')).toBe(false)
+
+  status = 'hydrated'
+  await pass(2)
+  await expectUnread()
+  expect(screen.getAllByText('Searchable')).toHaveLength(1)
+  expect(screen.getAllByText('Archived')).toHaveLength(1) // the other day
+})
+
+const HEALTH_PATH = '/healthz'
+
+it('keeps the last health numbers but not the "ok" when the server cannot be reached, until a retry', async () => {
+  answer = answerAllButPath('', refuse)
+  renderPage(SettingsPage, '/settings')
+  await pass(2)
+  expect(isShown('ok')).toBe(true)
+
+  answer = answerAllButPath(HEALTH_PATH, refuse)
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(1) // the first answer fails at once; the retries take seven more
+  expect(await secondsWithout(() => !isShown('ok') && isShown('5'))).toBe(0)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+
+  answer = answerAllButPath('', refuse)
+  press('Try again')
+  await pass(1)
+  expect(isShown('ok')).toBe(true)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+})
+
+it('asks for the health again by itself, and says so when the server has died', async () => {
+  answer = answerAllButPath('', refuse)
+  renderPage(SettingsPage, '/settings')
+  await pass(2)
+  expect(isShown('ok')).toBe(true)
+
+  answer = answerAllButPath(HEALTH_PATH, refuse)
+  await pass(31)
+  expect(isShown('ok')).toBe(false)
+  await pass(8)
+  expect(isShown(SERVER_DOWN)).toBe(true)
+  expect(isShown('5')).toBe(true)
+
+  answer = answerAllButPath('', refuse)
+  await pass(31)
+  expect(isShown('ok')).toBe(true)
+  expect(isShown(SERVER_DOWN)).toBe(false)
+})
+
+it('keeps the status while a health poll is on its way, and drops it when the poll times out', async () => {
+  answer = answerAllButPath('', refuse)
+  renderPage(SettingsPage, '/settings')
+  await pass(2)
+  let polls = 0
+  answer = answerAllButPath(HEALTH_PATH, (url, signal) => (polls++, neverAnswer(url, signal)))
+  await pass(40)
+  expect(polls).toBe(1)
+  expect(isShown('ok')).toBe(true)
+  await pass(22)
+  expect(isShown('ok')).toBe(false)
+  expect(isShown(TIMED_OUT)).toBe(true)
+})
+
+// a hidden tab does not poll, so what it shows on return can be hours old
+it('does not show an old "ok" while it asks again', async () => {
+  answer = answerAllButPath('', refuse)
+  renderPage(SettingsPage, '/settings')
+  await pass(2)
+  answer = answerAllButPath(HEALTH_PATH, neverAnswer)
+  vi.setSystemTime('2027-01-02T13:00:00Z')
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await pass(1)
+  expect(isShown('ok')).toBe(false)
+  expect(isShown('5')).toBe(true)
 })
