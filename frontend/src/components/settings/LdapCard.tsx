@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hashKey, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getLdapSettings, saveLdapSettings, testLdap } from '../../api/settings'
 import { useI18n } from '../../i18n'
 import { useIsAdmin } from '../../hooks/useAuth'
 import type { LdapSettings } from '../../types'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
+import { ErrorState } from '../ui/States'
 import { LdapCertificate } from './LdapCertificate'
 
 const LDAP_SETTINGS_KEY = ['settings', 'ldap']
@@ -87,6 +88,13 @@ function Toggle({
   )
 }
 
+/** The edits a save did not include: made, or made again, after it was sent. */
+function editedSince(sent: LdapSettings, draft: Partial<LdapSettings>): Partial<LdapSettings> {
+  return Object.fromEntries(
+    Object.entries(draft).filter(([key, value]) => value !== sent[key as keyof LdapSettings]),
+  )
+}
+
 /**
  * Directory sign-in configuration, and the button that says whether it works. The test button is
  * the point of the card: a wrong base DN, a group spelled differently in this domain or an
@@ -97,22 +105,32 @@ export function LdapCard() {
   const { t } = useI18n()
   const isAdmin = useIsAdmin()
   const queryClient = useQueryClient()
-  const { data: settings, error } = useQuery({ queryKey: LDAP_SETTINGS_KEY, queryFn: getLdapSettings })
-  const [form, setForm] = useState<LdapSettings | null>(null)
+  const { data: settings, error, refetch } = useQuery({ queryKey: LDAP_SETTINGS_KEY, queryFn: getLdapSettings })
+  // only the edited fields: a read in the background keeps them, and a save, which sends every
+  // field, does not bring back old values of the others
+  const [draft, setDraft] = useState<Partial<LdapSettings>>({})
+  const form = settings && { ...settings, ...draft }
+  const dirty = Object.keys(draft).length > 0
   const [certificateFile, setCertificateFile] = useState<File | null>(null)
   // counts uploads and deletions: a Test without a chosen file used what was stored before them
   const [storedVersion, setStoredVersion] = useState(0)
   const [probeUser, setProbeUser] = useState('')
   const [probePassword, setProbePassword] = useState('')
 
-  useEffect(() => {
-    if (settings) setForm(settings)
-  }, [settings])
-
   const save = useMutation({
     mutationFn: saveLdapSettings,
-    // enabling it turns authentication on for the whole server, which auth status reports
-    onSuccess: () => queryClient.invalidateQueries(),
+    onSuccess: async (saved, sent) => {
+      // a read that started before the save would bring the old values back
+      await queryClient.cancelQueries({ queryKey: LDAP_SETTINGS_KEY })
+      // the answer, not another read: if that one failed, the save would look as if it had too
+      queryClient.setQueryData(LDAP_SETTINGS_KEY, saved)
+      setDraft((current) => editedSince(sent, current))
+      // enabling it turns authentication on for the whole server, which auth status reports.
+      // Not awaited: the save is done
+      void queryClient.invalidateQueries({
+        predicate: (query) => query.queryHash !== hashKey(LDAP_SETTINGS_KEY),
+      })
+    },
   })
 
   const insecure = form?.security === 'none'
@@ -127,8 +145,12 @@ export function LdapCard() {
   const probeIsCurrent = probeInputs.every((input, index) => input === probe.variables?.[index])
   const probing = probe.isPending && probeIsCurrent
 
+  function edit(changes: Partial<LdapSettings>) {
+    setDraft((current) => ({ ...current, ...changes }))
+  }
+
   function set<K extends keyof LdapSettings>(key: K, value: LdapSettings[K]) {
-    setForm((current) => current && { ...current, [key]: value })
+    edit({ [key]: value })
   }
 
   function handleSave(event: FormEvent) {
@@ -136,17 +158,16 @@ export function LdapCard() {
     if (form) save.mutate(form)
   }
 
-  if (error) {
-    return <p className="text-sm text-level-error">{error.message}</p>
-  }
+  const failure = error && <ErrorState message={error.message} onRetry={() => void refetch()} />
   if (!form) {
-    return <p className="text-sm text-fg-muted">{t.common.loading}</p>
+    return failure ?? <p className="text-sm text-fg-muted">{t.common.loading}</p>
   }
 
   const locked = !isAdmin
 
   return (
     <div className="flex flex-col gap-4">
+      {failure}
       <form onSubmit={handleSave} className="flex flex-col gap-3">
         <Toggle
           label={t.settings.ldapEnable}
@@ -188,7 +209,7 @@ export function LdapCard() {
             disabled={locked}
             onChange={(event) => {
               const security = event.target.value as LdapSettings['security']
-              setForm((current) => current && { ...current, security, port: DEFAULT_PORT[security] })
+              edit({ security, port: DEFAULT_PORT[security] })
             }}
             className="w-full rounded-md border border-border bg-surface-inset px-2 py-1.5 text-sm text-fg"
           >
@@ -264,7 +285,7 @@ export function LdapCard() {
             <Button type="submit" variant="primary" disabled={save.isPending} className="self-start">
               {t.settings.ldapSave}
             </Button>
-            {save.isSuccess && <span className="text-xs text-accent">{t.settings.saved}</span>}
+            {save.isSuccess && !dirty && <span className="text-xs text-accent">{t.settings.saved}</span>}
           </div>
         )}
         {save.error && <p className="text-xs text-level-error">{save.error.message}</p>}

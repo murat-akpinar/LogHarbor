@@ -6,6 +6,7 @@ import type { UserRole } from '../../types'
 import { Input } from '../ui/Input'
 import { Select } from '../ui/Select'
 import { Button } from '../ui/Button'
+import { ErrorState } from '../ui/States'
 import { useI18n } from '../../i18n'
 import { displayName } from '../../lib/serviceMap'
 import { visibleLine } from '../../lib/visibleText'
@@ -17,7 +18,7 @@ const ROLES: UserRole[] = ['viewer', 'admin']
 
 export function UsersCard() {
   const { t, lang } = useI18n()
-  const { data: users, isLoading, error } = useUsers()
+  const { data: users, isLoading, error, refetch } = useUsers()
   const createUser = useCreateUser()
   const deleteUser = useDeleteUser()
   const [username, setUsername] = useState('')
@@ -44,6 +45,8 @@ export function UsersCard() {
 
   return (
     <div>
+      {/* above the form: under it, it would read as the answer to what was just submitted */}
+      {error && <ErrorState className="mb-3" message={error.message} onRetry={() => void refetch()} />}
       <form onSubmit={handleCreate} className="mb-3 flex flex-wrap gap-2">
         <Input type="text" value={username} onChange={(event) => setUsername(event.target.value)} placeholder={t.settings.username} />
         <Input
@@ -67,7 +70,6 @@ export function UsersCard() {
       {formError && <p className="mb-3 text-xs text-level-error">{formError}</p>}
 
       {isLoading && <p className="text-sm text-fg-muted">{t.common.loading}</p>}
-      {error && <p className="text-sm text-level-error">{error.message}</p>}
       {users && users.length === 0 && <p className="text-sm text-fg-muted">{t.settings.noUsers}</p>}
 
       {users && users.length > 0 && (

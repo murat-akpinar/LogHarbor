@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from '../../i18n'
 import type { LdapCertificate, LdapSettings, LdapTestResult } from '../../types'
@@ -84,7 +84,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function renderCard() {
+function mountCard() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={queryClient}>
@@ -93,6 +93,10 @@ async function renderCard() {
       </LanguageProvider>
     </QueryClientProvider>,
   )
+}
+
+async function renderCard() {
+  mountCard()
   await screen.findByLabelText('Server')
 }
 
@@ -503,4 +507,127 @@ it('shows why a delete failed after a file that was too large', async () => {
   fireEvent.click(button('Delete CA certificate'))
 
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('The database is read-only.'))
+})
+
+const SETTINGS_PATH = '/api/settings/ldap'
+const serverField = () => screen.queryByLabelText<HTMLInputElement>('Server')
+const typeServer = (host: string) => fireEvent.change(serverField()!, { target: { value: host } })
+const refuseSettings = () => json({ detail: 'The database is locked.' }, 500)
+const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+/** What React Query does when the reader comes back to the tab. */
+async function readAgain() {
+  const before = callsTo('GET', SETTINGS_PATH).length
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await waitFor(() => expect(callsTo('GET', SETTINGS_PATH)).toHaveLength(before + 1))
+  await settled()
+}
+
+// the save went through; an error in its place reads as if it had not
+it('shows what the save answered when nothing can be read after it', async () => {
+  await renderCard()
+  typeServer(' dc02.corp.example ')
+  answers[`GET ${SETTINGS_PATH}`] = refuseSettings
+  // the server trims what it stores
+  answers[`PUT ${SETTINGS_PATH}`] = () => json({ ...SETTINGS, host: 'dc02.corp.example' })
+  fireEvent.click(button('Save directory settings'))
+  await waitFor(() => expect(callsTo('PUT', SETTINGS_PATH)).toHaveLength(1))
+  await settled()
+
+  expect(screen.queryByText('The database is locked.')).toBeNull()
+  expect(serverField()?.value).toBe('dc02.corp.example')
+  expect(screen.getByText('Saved')).toBeDefined()
+})
+
+it('keeps what was typed when the directory settings cannot be read again, and after a retry', async () => {
+  await renderCard()
+  typeServer('dc02.corp.example')
+  answers[`GET ${SETTINGS_PATH}`] = refuseSettings
+  await readAgain()
+  expect(screen.getByRole('alert').textContent).toContain('The database is locked.')
+  expect(serverField()?.value).toBe('dc02.corp.example')
+
+  // somebody else changed them meanwhile
+  answers[`GET ${SETTINGS_PATH}`] = () => json({ ...SETTINGS, host: 'dc03.corp.example' })
+  fireEvent.click(button('Try again'))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(serverField()?.value).toBe('dc02.corp.example')
+})
+
+it('offers a retry when the directory settings were never read', async () => {
+  answers[`GET ${SETTINGS_PATH}`] = refuseSettings
+  mountCard()
+  await screen.findByText('The database is locked.')
+  expect(serverField()).toBeNull()
+
+  answers[`GET ${SETTINGS_PATH}`] = () => json(SETTINGS)
+  fireEvent.click(button('Try again'))
+  await waitFor(() => expect(serverField()?.value).toBe(SETTINGS.host))
+})
+
+it('keeps saved directory settings when a read from before the save answers after it', async () => {
+  await renderCard()
+  typeServer('dc02.corp.example')
+  let finish = (_response: Response) => {}
+  answers[`GET ${SETTINGS_PATH}`] = () => new Promise((resolve) => { finish = resolve })
+  await readAgain()
+  answers[`PUT ${SETTINGS_PATH}`] = () => json({ ...SETTINGS, host: 'dc02.corp.example' })
+  fireEvent.click(button('Save directory settings'))
+  await screen.findByText('Saved')
+  finish(json(SETTINGS))
+  await settled()
+
+  expect(serverField()?.value).toBe('dc02.corp.example')
+})
+
+const adminGroup = () => screen.getByLabelText<HTMLInputElement>('Admin group')
+const viewerGroup = () => screen.getByLabelText<HTMLInputElement>('Viewer group')
+
+// saving sends every field: an old value of one nobody touched here would undo somebody else's change
+it('shows and saves the latest value of every field that was not edited', async () => {
+  await renderCard()
+  typeServer('dc02.corp.example')
+  const changed = { ...SETTINGS, enabled: false, adminGroup: '' }
+  answers[`GET ${SETTINGS_PATH}`] = () => json(changed)
+  await readAgain()
+  expect(adminGroup().value).toBe('')
+  expect(serverField()?.value).toBe('dc02.corp.example')
+
+  fireEvent.click(button('Save directory settings'))
+  await waitFor(() => expect(callsTo('PUT', SETTINGS_PATH)).toHaveLength(1))
+  expect(JSON.parse(String(callsTo('PUT', SETTINGS_PATH)[0].body))).toEqual({ ...changed, host: 'dc02.corp.example' })
+})
+
+it('keeps only what was typed while the save was on its way', async () => {
+  let finish = (_response: Response) => {}
+  answers[`PUT ${SETTINGS_PATH}`] = () => new Promise((resolve) => { finish = resolve })
+  await renderCard()
+  typeServer('dc02.corp.example')
+  fireEvent.change(viewerGroup(), { target: { value: 'readers' } })
+  fireEvent.click(button('Save directory settings'))
+  await waitFor(() => expect(callsTo('PUT', SETTINGS_PATH)).toHaveLength(1))
+  typeServer('dc03.corp.example') // edited again
+  fireEvent.change(adminGroup(), { target: { value: 'owners' } }) // edited for the first time
+  const saved = { ...SETTINGS, host: 'dc02.corp.example', viewerGroup: 'readers' }
+  finish(json(saved))
+  await settled()
+  expect(serverField()?.value).toBe('dc03.corp.example')
+  expect(adminGroup().value).toBe('owners')
+  expect(viewerGroup().value).toBe('readers')
+
+  // the viewer group was saved, so it follows the server again
+  answers[`GET ${SETTINGS_PATH}`] = () => json({ ...saved, viewerGroup: 'everyone' })
+  await readAgain()
+  expect(viewerGroup().value).toBe('everyone')
+  expect(serverField()?.value).toBe('dc03.corp.example')
+  expect(adminGroup().value).toBe('owners')
+})
+
+it('does not say Saved while something typed is not', async () => {
+  await renderCard()
+  fireEvent.click(button('Save directory settings'))
+  await screen.findByText('Saved')
+
+  typeServer('dc02.corp.example')
+  expect(screen.queryByText('Saved')).toBeNull()
 })

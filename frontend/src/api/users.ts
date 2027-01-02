@@ -11,8 +11,9 @@ export function getUsers(): Promise<User[]> {
   return api.get<User[]>('/api/users')
 }
 
-export function createUser(request: CreateUserRequest): Promise<User> {
-  return api.post<User>('/api/users', request)
+/** Only the list says where an account comes from; a created one is always local. */
+export function createUser(request: CreateUserRequest): Promise<Omit<User, 'source'>> {
+  return api.post<Omit<User, 'source'>>('/api/users', request)
 }
 
 export function deleteUser(id: number): Promise<void> {

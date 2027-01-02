@@ -42,10 +42,12 @@ export function RedactionCard() {
   const dirty = draft !== null
 
   const save = useMutation({
-    mutationFn: () => saveRedactionSettings(names),
-    onSuccess: (saved) => {
+    mutationFn: (properties: string[]) => saveRedactionSettings(properties),
+    onSuccess: async (saved, sent) => {
+      // a read that started before the save would bring the old list back
+      await queryClient.cancelQueries({ queryKey: REDACTION_KEY })
       queryClient.setQueryData(REDACTION_KEY, saved)
-      setDraft(null)
+      setDraft((current) => (current === sent ? null : current)) // edited during the save: not saved yet
     },
   })
 
@@ -68,12 +70,14 @@ export function RedactionCard() {
   if (settings.isPending) {
     return <Skeleton className="h-20 w-full" />
   }
-  if (settings.error) {
-    return <ErrorState message={settings.error.message} onRetry={() => settings.refetch()} />
-  }
+  const failure = settings.error && (
+    <ErrorState message={settings.error.message} onRetry={() => void settings.refetch()} />
+  )
+  if (!settings.data) return failure
 
   return (
     <div className="flex flex-col gap-3">
+      {failure}
       <p className="max-w-3xl text-sm leading-relaxed text-fg-muted">{t.settings.redactionHint}</p>
 
       {names.length === 0 ? (
@@ -117,7 +121,7 @@ export function RedactionCard() {
               type="button"
               variant="primary"
               disabled={!dirty || save.isPending}
-              onClick={() => save.mutate()}
+              onClick={() => save.mutate(names)}
             >
               {save.isPending ? t.login.saving : t.common.save}
             </Button>
