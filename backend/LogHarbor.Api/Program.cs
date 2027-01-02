@@ -247,6 +247,28 @@ if (string.Equals(builder.Configuration["FORWARDEDHEADERS_ENABLED"], "true", Str
         "get past the login limit. Remove it and name the reverse proxy in LogHarbor__KnownProxies__0, " +
         "then start LogHarbor again.");
 }
+// The Settings page refuses these, but values from here never pass it, and the first maintenance pass
+// deletes by them. Raising them to the minimum would still delete nearly everything, so the start stops.
+RefuseFewerThanOneDay("LogHarbor__RetentionDays", archiveDefaults.RetentionDays, unset: 365);
+RefuseFewerThanOneDay("LogHarbor__Archive__HydrationKeepDays", archiveDefaults.HydrationKeepDays, unset: 1);
+if (archiveDefaults.MaxDatabaseBytes is > 0 and < SettingsEndpoints.MinimumSizeCapBytes)
+{
+    throw new InvalidOperationException(
+        $"LogHarbor__Archive__MaxDatabaseBytes is {archiveDefaults.MaxDatabaseBytes}, but it takes bytes: 0 (no " +
+        $"ceiling) or at least {SettingsEndpoints.MinimumSizeCapBytes} (64 MB). A smaller ceiling would delete " +
+        "most or all of the days in the database. Correct or remove it, then start LogHarbor again.");
+}
+
+static void RefuseFewerThanOneDay(string variable, int days, int unset)
+{
+    if (days < 1)
+    {
+        throw new InvalidOperationException(
+            $"{variable} is {days}, but it must be at least 1 day; there is no value for \"unlimited\", and " +
+            $"{ArchiveSettings.MaxDays} (a hundred years) is the longest. Correct it, or remove it to " +
+            $"use the default of {unset}, then start LogHarbor again.");
+    }
+}
 
 var app = builder.Build();
 

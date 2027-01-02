@@ -163,10 +163,10 @@ Ortam değişkenleri (ya da `appsettings.json` içinde `LogHarbor:` altında):
 | `LogHarbor__MaxEventBytes` | 256 KB | Tek bir olayın en büyük boyutu |
 | `LogHarbor__IngestRateLimitPerMinute` | 1200 | API key başına dakikalık gönderim sınırı |
 | `LogHarbor__LoginRateLimitPerMinute` | 10 | IPv4 adresi ya da IPv6 /64 ağı başına dakikalık giriş denemesi sınırı |
-| `LogHarbor__RetentionDays` | 365 | N günden eski arşivlenmiş veriyi sil |
+| `LogHarbor__RetentionDays` | 365 | N günden eski logları, arşivleri ve izleri sil. En az 1 olmalı, yoksa sunucu başlamaz; "sınırsız" değeri yok, en uzunu 36500 |
 | `LogHarbor__Archive__CompressAfterDays` | 90 | N günden eski olayları sıkıştır (0 = kapalı) |
-| `LogHarbor__Archive__HydrationKeepDays` | 1 | Çıkarılan arşiv gününü önbellekte N gün tut |
-| `LogHarbor__Archive__MaxDatabaseBytes` | 0 (kapalı) | Veritabanı dosyası için sert tavan; aşılınca veritabanındaki en eski günler yaşlarına bakılmadan silinir; sıkıştırılmış arşiv dosyaları kalır. Pozitif bir değer en az 64 MB olmalı |
+| `LogHarbor__Archive__HydrationKeepDays` | 1 | Çıkarılan arşiv gününü önbellekte N gün tut. En az 1 olmalı, yoksa sunucu başlamaz |
+| `LogHarbor__Archive__MaxDatabaseBytes` | 0 (kapalı) | Veritabanı dosyası için sert tavan; aşılınca veritabanındaki en eski günler yaşlarına bakılmadan silinir; sıkıştırılmış arşiv dosyaları kalır. Birimi bayt: 67108864'ten (64 MB) küçük pozitif bir değerle sunucu başlamaz |
 | `LogHarbor__ArchivePath` | veritabanının yanında `archive/` | Sıkıştırılmış günlük parçaların yazıldığı yer |
 | `LogHarbor__SeedDefaultAdmin` | `true` | Kullanıcı tablosu boşsa admin hesabını oluştur. `false` iken boş bir sunucu, hesap açılana ya da LDAP etkinleşene kadar **herkese açıktır** |
 | `LogHarbor__AllowInsecureCookie` | `false` | Oturum çerezini `Secure` olmadan ver, böylece düz HTTP üzerinde giriş çalışır (yalnızca test/yerel ağ; HTTPS varsa `false` bırak) |

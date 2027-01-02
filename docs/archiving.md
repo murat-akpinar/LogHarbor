@@ -156,6 +156,9 @@ LogHarbor:RetentionDays               default 365  (deletes archive segments AND
                                                 rejects it)
 The three day counts go up to 36500 (a hundred years): the API refuses more, and a larger
 value from appsettings, the environment or an older save is read as 36500.
+RetentionDays or HydrationKeepDays below 1, or a MaxDatabaseBytes above 0 but under 64 MB, stops
+startup when it comes from appsettings or the environment, even if the Settings page has saved
+values of its own: with nothing saved, the first maintenance pass would delete by it.
 
 --- API ---
 

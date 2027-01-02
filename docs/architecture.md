@@ -123,7 +123,8 @@ appsettings.json keys:
   LogHarbor:DatabasePath                -> SQLite file location (default: data/logharbor.db)
   LogHarbor:RetentionDays               -> delete archive segments older than N days (default: 365);
                                        when archiving is disabled (CompressAfterDays=0), deletes
-                                       hot events directly so the db never grows unbounded
+                                       hot events directly so the db never grows unbounded;
+                                       below 1 stops startup
   LogHarbor:MaxBatchBytes               -> max ingestion payload size (default: 5 MB)
   LogHarbor:MaxEventBytes               -> max size of a single event (default: 256 KB)
   LogHarbor:IngestRateLimitPerMinute    -> per-API-key ingestion rate limit (default: 1200)
@@ -132,10 +133,12 @@ appsettings.json keys:
                                        is believed (default: none); an entry that is no address
                                        stops startup, a blank one counts as unset
   LogHarbor:Archive:CompressAfterDays   -> compress events older than N days (default: 90, 0 = off)
-  LogHarbor:Archive:HydrationKeepDays   -> evict extracted data after N days unused (default: 1)
+  LogHarbor:Archive:HydrationKeepDays   -> evict extracted data after N days unused (default: 1);
+                                       below 1 stops startup
   LogHarbor:Archive:MaxDatabaseBytes    -> hard ceiling on the database file (default: 0 = off);
                                        over it, the oldest days in it are dropped regardless of
-                                       RetentionDays, hourly (docs/archiving.md)
+                                       RetentionDays, hourly (docs/archiving.md); 1 byte up to
+                                       just under 64 MB stops startup
   LogHarbor:ArchivePath                 -> segment directory (default: archive/ next to the database)
   LogHarbor:SeedDefaultAdmin            -> seed the first admin account when the user table is
                                        empty (default: true; needs the password below)
