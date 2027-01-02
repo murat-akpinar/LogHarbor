@@ -351,6 +351,36 @@ public sealed class ArchiverTests : IDisposable
         Assert.Equal(2L, Scalar("SELECT COUNT(*) FROM events_cache WHERE segment_day = '2026-05-02';"));
     }
 
+    /// <summary>The endpoint refuses such values now, but one saved before that, or set through the
+    /// environment, still reaches maintenance, where the overflow stopped every step.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Maintenance_WithDayCountsPastYearOne_RunsAndDeletesNothing(bool saved)
+    {
+        await SeedTwoOldDaysAndOneRecentAsync();
+        var huge = new ArchiveSettings
+        {
+            CompressAfterDays = 1_000_000, HydrationKeepDays = 1_000_000, RetentionDays = 1_000_000,
+        };
+        var settings = saved ? _settingsStore : new SqliteSettingsStore(_db, huge);
+        if (saved)
+        {
+            await settings.SaveArchiveSettingsAsync(huge);
+        }
+        var archiver = new Archiver(_archiveStore, new SqliteSpanStore(_db), settings, _archiveDir);
+
+        var failures = new List<Exception?>
+        {
+            await Record.ExceptionAsync(() => archiver.RunEvictionAsync(Now)),
+            await Record.ExceptionAsync(() => archiver.RunArchiveAsync(Now)),
+            await Record.ExceptionAsync(() => archiver.RunRetentionAsync(Now)),
+        };
+
+        Assert.All(failures, Assert.Null);
+        Assert.Equal(6L, Scalar("SELECT COUNT(*) FROM events;"));
+    }
+
     [Fact]
     public async Task EvictedSegment_CanBeHydratedAgain_NothingLost()
     {

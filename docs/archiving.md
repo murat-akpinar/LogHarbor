@@ -154,6 +154,8 @@ LogHarbor:RetentionDays               default 365  (deletes archive segments AND
                                                 compress a day to a file and delete it on
                                                 the same pass, and the Settings page
                                                 rejects it)
+The three day counts go up to 36500 (a hundred years): the API refuses more, and a larger
+value from appsettings, the environment or an older save is read as 36500.
 
 --- API ---
 

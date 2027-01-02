@@ -176,6 +176,35 @@ public sealed class ArchiveEndpointsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // a day count that reaches past year 1 makes every hourly maintenance pass throw, so neither
+    // the size ceiling nor retention runs and the disk fills
+    [Theory]
+    [InlineData("compressAfterDays", 36501, 1, 36500)]
+    [InlineData("hydrationKeepDays", 90, 36501, 365)]
+    [InlineData("retentionDays", 90, 1, 36501)]
+    [InlineData("hydrationKeepDays", 90, int.MaxValue, 365)]
+    public async Task ArchiveSettings_MoreThanAHundredYears_Return400NamingTheField(
+        string field, int compress, int keep, int retention)
+    {
+        var response = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = compress, hydrationKeepDays = keep, retentionDays = retention });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        var error = Assert.Single(errors.EnumerateObject());
+        Assert.Equal(field, error.Name);
+        Assert.Contains("36500", error.Value[0].GetString());
+    }
+
+    [Fact]
+    public async Task ArchiveSettings_ExactlyTheLimit_IsSaved()
+    {
+        var response = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 36500, hydrationKeepDays = 36500, retentionDays = 36500 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     /// <summary>
     /// Regression: the export loop read page.Events and page.HasMore but dropped
     /// page.ArchivedDays, so a cold day vanished from the file with no seam — the surrounding

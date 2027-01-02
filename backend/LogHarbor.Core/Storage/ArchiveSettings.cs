@@ -6,6 +6,10 @@ namespace LogHarbor.Core.Storage;
 /// </summary>
 public sealed record ArchiveSettings
 {
+    /// <summary>A hundred years. Counting back past year 1 throws, and one such value stops every
+    /// maintenance step: no size ceiling, no retention, and the disk fills.</summary>
+    public const int MaxDays = 36_500;
+
     public int CompressAfterDays { get; init; } = 90;
     public int HydrationKeepDays { get; init; } = 1;
     public int RetentionDays { get; init; } = 365;

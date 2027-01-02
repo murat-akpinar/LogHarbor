@@ -23,9 +23,19 @@ public sealed class SqliteSettingsStore : ISettingsStore
     }
 
     public async Task<ArchiveSettings> GetArchiveSettingsAsync(CancellationToken cancellationToken = default)
-        => await LoadAsync(ArchiveKey, cancellationToken) is { } json
+    {
+        var settings = await LoadAsync(ArchiveKey, cancellationToken) is { } json
             ? JsonSerializer.Deserialize<ArchiveSettings>(json, JsonOptions) ?? _defaults
             : _defaults;
+        // the endpoint refuses more, but appsettings, the environment and values saved before
+        // that check arrive only here
+        return settings with
+        {
+            CompressAfterDays = Math.Min(settings.CompressAfterDays, ArchiveSettings.MaxDays),
+            HydrationKeepDays = Math.Min(settings.HydrationKeepDays, ArchiveSettings.MaxDays),
+            RetentionDays = Math.Min(settings.RetentionDays, ArchiveSettings.MaxDays),
+        };
+    }
 
     public Task SaveArchiveSettingsAsync(ArchiveSettings settings, CancellationToken cancellationToken = default)
         => SaveAsync(ArchiveKey, JsonSerializer.Serialize(settings, JsonOptions), cancellationToken);

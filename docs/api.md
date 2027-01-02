@@ -651,6 +651,8 @@ GET  /api/archive/forecast                200: { databaseBytes, maxDatabaseBytes
 GET  /api/settings/archive                200: { compressAfterDays, hydrationKeepDays,
                                                 retentionDays, maxDatabaseBytes }
 PUT  /api/settings/archive                body same shape  200: saved settings | 400 validation
+                                          The day counts go up to 36500; compressAfterDays
+                                          may be 0 (off), the other two start at 1.
                                           maxDatabaseBytes is optional and omitting it keeps the
                                           stored value — it arrived after the other three, and a
                                           client that predates it must not switch off a ceiling

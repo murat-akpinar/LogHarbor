@@ -32,17 +32,17 @@ public static class SettingsEndpoints
             ArchiveSettingsRequest request, ISettingsStore store, CancellationToken cancellationToken) =>
         {
             var errors = new Dictionary<string, string[]>();
-            if (request.CompressAfterDays is not >= 0)
+            if (request.CompressAfterDays is not (>= 0 and <= ArchiveSettings.MaxDays))
             {
-                errors["compressAfterDays"] = ["Must be 0 (disabled) or a positive number of days."];
+                errors["compressAfterDays"] = [$"Must be 0 (disabled) or 1 to {ArchiveSettings.MaxDays} days."];
             }
-            if (request.HydrationKeepDays is not >= 1)
+            if (request.HydrationKeepDays is not (>= 1 and <= ArchiveSettings.MaxDays))
             {
-                errors["hydrationKeepDays"] = ["Must be at least 1 day."];
+                errors["hydrationKeepDays"] = [$"Must be 1 to {ArchiveSettings.MaxDays} days."];
             }
-            if (request.RetentionDays is not >= 1)
+            if (request.RetentionDays is not (>= 1 and <= ArchiveSettings.MaxDays))
             {
-                errors["retentionDays"] = ["Must be at least 1 day."];
+                errors["retentionDays"] = [$"Must be 1 to {ArchiveSettings.MaxDays} days."];
             }
             // retention shorter than the compression delay means every day is archived to a file
             // and deleted again on the same pass — the compression work is pure waste, and the
