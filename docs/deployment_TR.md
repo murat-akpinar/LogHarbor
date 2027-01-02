@@ -197,7 +197,10 @@ logharbor-backup-YYYYMMDD-HHmmss.zip
 İkisi de gerekli. Arşivleme bir kez çalıştıktan sonra veritabanında yakın
 tarihli olaylar ve arşivlenmiş günlerin yalnızca *dosya adları* bulunur —
 geçmişin kendisi `archive/` içindedir. Sadece veritabanını yedeklemek, üretemediği
-günleri listeleyen bir instance geri getirir.
+günleri listeleyen bir instance geri getirir. Bu yüzden veritabanı arşivlenmiş
+gün listeliyor ama hiçbirinin dosyası yerinde değilse (örneğin arşiv volume'ü
+bağlı değilse) yedekleme hata verir; klasörün yolu sunucu logundadır. Yalnızca
+bazı dosyalar eksikse yedek alınır, eksik sayısı loga yazılır.
 
 Geri yükleme — zip'i veri volume'üne aç:
 
@@ -226,7 +229,8 @@ konumunun bulunduğu dizine (varsayılan `data/`) aç, yeniden başlat.
 Eski, yalnızca `.db` içeren bir yedek de geri yüklenir — dosyayı
 `logharbor.db` olarak yerine koy. Dosyası eksik kalan arşiv günü, Settings
 sayfasında çıkarılmak üzere sunulmak yerine **dosya yok** olarak görünür; yani
-boşluk sessiz kalmaz.
+boşluk sessiz kalmaz. Arşivlenmiş günlerin hepsi bu durumdayken yeni yedekleme
+yukarıda anlatıldığı gibi hata verir.
 
 ## Sürüm yükseltme
 

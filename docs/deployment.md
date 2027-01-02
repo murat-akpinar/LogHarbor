@@ -198,7 +198,10 @@ logharbor-backup-YYYYMMDD-HHmmss.zip
 Both parts matter. Once archiving has run, the database holds recent events plus
 the *file names* of the archived days — the history itself lives in `archive/`.
 A backup of the database alone restores an instance that lists days it can no
-longer produce.
+longer produce. So the backup fails when the database lists archived days and
+none of their files is there, as when the archive volume is not mounted; the
+server log names the folder. If only some files are missing, the backup succeeds
+and the log gives their number.
 
 Restore — unzip into the data volume:
 
@@ -227,7 +230,8 @@ Running from source: stop the backend, unzip over the directory holding
 An older `.db`-only backup still restores — put it in place as `logharbor.db`.
 Any archived day whose file is then missing is shown as **file missing** on the
 Settings page instead of being offered for extraction, so the gap is visible
-rather than silent.
+rather than silent. While every archived day is in that state, a new backup
+fails as described above.
 
 ## Upgrading
 

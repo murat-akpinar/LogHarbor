@@ -7,11 +7,15 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
 {
     public List<string> Messages { get; } = [];
 
-    public ILogger CreateLogger(string categoryName) => new Capturing(Messages);
+    /// <summary>The same messages with their level; written under the lock on <see cref="Messages"/>.</summary>
+    public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+    public ILogger CreateLogger(string categoryName) => new Capturing(Messages, Entries);
 
     public void Dispose() { }
 
-    private sealed class Capturing(List<string> messages) : ILogger
+    private sealed class Capturing(
+        List<string> messages, List<(LogLevel Level, string Message)> entries) : ILogger
     {
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -24,6 +28,7 @@ internal sealed class CapturingLoggerProvider : ILoggerProvider
             lock (messages)
             {
                 messages.Add(formatter(state, exception));
+                entries.Add((logLevel, messages[^1]));
             }
         }
     }

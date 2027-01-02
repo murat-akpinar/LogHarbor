@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using LogHarbor.Core.Archiving;
 using LogHarbor.Core.Storage;
+using Microsoft.Data.Sqlite;
 
 namespace LogHarbor.Api.Endpoints;
 
@@ -100,13 +101,15 @@ public static class BackupEndpoints
     {
         var snapshotPath = Path.Combine(Path.GetTempPath(), $"{SnapshotPrefix(db)}{Guid.NewGuid():N}.db");
         var zipPath = Path.Combine(Path.GetTempPath(), $"{ZipPrefix(db)}{Guid.NewGuid():N}.zip");
+        bool hasArchives;
         try
         {
             await SnapshotDatabaseAsync(db, snapshotPath, cancellationToken);
             // Snapshot first, segments second: a day archived in between lands in the zip
             // without a row referring to it, which restores harmlessly. The other order
             // would produce the failure this whole endpoint exists to prevent.
-            WriteZip(snapshotPath, archiver.ArchiveDirectory, zipPath, logger);
+            var listed = await ReadListedSegmentsAsync(snapshotPath, cancellationToken);
+            hasArchives = WriteZip(snapshotPath, listed, archiver.ArchiveDirectory, zipPath, logger);
         }
         catch
         {
@@ -115,6 +118,14 @@ public static class BackupEndpoints
             throw;
         }
         Delete(snapshotPath);
+        if (!hasArchives)
+        {
+            Delete(zipPath);
+            return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
+                title: "Backup failed",
+                detail: "The archive folder is missing or has none of the archived days the database lists. "
+                    + "Check that its volume is mounted, then try again. The server log has the path.");
+        }
 
         // DeleteOnClose: the zip removes itself when the download completes or aborts
         var stream = new FileStream(zipPath, FileMode.Open, FileAccess.Read, FileShare.Read,
@@ -136,24 +147,50 @@ public static class BackupEndpoints
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static void WriteZip(string snapshotPath, string archiveDirectory, string zipPath, ILogger logger)
+    /// <summary>The file names of the archived days. Read from the snapshot, not the live database, which
+    /// may have archived another day since. Not pooled: a pool would keep the deleted file open.</summary>
+    private static async Task<HashSet<string>> ReadListedSegmentsAsync(
+        string snapshotPath, CancellationToken cancellationToken)
+    {
+        var connectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = snapshotPath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString();
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT file_path FROM archive_segments;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            names.Add(Path.GetFileName(reader.GetString(0)));
+        }
+        return names;
+    }
+
+    /// <summary>False when segments are listed and none of their files is there: an archive volume that is
+    /// not mounted, and a zip that would pass for a complete backup.</summary>
+    private static bool WriteZip(
+        string snapshotPath, HashSet<string> listed, string archiveDirectory, string zipPath, ILogger logger)
     {
         using var file = new FileStream(zipPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         using var zip = new ZipArchive(file, ZipArchiveMode.Create);
 
         zip.CreateEntryFromFile(snapshotPath, DatabaseEntryName, CompressionLevel.Optimal);
 
-        if (!Directory.Exists(archiveDirectory))
-        {
-            return;
-        }
-        foreach (var segment in Directory.EnumerateFiles(archiveDirectory, "*.br"))
+        var missing = new HashSet<string>(listed, listed.Comparer);
+        var segments = Directory.Exists(archiveDirectory) ? Directory.EnumerateFiles(archiveDirectory, "*.br") : [];
+        foreach (var segment in segments)
         {
             var name = Path.GetFileName(segment);
             try
             {
                 // segments are already Brotli-compressed; deflating them again only costs CPU
                 zip.CreateEntryFromFile(segment, ArchiveEntryPrefix + name, CompressionLevel.NoCompression);
+                missing.Remove(name);
             }
             catch (FileNotFoundException)
             {
@@ -163,6 +200,22 @@ public static class BackupEndpoints
                     "Archive file {File} was deleted while the backup was being made and is left out of it", name);
             }
         }
+
+        if (missing.Count == 0)
+        {
+            return true;
+        }
+        if (missing.Count == listed.Count)
+        {
+            logger.LogError(
+                "Backup failed: the archive folder {Directory} is missing or has none of the {Listed} archive segments "
+                + "the database lists. Is its volume mounted?", archiveDirectory, listed.Count);
+            return false;
+        }
+        logger.LogWarning(
+            "The backup lacks the files of {Missing} of {Listed} archive segments the database lists",
+            missing.Count, listed.Count);
+        return true;
     }
 
     private static void Delete(string path)

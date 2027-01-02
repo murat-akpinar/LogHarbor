@@ -675,7 +675,10 @@ GET /api/admin/backup    200: application/zip, named logharbor-backup-YYYYMMDD-H
                          folded in, output compacted) plus archive/<segment>.br for every
                          archive segment on disk. A segment that retention deletes while the zip is
                          being written is left out, with a warning in the server log; any other
-                         segment that cannot be read fails the backup.
+                         segment that cannot be read fails the backup. Listed segments whose
+                         files were already gone are counted in a warning.
+                         500: the database lists segments and none of their files is there, as when
+                         the archive volume is not mounted. The server log has the folder's path.
                          Both parts are required: the database stores only the segments' file
                          names, so a database-only backup restores an instance that lists days
                          it cannot produce. Segments are already Brotli-compressed and are

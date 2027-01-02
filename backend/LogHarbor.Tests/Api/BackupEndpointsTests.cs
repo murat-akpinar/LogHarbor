@@ -204,6 +204,70 @@ public sealed class BackupEndpointsTests : IDisposable
             && message.Contains("left out", StringComparison.Ordinal));
     }
 
+    /// <summary>An archive volume that is not mounted leaves no folder or an empty one. A backup of the
+    /// database alone would then pass for a complete one.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Backup_Fails_WhenSegmentsAreListedButNoneOfTheirFilesIsThere(bool emptyFolder)
+    {
+        var logs = new CapturingLoggerProvider();
+        _factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        var earlierZip = await PathOfARunningBackupAsync(_factory);
+        var client = NewClient();
+        await ArchiveDaysAsync("2026-03-01");
+        Directory.Delete(_factory.ArchivePath, recursive: true);
+        if (emptyFolder)
+        {
+            Directory.CreateDirectory(_factory.ArchivePath);
+        }
+
+        using var response = await client.GetAsync("/api/admin/backup");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("archive folder is missing", body, StringComparison.Ordinal);
+        Assert.DoesNotContain(_factory.ArchivePath, body, StringComparison.Ordinal);
+        Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Error
+            && entry.Message.Contains(_factory.ArchivePath, StringComparison.Ordinal));
+        Assert.Empty(TempFilesOfTheServerThatMade(earlierZip));
+
+        // the folder is back, and the failed backup must not have kept the turn
+        await File.WriteAllTextAsync(
+            Path.Combine(Directory.CreateDirectory(_factory.ArchivePath).FullName, "events-2026-03-01.jsonl.br"), "back");
+        await AssertBackupBecomesAvailableAsync(client);
+    }
+
+    [Fact]
+    public async Task Backup_Succeeds_WhenNothingWasArchivedAndThereIsNoFolder()
+    {
+        var client = NewClient();
+        Assert.False(Directory.Exists(_factory.ArchivePath));
+
+        using var zip = await DownloadBackupAsync(client);
+
+        Assert.Equal(["logharbor.db"], zip.Entries.Select(entry => entry.FullName));
+    }
+
+    [Fact]
+    public async Task Backup_WarnsHowManyListedSegmentsItLacks_WhenOnlySomeFilesAreMissing()
+    {
+        var logs = new CapturingLoggerProvider();
+        _factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(logs);
+        var client = NewClient();
+        await ArchiveDaysAsync("2026-03-01", "2026-03-02");
+        File.Delete(Path.Combine(_factory.ArchivePath, "events-2026-03-01.jsonl.br"));
+
+        using var zip = await DownloadBackupAsync(client);
+
+        Assert.Equal(
+            ["archive/events-2026-03-02.jsonl.br", "logharbor.db"],
+            zip.Entries.Select(entry => entry.FullName).Order(StringComparer.Ordinal));
+        Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Warning
+            && entry.Message.Contains("1 of 2 archive segments", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Backup_WorksAgain_AfterOneFailed()
     {
@@ -337,6 +401,25 @@ public sealed class BackupEndpointsTests : IDisposable
         }
         Assert.False(File.Exists(zip), "the abandoned download kept its zip");
         return zip;
+    }
+
+    private async Task ArchiveDaysAsync(params string[] days)
+    {
+        await _factory.Services.GetRequiredService<IEventStore>().WriteBatchAsync(
+            [.. days.Select(day => new Event(0, $"{day}T10:00:00.0000000Z", "Error", "archived error", null, null, null,
+                $"{day}T10:00:01.0000000Z"))]);
+        var segments = await _factory.Services.GetRequiredService<Archiver>()
+            .RunArchiveAsync(new DateTimeOffset(2026, 7, 13, 12, 0, 0, TimeSpan.Zero));
+        Assert.Equal(days.Length, segments.Count);
+    }
+
+    /// <summary>Snapshots and zips, side files included. Names differ per server, so other tests' files don't count.</summary>
+    private static string[] TempFilesOfTheServerThatMade(string zipPath)
+    {
+        var zipPrefix = Path.GetFileName(zipPath)[..^$"{Guid.Empty:N}.zip".Length];
+        var snapshotPrefix = zipPrefix.Replace("logharbor-backup-", "logharbor-snapshot-");
+        return [.. Directory.GetFiles(Path.GetTempPath(), zipPrefix + "*"),
+            .. Directory.GetFiles(Path.GetTempPath(), snapshotPrefix + "*")];
     }
 
     private static string SnapshotPathFor(string zipPath) =>
