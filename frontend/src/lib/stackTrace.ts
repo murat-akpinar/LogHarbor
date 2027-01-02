@@ -138,8 +138,9 @@ const readNode: FrameReader = (line) => {
   return bare ? frame(line, null, bare[1], Number(bare[2])) : null
 }
 
-// 'File "/app/orders/views.py", line 42, in ship'
-const PYTHON_FRAME = /^\s*File "(.+?)", line (\d+)(?:, in (.+))?\s*$/
+// 'File "/app/orders/views.py", line 42, in ship'. The name ends in \S, here and in PHP_FRAME: when it
+// could end in a space too, a run of spaces was tried from every one of them, for seconds per event.
+const PYTHON_FRAME = /^\s*File "(.+?)", line (\d+)(?:, in (.*\S))?\s*$/
 
 const readPython: FrameReader = (line) => {
   const match = PYTHON_FRAME.exec(line)
@@ -147,7 +148,7 @@ const readPython: FrameReader = (line) => {
 }
 
 // "#0 /app/app/Http/Controllers/OrderController.php(38): Class->method()" and "#7 {main}"
-const PHP_FRAME = /^#\d+ (.+?)\((\d+)\): (.+?)\s*$/
+const PHP_FRAME = /^#\d+ (.+?)\((\d+)\): (.*\S)\s*$/
 const PHP_MAIN = /^#\d+ \{main\}\s*$/
 
 const readPhp: FrameReader = (line) => {

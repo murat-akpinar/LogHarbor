@@ -7,6 +7,26 @@ import { useI18n } from '../../i18n'
 /** How many frames of a run are worth showing before the run is worth collapsing. */
 const COLLAPSE_OVER = 2
 
+// each line is several elements, and a 256 KB event holds tens of thousands of short ones: drawing
+// them all held the tab for about a second. Of real traces only a stack overflow gets this long.
+const MAX_LINES = 1000
+// per source line: with up to 1000 lines drawn, each mark allowed here is a thousand elements
+const MAX_LINE_MARKS = 10
+
+/** The frames that fit in MAX_LINES, each counted with its detail lines, and how many lines did not. */
+function firstLines(frames: StackFrame[]): { shown: StackFrame[]; hidden: number } {
+  const shown: StackFrame[] = []
+  let left = MAX_LINES
+  let hidden = 0
+  for (const frame of frames) {
+    const lines = 1 + frame.detail.length
+    if (left > 0) shown.push(lines > left ? { ...frame, detail: frame.detail.slice(0, left - 1) } : frame)
+    hidden += Math.max(0, lines - left)
+    left = Math.max(0, left - lines)
+  }
+  return { shown, hidden }
+}
+
 interface StackTraceProps {
   text: string
   highlightTerms: string[]
@@ -35,9 +55,9 @@ function FrameRow({ frame, highlightTerms }: { frame: StackFrame; highlightTerms
           {frame.fn}
         </div>
       )}
-      {frame.detail.map((line) => (
-        <div key={line} className="truncate font-mono text-[0.6875rem] text-fg-muted">
-          <Highlighted text={line} terms={highlightTerms} />
+      {frame.detail.map((line, index) => (
+        <div key={index} className="truncate font-mono text-[0.6875rem] text-fg-muted">
+          <Highlighted text={line} terms={highlightTerms} maxMarks={MAX_LINE_MARKS} />
         </div>
       ))}
     </li>
@@ -67,7 +87,8 @@ export function StackTrace({ text: raw, highlightTerms }: StackTraceProps) {
     )
   }
 
-  const groups = groupFrames(stack.frames)
+  const { shown, hidden } = firstLines(stack.frames)
+  const groups = groupFrames(shown)
 
   return (
     <div className="rounded-well bg-level-error/[0.07] p-3 ring-1 ring-level-error/15">
@@ -113,6 +134,12 @@ export function StackTrace({ text: raw, highlightTerms }: StackTraceProps) {
           )
         })}
       </ol>
+
+      {hidden > 0 && (
+        <p className="mt-2 text-[0.6875rem] text-fg-subtle">
+          {t.detail.stackMore(hidden, hidden.toLocaleString(lang))}
+        </p>
+      )}
 
       {stack.trailer.length > 0 && (
         <p className="mt-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-level-error/80">

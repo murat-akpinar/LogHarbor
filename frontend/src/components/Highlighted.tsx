@@ -14,10 +14,12 @@ const MAX_MARKS = 1000
 interface HighlightedProps {
   text: string
   terms: string[]
+  /** Lower it where one event draws many texts: the count is per text. */
+  maxMarks?: number
 }
 
 /** Wraps term matches in <mark>, built from React text nodes (never innerHTML) since log content is untrusted. */
-export function Highlighted({ text: raw, terms }: HighlightedProps): ReactNode {
+export function Highlighted({ text: raw, terms, maxMarks = MAX_MARKS }: HighlightedProps): ReactNode {
   const text = visibleText(raw)
   const nonEmptyTerms = terms
     .filter((term) => term.length <= MAX_TERM)
@@ -29,7 +31,7 @@ export function Highlighted({ text: raw, terms }: HighlightedProps): ReactNode {
   const pattern = new RegExp(`(${nonEmptyTerms.map(escapeRegExp).join('|')})`, 'gi')
   // the one capture group puts every match at an odd index
   const parts = text.split(pattern)
-  const marked = parts.slice(0, MAX_MARKS * 2).map((part, index) =>
+  const marked = parts.slice(0, maxMarks * 2).map((part, index) =>
     index % 2 === 1 ? (
       <mark key={index} className="rounded-[3px] bg-accent/25 px-0.5 text-fg">
         {part}
@@ -38,5 +40,5 @@ export function Highlighted({ text: raw, terms }: HighlightedProps): ReactNode {
       part
     ),
   )
-  return [...marked, parts.slice(MAX_MARKS * 2).join('')]
+  return [...marked, parts.slice(maxMarks * 2).join('')]
 }

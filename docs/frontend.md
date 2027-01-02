@@ -185,7 +185,7 @@ Search term highlight: quoted free-text terms and contains values from the activ
   filter are wrapped in <mark> (amber background) inside message and exception text;
   terms extracted client-side from the filter string, no backend involvement. A term over
   1000 characters is searched for but not marked, and only the first 1000 matches in one
-  text are: more of either could freeze the tab
+  text (10 in a source line of a stack trace) are: more of either could freeze the tab
 Row click: expands EventDetail with a syntax-highlighted property tree (nested
   objects/arrays collapse via native details/summary; React text nodes only,
   log content is untrusted) + raw JSON. It is a 28rem drawer down the whole right
@@ -678,6 +678,9 @@ click-to-filter rows. It did not need that layout, it needed the app's own:
     per block with an eyebrow, a count and its own well. It was flat text
     under bare small-caps headings, which made a stack trace and a property
     list look like the same kind of thing.
+  * a stack trace draws its first 1000 lines as frames (source lines under a frame count
+    too) and says how many more are only in the raw trace below it: one event can hold
+    tens of thousands, and drawing them all held the tab for about a second.
   * the two header actions became real targets with drawn icons instead of ⇕
     and ✕ sitting loose in the text.
   * a property row lights up under the pointer, which is what says its filter

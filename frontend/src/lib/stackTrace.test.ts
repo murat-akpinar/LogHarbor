@@ -172,3 +172,22 @@ it.each([
   expect(stack.header).toEqual(['Boom: bad', line])
   expect(stack.frames.map((frame) => frame.file)).toEqual(['/src/Order.cs'])
 }, 60_000)
+
+// each line is just under the length the parser still reads; 240 of them make one 256 KB event
+it.each([
+  ['php', `#0 a${'(1): '.repeat(66)}${' '.repeat(660)}\rx`],
+  ['python', `File "${'", line 1, in '.repeat(20)}${' '.repeat(700)}\rx`],
+])('reads many crafted %s lines quickly', (_runtime, line) => {
+  const text = Array.from({ length: 240 }, () => line).join('\n')
+  const started = performance.now()
+
+  const stack = parseStackTrace(text)
+
+  expect(performance.now() - started).toBeLessThan(500)
+  expect(stack.header).toHaveLength(240)
+}, 60_000)
+
+it('leaves the spaces at the end of a line out of the function name', () => {
+  expect(parseStackTrace('#0 /app/a.php(3): A->b()  ').frames[0].fn).toBe('A->b()')
+  expect(parseStackTrace('File "/app/a.py", line 3, in ship it  ').frames[0].fn).toBe('ship it')
+})

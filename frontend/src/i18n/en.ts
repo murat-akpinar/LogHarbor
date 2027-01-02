@@ -231,6 +231,8 @@ export const en = {
     stackSummary: (total: string, app: string) => `${total} frames, ${app} in your code`,
     stackElsewhere: (count: string) => `${count} frames elsewhere`,
     stackNoFile: '(no source file)',
+    stackMore: (count: number, shown: string) =>
+      `${shown} more ${count === 1 ? 'line' : 'lines'}, only in the raw trace`,
     stackRaw: 'Raw trace',
   },
   notFound: {

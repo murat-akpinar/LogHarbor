@@ -229,6 +229,7 @@ export const tr: Messages = {
     stackSummary: (total: string, app: string) => `${total} çerçeve, ${app} tanesi senin kodunda`,
     stackElsewhere: (count: string) => `${count} çerçeve başka yerde`,
     stackNoFile: '(kaynak dosya yok)',
+    stackMore: (_count: number, shown: string) => `${shown} satır daha var, yalnızca ham izde`,
     stackRaw: 'Ham iz',
   },
   notFound: {
