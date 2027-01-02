@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { NavigationType, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import type { Event, Level } from '../types'
@@ -177,16 +177,23 @@ function EventsView() {
   // directly: /healthz counts the whole database, and zero there is the actual first run.
   const health = useHealth()
   const isFirstRun = health.data?.eventCount === 0
-  const search = useEventSearch({ filter, from: range.from, to: range.to, chosen, pollWhenEmpty: isFirstRun })
+  const search = useEventSearch({
+    filter, from: range.from, to: range.to, chosen, isReading: !isAtTop, pollWhenEmpty: isFirstRun,
+  })
   const tail = useLiveTail({ filter, enabled: isLive, paused: !isAtTop })
 
   const searchEvents = useMemo(() => search.data?.pages.flatMap((page) => page.events) ?? [], [search.data])
 
-  // live events sit on top of the search page; an id can appear in both after a refetch
+  // another question starts at the top; a rolling or paused window is still the same one
+  useLayoutEffect(() => {
+    if (pageRef.current) pageRef.current.scrollTop = 0
+  }, [search.question])
+
+  // an event can come from both, and while the tail is held back the search brings newer ones
   const events = useMemo(() => {
     if (tail.events.length === 0) return searchEvents
-    const liveIds = new Set(tail.events.map((event) => event.id))
-    return [...tail.events, ...searchEvents.filter((event) => !liveIds.has(event.id))]
+    const byId = new Map([...searchEvents, ...tail.events].map((event) => [event.id, event]))
+    return [...byId.values()].sort((a, b) => b.id - a.id)
   }, [tail.events, searchEvents])
 
   const liveEventIds = useMemo(() => new Set(tail.events.map((event) => event.id)), [tail.events])
@@ -361,7 +368,7 @@ function EventsView() {
       )}
       {!chart.error && hasChart && (
         <div className="shrink-0 px-3 pt-3">
-          <Panel className={`p-4 ${chart.isFetching ? 'opacity-60 transition-opacity' : ''}`}>
+          <Panel className="p-4">
             <Histogram
               buckets={chartBuckets}
               rangeEnd={chartRange.to}
@@ -388,13 +395,16 @@ function EventsView() {
       <ArchivedDaysBanner days={archivedDays} />
 
       {tail.pendingCount > 0 && (
-        <button
-          type="button"
-          onClick={resume}
-          className="sticky top-0 z-20 shrink-0 bg-accent py-1.5 text-sm font-medium text-accent-fg shadow-[0_0_24px_-4px_var(--color-accent)] transition-colors duration-150 hover:bg-accent-hover"
-        >
-          {t.events.newEvents(tail.pendingCount)}
-        </button>
+        // no height of its own: it appears while someone reads, and must not push their row down
+        <div className="sticky top-0 z-20 h-0 shrink-0">
+          <button
+            type="button"
+            onClick={resume}
+            className="w-full bg-accent py-1.5 text-sm font-medium text-accent-fg shadow-[0_0_24px_-4px_var(--color-accent)] transition-colors duration-150 hover:bg-accent-hover"
+          >
+            {t.events.newEvents(tail.pendingCount)}
+          </button>
+        </div>
       )}
 
       {traceId && (

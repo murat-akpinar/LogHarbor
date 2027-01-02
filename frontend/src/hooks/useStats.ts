@@ -1,11 +1,11 @@
-import { useContext, useMemo, useRef } from 'react'
+import { useContext, useRef } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { getFindings, getHeatmap, getHistogram, getIngestRejections, getIngestionLag, getLatency, getOperations, getPropertyValues, getQueries, getServices, getServiceStatus, getSlowOperations, getSummary, getTopErrors, getTopExceptions, getTraffic, getUserActivity } from '../api/stats'
 import type { StatsRangeParams, TrafficParams } from '../api/stats'
 import { getEvents } from '../api/events'
 import { TimeRangeContext } from './useLiveRange'
-import { useStandingError } from './useStandingError'
+import { isOutdated, useQuestion, useStandingError } from './useStandingError'
 
 type StatsQuery<T> = Pick<
   UseQueryResult<T>,
@@ -34,11 +34,7 @@ function useStatsQuery<T>(
   // without a provider there is no window that rolls
   const chosen = useContext(TimeRangeContext)?.chosen
   const asked = JSON.stringify({ ...params, from: undefined, to: undefined })
-  // a new object for each question and each pick, so what was asked before is told apart
-  const search = useMemo(() => ({ asked, chosen }), [asked, chosen])
-  const picked = chosen?.kind === 'fixed' ? (chosen.pausedFrom ?? chosen) : chosen
-  // as `search`, except that a pause is still the same question
-  const question = useMemo(() => ({ asked, picked }), [asked, picked])
+  const { search, question } = useQuestion(asked, chosen)
   const answered = useRef<object | null>(null)
   const window = JSON.stringify(params)
   const { failure, failedWindow, watch } = useStandingError(search, window)
@@ -51,17 +47,11 @@ function useStatsQuery<T>(
   })
   if (query.data !== undefined && !query.isPlaceholderData) answered.current = question
 
-  const isWaiting = query.isPending || query.isPlaceholderData
-  // in the window that failed first a retry may still make it good, and the numbers stay until then;
-  // once it has given up, asking it again is no reason to put them back
-  const hasGivenUp = query.errorUpdateCount > 0
-  const mayStillAnswer = failedWindow === window && !hasGivenUp
-  const hasFailed = failedWindow !== null || hasGivenUp
-  const isOutdated = isWaiting && hasFailed && !mayStillAnswer
+  const hasOutdated = isOutdated(query, window, failedWindow)
   const isInDoubt = query.error !== null || (failedWindow !== null && query.isFetching)
   const isUnprovenEmpty = isInDoubt && query.data !== undefined && isEmpty?.(query.data) === true
-  if (!isOutdated && !isUnprovenEmpty) return query
-  const error = isOutdated ? (failure?.error ?? null) : query.error
+  if (!hasOutdated && !isUnprovenEmpty) return query
+  const error = hasOutdated ? (failure?.error ?? null) : query.error
   return {
     ...query,
     data: undefined,

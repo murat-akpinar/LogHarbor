@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Ref, RefObject } from 'react'
 import type { Event } from '../types'
 import { useI18n } from '../i18n'
@@ -79,6 +79,48 @@ export function VirtualizedEventList({
     },
   }))
 
+  const measure = useCallback(() => {
+    const scroller = scrollRef.current
+    const rows = rowsRef.current
+    if (!scroller || !rows) return
+    setView({
+      scrolledPast: Math.max(
+        0,
+        scroller.getBoundingClientRect().top - rows.getBoundingClientRect().top,
+      ),
+      height: scroller.clientHeight,
+    })
+    const { hasMore, isLoadingMore, onLoadMore, onAtTopChange } = handlers.current
+    onAtTopChange(scroller.scrollTop <= AT_TOP_THRESHOLD)
+    const distanceToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+    if (distanceToBottom < LOAD_MORE_THRESHOLD && hasMore && !isLoadingMore) onLoadMore()
+  }, [scrollRef])
+
+  // Events that come in above push the rows down, so a reader who has scrolled moves with the row
+  // at the top of the screen. Measured again before the paint, or the rows there would be missing.
+  const lastEvents = useRef(events)
+  useLayoutEffect(() => {
+    const before = lastEvents.current
+    lastEvents.current = events
+    const scroller = scrollRef.current
+    const rows = rowsRef.current
+    if (before === events || !scroller || !rows) return
+    if (scroller.scrollTop > AT_TOP_THRESHOLD) {
+      const scrolledPast = scroller.getBoundingClientRect().top - rows.getBoundingClientRect().top
+      const first = Math.max(0, Math.floor(scrolledPast / ROW_HEIGHT))
+      const places = new Map(events.map((event, index) => [event.id, index]))
+      const anchor = before.findIndex((event, index) => index >= first && places.has(event.id))
+      const place = places.get(before[anchor]?.id)
+      if (place !== undefined) scroller.scrollTop += (place - anchor) * ROW_HEIGHT
+    }
+    measure()
+  }, [events, measure, scrollRef])
+
+  // a reader who reached the end while a window was on its way could not load more then
+  useEffect(() => {
+    if (hasMore) measure()
+  }, [hasMore, measure])
+
   // Scrolling is not the only way the window moves: the header above the rows grows and shrinks
   // (a chart appearing, a banner, chips wrapping onto a second line), and a shorter list can
   // leave the page unscrollable with the tail still paused and no scrollbar left to un-pause it.
@@ -87,20 +129,6 @@ export function VirtualizedEventList({
     const scroller = scrollRef.current
     const rows = rowsRef.current
     if (!scroller || !rows) return
-
-    const measure = () => {
-      setView({
-        scrolledPast: Math.max(
-          0,
-          scroller.getBoundingClientRect().top - rows.getBoundingClientRect().top,
-        ),
-        height: scroller.clientHeight,
-      })
-      const { hasMore, isLoadingMore, onLoadMore, onAtTopChange } = handlers.current
-      onAtTopChange(scroller.scrollTop <= AT_TOP_THRESHOLD)
-      const distanceToBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
-      if (distanceToBottom < LOAD_MORE_THRESHOLD && hasMore && !isLoadingMore) onLoadMore()
-    }
 
     measure()
     scroller.addEventListener('scroll', measure, { passive: true })
@@ -111,7 +139,7 @@ export function VirtualizedEventList({
       scroller.removeEventListener('scroll', measure)
       observer.disconnect()
     }
-  }, [scrollRef])
+  }, [measure, scrollRef])
 
   const { startIndex, visibleEvents } = useMemo(() => {
     const start = Math.max(0, Math.floor(view.scrolledPast / ROW_HEIGHT) - OVERSCAN)

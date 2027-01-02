@@ -8,6 +8,7 @@ import { TimeRangeProvider } from '../hooks/TimeRangeProvider'
 import { getEvent, getEvents, validateFilter } from '../api/events'
 import { getTraceEvents } from '../api/traces'
 import { startHydration } from '../api/archive'
+import { getHealth } from '../api/settings'
 import type { Event } from '../types'
 import { shouldRetry } from '../api/client'
 import { EventsPage } from './EventsPage'
@@ -193,12 +194,12 @@ it('drops the error once the server answers, whatever an older window still repo
   await pass(10_500)
   expect(screen.queryByText(SERVER_DOWN)).toBeNull()
 
-  // the window after the late failure is still waiting: that is loading, not failed
+  // the window after the late failure is still waiting: that is not failed, so the rows stay
   await pass(21_000)
   vi.mocked(getEvents).mockImplementation(() => new Promise(() => {}))
   await pass(10_000)
   expect(screen.queryByText('too late to matter')).toBeNull()
-  expect(isLoadingShown()).toBe(true)
+  expect(screen.queryByText('hello there')).not.toBeNull()
 })
 
 it.each([
@@ -494,4 +495,165 @@ it('opens with the usual window when a link names a time that is none', async ()
 
   expect(await screen.findByText('hello there')).toBeDefined()
   expect(vi.mocked(getEvents).mock.calls.map(([query]) => query.from)).not.toContain('yesterday')
+})
+
+// --- the window rolls on ---
+
+const AT_TEN = '2027-01-02T10:00:03Z'
+const eventAt = (id: number, timestamp = '2027-01-02T09:59:00.000Z'): Event => ({ ...SAMPLE_EVENT, id, timestamp, message: `event ${id}` })
+const pageOf = (ids: number[], hasMore = false) => ({ events: ids.map((id) => eventAt(id)), hasMore, archivedDays: [] })
+const waitForever = () => new Promise<never>(() => {})
+const shownRows = () => screen.queryAllByText(/^event \d+$/, { selector: 'button *' }).map((row) => Number(row.textContent?.slice(6)))
+
+/** A server with these events, newest first, that hands out three at a time unless asked for more than a page. */
+function serve(ids: number[]) {
+  vi.mocked(getEvents).mockImplementation(async ({ afterId = Infinity, count = 100 }) => {
+    const left = ids.filter((id) => id < afterId)
+    const size = count > 100 ? count : 3
+    return pageOf(left.slice(0, size), left.length > size)
+  })
+}
+
+/** The page's scrollbar; jsdom has no layout, so every row counts as on screen. */
+const scroller = () => document.querySelector<HTMLElement>('.overflow-y-auto')!
+function scrollTo(top: number) {
+  scroller().scrollTop = top
+  fireEvent.scroll(scroller())
+}
+
+async function openLive() {
+  vi.useFakeTimers()
+  vi.setSystemTime(AT_TEN)
+  renderPage('/events', shouldRetry)
+  await pass(1_000)
+}
+
+it('keeps the rows and the opened event while the next window is on its way', async () => {
+  serve([2, 1])
+  await openLive()
+  fireEvent.click(screen.getByText('event 1'))
+  expect(screen.getByRole('button', { name: 'Close' })).toBeDefined()
+
+  vi.mocked(getEvents).mockClear()
+  vi.mocked(getEvents).mockImplementation(waitForever)
+  for (let second = 0; second < 30; second++) {
+    await pass(1_000)
+    expect(isLoadingShown()).toBe(false)
+    expect(shownRows()).toEqual(expect.arrayContaining([2, 1]))
+  }
+  expect(getEvents).toHaveBeenCalledTimes(3)
+  expect(screen.getByRole('button', { name: 'Close' })).toBeDefined()
+})
+
+it.each([
+  ['a level is chosen', () => fireEvent.click(screen.getByRole('button', { name: 'Error' }))],
+  ['another range is chosen', () => {
+    fireEvent.click(screen.getByTitle('Time range'))
+    fireEvent.click(screen.getByRole('button', { name: 'Last 6 hours' }))
+  }],
+])('starts from the loading state at the top when %s', async (_, change) => {
+  serve([2, 1])
+  await openLive()
+  scrollTo(320)
+  vi.mocked(getEvents).mockImplementation(waitForever)
+  change()
+  await pass(1_000)
+  expect(isLoadingShown()).toBe(true)
+  expect(shownRows()).toEqual([])
+  expect(scroller().scrollTop).toBe(0)
+})
+
+it('keeps the rows when Live is paused, and loads when it is resumed', async () => {
+  serve([2, 1])
+  await openLive()
+  await pass(5_000)
+  scrollTo(320)
+  vi.mocked(getEvents).mockImplementation(waitForever)
+  vi.setSystemTime('2027-01-02T10:00:11Z') // the pause lands in a window nobody has asked for yet
+  fireEvent.click(screen.getByRole('button', { name: /live/i }))
+  await pass(1_000)
+  expect(shownRows()).toEqual([2, 1])
+  expect(scroller().scrollTop).toBe(320)
+
+  vi.setSystemTime('2027-01-02T10:05:00Z')
+  fireEvent.click(screen.getByRole('button', { name: /live/i }))
+  await pass(1_000)
+  expect(isLoadingShown()).toBe(true)
+  expect(shownRows()).toEqual([])
+})
+
+it('keeps the older pages and the place of a reader who has scrolled down', async () => {
+  serve([6, 5, 4, 3, 2, 1])
+  await openLive()
+  expect(shownRows()).toEqual([6, 5, 4, 3, 2, 1])
+  scrollTo(320)
+
+  serve([8, 7, 6, 5, 4, 3, 2, 1])
+  await pass(10_000)
+  expect(shownRows()).toEqual([8, 7, 6, 5, 4, 3, 2, 1])
+  expect(scroller().scrollTop).toBe(320 + 2 * 32)
+})
+
+it('shows the new events to a reader who is at the top', async () => {
+  serve([2, 1])
+  await openLive()
+  serve([3, 2, 1])
+  await pass(10_000)
+  expect(shownRows()).toEqual([3, 2, 1])
+  expect(scroller().scrollTop).toBe(0)
+})
+
+it('leaves no gap when more events than a page came in above the reader', async () => {
+  serve([3, 2, 1])
+  await openLive()
+  scrollTo(320)
+  serve([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+  await pass(10_000)
+  expect(shownRows()).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+  expect(scroller().scrollTop).toBe(320 + 9 * 32)
+})
+
+it('drops a row once the window has left it behind', async () => {
+  const old = eventAt(1, '2027-01-02T09:00:05.000Z')
+  vi.mocked(getEvents).mockResolvedValue({ events: [eventAt(5), eventAt(4), old], hasMore: false, archivedDays: [] })
+  await openLive()
+  scrollTo(320)
+  expect(shownRows()).toEqual([5, 4, 1])
+  vi.mocked(getEvents).mockImplementation(async ({ afterId }) => pageOf(afterId ? [] : [6, 5], !afterId))
+  await pass(10_000)
+  expect(shownRows()).toEqual([6, 5, 4])
+})
+
+it('lists an event once and in its place when both the tail and the search bring it', async () => {
+  const tail = { events: [eventAt(4), eventAt(3)] as never[], pendingCount: 0, status: 'disconnected' as const, error: null, flush: () => {} }
+  useLiveTailSpy.mockReturnValue(tail)
+  serve([6, 5, 4])
+  await openLive()
+  expect(shownRows()).toEqual([6, 5, 4, 3])
+})
+
+it('does not keep old rows once a refresh has failed', async () => {
+  serve([2, 1])
+  await openLive()
+  vi.mocked(getEvents).mockImplementation(failAfter(50, SERVER_DOWN))
+  await pass(20_000)
+  expect(screen.queryByText(SERVER_DOWN)).not.toBeNull()
+  expect(shownRows()).toEqual([])
+
+  serve([3, 2, 1])
+  await pass(10_000)
+  expect(screen.queryByText(SERVER_DOWN)).toBeNull()
+  expect(shownRows()).toEqual([3, 2, 1])
+})
+
+// "nothing matches" reads as an answer, and the server has just failed to give one
+it('does not say that nothing matches once a refresh has failed, even before the retries are over', async () => {
+  serve([])
+  vi.mocked(getHealth).mockResolvedValue({ status: 'ok', eventCount: 9, dbSizeBytes: 0, freeDiskBytes: 0 } as never)
+  await openLive()
+  expect(screen.queryByText('No events match this filter.')).not.toBeNull()
+  vi.mocked(getEvents).mockImplementation(failAfter(50, SERVER_DOWN))
+  await pass(11_000)
+  expect(screen.queryByText('No events match this filter.')).toBeNull()
+  expect(screen.queryByText(SERVER_DOWN)).not.toBeNull()
 })

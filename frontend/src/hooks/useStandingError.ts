@@ -1,10 +1,36 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import type { ChosenWindow } from './useLiveRange'
 
 interface Failure {
   search: object
   /** The window that failed first since the last answer. */
   window: string
   error: Error
+}
+
+/** `asked` is the request without its window; `chosen` what the reader picked, if there is a picker. */
+export function useQuestion(asked: string, chosen: ChosenWindow | undefined) {
+  // a new object for each question and each pick, so what was asked before is told apart
+  const search = useMemo(() => ({ asked, chosen }), [asked, chosen])
+  const picked = chosen?.kind === 'fixed' ? (chosen.pausedFrom ?? chosen) : chosen
+  // as `search`, except that a pause is still the same question
+  const question = useMemo(() => ({ asked, picked }), [asked, picked])
+  return { search, question }
+}
+
+/** Whether the answer of an earlier window may no longer stand in for the one on its way. */
+export function isOutdated(
+  query: { isPending: boolean; isPlaceholderData: boolean; errorUpdateCount: number },
+  window: string,
+  failedWindow: string | null,
+): boolean {
+  const isWaiting = query.isPending || query.isPlaceholderData
+  // in the window that failed first a retry may still make it good, and the answer stays until then;
+  // once it has given up, asking it again is no reason to put the old one back
+  const hasGivenUp = query.errorUpdateCount > 0
+  const mayStillAnswer = failedWindow === window && !hasGivenUp
+  const hasFailed = failedWindow !== null || hasGivenUp
+  return isWaiting && hasFailed && !mayStillAnswer
 }
 
 /**

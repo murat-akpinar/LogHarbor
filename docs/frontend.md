@@ -86,9 +86,9 @@ frontend/src/
                 Events and the stats pages keep the error of a failed request on screen until the server
                 answers or the reader picks another filter or window; a rolling window is a new query
                 every 10 seconds, and the error would leave with the old one (useStandingError). On the
-                stats pages it takes the place of the numbers once the retries are over or the window
-                moves on, so old numbers do not pass for current ones (useStatsQuery in useStats). Numbers
-                of the last window fill in only while the same question rolls on, or is paused, and nothing has
+                stats pages it takes the place of the numbers, and on Events of the rows, once the retries are
+                over or the window moves on, so old ones do not pass for current ones (isOutdated in
+                useStandingError). Numbers and rows of the last window fill in only while the same question rolls on, or is paused, and nothing has
                 failed since the last answer. Another range, filter, status, property or project starts
                 from a skeleton, and so does Live after a pause, whose window may be hours old. The
                 last calls of a query and the latest occurrence of an exception do the same (useLatestEvents).
@@ -183,6 +183,13 @@ Event list: virtualized, newest first, infinite scroll via afterId keyset paging
   is the way back to the live head and used to scroll out of reach.
   "At the top" — what pauses the live tail — is the page's scroll position now, so
   scrolling down to read pauses the stream whatever is on screen above the rows.
+  While the live window rolls the rows stay until its answer comes, and that answer goes on
+  top of them: loaded pages are not asked for again, and rows older than the window leave. At
+  the top the list keeps its length. A reader who has scrolled keeps every loaded row and stays
+  on the one at the top of the screen; a gap of more than a page is filled first, up to 5,000
+  events, beyond which the list starts over. The "N new events" bar takes no height, or it
+  would push the rows when it appears. Another filter, level, signal or range, and Live after
+  a pause, start at the top from the loading state.
 Event row: timestamp, level badge (color-coded), rendered message
 Custom columns: "Columns" picker adds event properties as extra list columns
   (localStorage, rendered client-side from each event's properties JSON)
@@ -288,7 +295,8 @@ Trace timeline: when the search text is exactly @TraceId = '...' (what "View tra
   a copy of the number in the test went stale the moment the label column grew.
 Live tail: the shared Live control connects to /hubs/tail with the current filter (its dot
   carries the socket state: green connected, amber connecting, red dropped); new events prepend
-  with a highlight
+  with a highlight. The search brings the same events every 10 s; the page lists each id once,
+  newest id first
 Time range: the picker beside it sets from/to and drops out of live, as everywhere else
 Archived range: no notice on this page — the archived-day list and its Extract
   button live on the Settings page (search silently covers hot + hydrated data)

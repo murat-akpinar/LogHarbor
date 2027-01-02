@@ -713,6 +713,14 @@ it('holds the place of the events chart while the one of another range is on its
   expect(isLoadingShown()).toBe(true)
 })
 
+it('does not dim the events chart each time the window moves', async () => {
+  answer = answerSlowly(answerAllButPath('', refuse))
+  renderPage(EventsPage, '/events')
+  await pass(5)
+  const dimmed = () => screen.getByLabelText(/5 events/).closest('.opacity-60') !== null
+  expect(await secondsWithout(() => !dimmed())).toBe(0)
+})
+
 it('keeps filtering by a chosen signal when the list of signals cannot be read again', async () => {
   const searched: string[] = []
   const record = (next: Answer): Answer => (url, signal) => {
