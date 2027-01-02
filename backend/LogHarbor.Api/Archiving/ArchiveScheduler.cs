@@ -136,7 +136,7 @@ public sealed class ArchiveScheduler : BackgroundService
                         "Retention could not delete every expired archive file; retried within the hour");
                 }
 
-                var retention = await _settings.GetArchiveSettingsAsync(stoppingToken);
+                var retention = await _settings.GetMaintenanceSettingsAsync(stoppingToken);
                 var spanCutoff = ClefParser.FormatTimestamp(now.AddDays(-retention.RetentionDays));
                 var spansRemoved = await _spans.DeleteSpansOlderThanAsync(spanCutoff, stoppingToken);
                 if (spansRemoved > 0)
@@ -171,7 +171,7 @@ public sealed class ArchiveScheduler : BackgroundService
         catch (Exception ex)
         {
             // a failed pass must not kill the scheduler; the next tick retries
-            _logger.LogError(ex, "Archive maintenance pass failed");
+            _logger.LogError(ex, "Archive maintenance pass failed: {Reason}", ex.Message);
         }
         return lastArchiveDate;
     }

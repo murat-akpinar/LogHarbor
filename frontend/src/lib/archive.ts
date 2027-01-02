@@ -44,9 +44,18 @@ export function describeArchiveTimeline(
 
 export const BYTES_PER_MB = 1024 * 1024
 
-/** The ceiling in the unit the form shows. */
+/** The smallest ceiling the server accepts. */
+export const MIN_CEILING_BYTES = 64 * BYTES_PER_MB
+
+/** The ceiling in the unit the form shows. A negative one is off, like 0. */
 export function ceilingMb(settings: Pick<ArchiveSettings, 'maxDatabaseBytes'>): number {
-  return Math.round(settings.maxDatabaseBytes / BYTES_PER_MB)
+  return Math.round(Math.max(0, settings.maxDatabaseBytes) / BYTES_PER_MB)
+}
+
+/** The server deletes nothing while a stored value is one of these (docs/archiving.md). */
+function deletesNothing(stored: ArchiveSettings): boolean {
+  return stored.retentionDays < 1 || stored.hydrationKeepDays < 1 || stored.compressAfterDays < 0
+    || (stored.maxDatabaseBytes > 0 && stored.maxDatabaseBytes < MIN_CEILING_BYTES)
 }
 
 /**
@@ -59,16 +68,20 @@ export function archiveLossQuestion(
   t: {
     question: string
     retention: (days: string, storedDays: string) => string
+    resumed: (days: string) => string
     ceiling: (mb: string) => string
     uncompressed: string
   },
 ): string | null {
   const losses: string[] = []
-  if (next.retentionDays < stored.retentionDays) {
+  const halted = deletesNothing(stored)
+  if (halted) {
+    losses.push(t.resumed(String(next.retentionDays)))
+  } else if (next.retentionDays < stored.retentionDays) {
     losses.push(t.retention(String(next.retentionDays), String(stored.retentionDays)))
   }
   const hasCeiling = next.maxDatabaseBytes > 0
-  if (hasCeiling && (stored.maxDatabaseBytes <= 0 || next.maxDatabaseBytes < stored.maxDatabaseBytes)) {
+  if (hasCeiling && (halted || stored.maxDatabaseBytes <= 0 || next.maxDatabaseBytes < stored.maxDatabaseBytes)) {
     losses.push(t.ceiling(String(ceilingMb(next))))
   }
   // over the ceiling the server archives the days that are due and deletes the ones that are not

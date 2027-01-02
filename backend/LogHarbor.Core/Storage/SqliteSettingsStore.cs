@@ -23,10 +23,28 @@ public sealed class SqliteSettingsStore : ISettingsStore
     }
 
     public async Task<ArchiveSettings> GetArchiveSettingsAsync(CancellationToken cancellationToken = default)
+        => Capped(await LoadArchiveAsync(cancellationToken) ?? _defaults);
+
+    public async Task<ArchiveSettings> GetMaintenanceSettingsAsync(CancellationToken cancellationToken = default)
     {
-        var settings = await LoadAsync(ArchiveKey, cancellationToken) is { } json
-            ? JsonSerializer.Deserialize<ArchiveSettings>(json, JsonOptions) ?? _defaults
-            : _defaults;
+        var stored = await LoadArchiveAsync(cancellationToken);
+        // only the stored row: what the environment may hold is decided at startup
+        if (stored?.FindInvalid() is { Count: > 0 } invalid)
+        {
+            throw new InvalidOperationException(
+                $"The stored archive settings are invalid: {string.Join(", ", invalid)}. Nothing is deleted " +
+                "until valid values are saved on the Settings page.");
+        }
+        return Capped(stored ?? _defaults);
+    }
+
+    private async Task<ArchiveSettings?> LoadArchiveAsync(CancellationToken cancellationToken)
+        => await LoadAsync(ArchiveKey, cancellationToken) is { } json
+            ? JsonSerializer.Deserialize<ArchiveSettings>(json, JsonOptions)
+            : null;
+
+    private static ArchiveSettings Capped(ArchiveSettings settings)
+    {
         // the endpoint refuses more, but appsettings, the environment and values saved before
         // that check arrive only here
         return settings with

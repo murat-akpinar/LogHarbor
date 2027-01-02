@@ -21,6 +21,7 @@ public sealed class ArchiveSchedulerTests : IDisposable
     private readonly string _archiveDir;
     private readonly LogHarborDb _db;
     private readonly SqliteArchiveStore _archiveStore;
+    private readonly SqliteSettingsStore _settings;
     private readonly CapturingLoggerProvider _logs = new();
     private readonly ILoggerFactory _loggers;
     private readonly ManualTime _time = new();
@@ -36,12 +37,12 @@ public sealed class ArchiveSchedulerTests : IDisposable
         MigrationRunner.Apply(_db, Path.Combine(AppContext.BaseDirectory, "Migrations"));
         _archiveStore = new SqliteArchiveStore(_db);
         var spans = new SqliteSpanStore(_db);
-        var settings = new SqliteSettingsStore(_db,
+        _settings = new SqliteSettingsStore(_db,
             new ArchiveSettings { CompressAfterDays = 30, HydrationKeepDays = 1, RetentionDays = 365 });
         _loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs));
-        _archiver = new Archiver(_archiveStore, spans, settings, _archiveDir);
+        _archiver = new Archiver(_archiveStore, spans, _settings, _archiveDir);
         ArchiveScheduler Create(IDatabaseSizeStore sizes) => new(
-            _archiver, spans, settings, new SqliteIngestRejectionStore(_db), sizes, _db,
+            _archiver, spans, _settings, new SqliteIngestRejectionStore(_db), sizes, _db,
             _loggers.CreateLogger<ArchiveScheduler>(), _time);
         _scheduler = Create(new SqliteDatabaseSizeStore(_db));
         _withFullDisk = () => Create(new FullDiskSizeStore());
@@ -103,11 +104,79 @@ public sealed class ArchiveSchedulerTests : IDisposable
         AssertLogged("1 expired archive file(s) were not found");
     }
 
+    /// <summary>A hand-edited or restored row never passed the endpoint's check. Correcting it to some
+    /// other number would delete logs nobody agreed to lose, so nothing goes until it is saved again.</summary>
+    [Theory]
+    [InlineData("retentionDays is 0", 30, 1, 0, 0)]
+    [InlineData("retentionDays is -1", 30, 1, -1, 0)]
+    [InlineData("hydrationKeepDays is 0", 30, 0, 365, 0)]
+    [InlineData("compressAfterDays is -1", -1, 1, 365, 0)]
+    [InlineData("maxDatabaseBytes is 67108863", 30, 1, 365, 67108863)]
+    [InlineData("maxDatabaseBytes is 1", 30, 1, 365, 1)]
+    public async Task WhenAStoredSettingIsInvalid_NothingIsDeleted_UntilValidValuesAreSaved(
+        string logged, int compress, int keep, int retention, long ceiling)
+    {
+        var events = new SqliteEventStore(_db);
+        await events.WriteBatchAsync([MakeEvent(Expired), MakeEvent(DueForArchive)]);
+        await _archiver.RunArchiveAsync(Now);
+        // late arrivals: the same two days hold an archive file and a hot event each
+        await events.WriteBatchAsync([MakeEvent(Expired), MakeEvent(DueForArchive)]);
+        await new SqliteSpanStore(_db).WriteBatchAsync([MakeSpan(Expired), MakeSpan(DueForArchive)]);
+        await _settings.SaveArchiveSettingsAsync(new ArchiveSettings
+        {
+            CompressAfterDays = compress, HydrationKeepDays = keep, RetentionDays = retention,
+            MaxDatabaseBytes = ceiling,
+        });
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        // spans go last, so a pass that deletes is caught as well as one that refuses
+        await WaitUntilAsync(() => Logged("pass failed") || Count("spans") < 2, "the first pass to end");
+        Assert.Equal(
+            "events 2, spans 2, segments 2, files 2",
+            $"events {Count("events")}, spans {Count("spans")}, segments {Count("archive_segments")}, "
+            + $"files {Directory.GetFiles(_archiveDir).Length}");
+        AssertLogged(logged);
+        AssertLogged("Settings page");
+
+        await _settings.SaveArchiveSettingsAsync(
+            new ArchiveSettings { CompressAfterDays = 30, HydrationKeepDays = 1, RetentionDays = 365 });
+        _time.Tick();
+
+        await WaitUntilAsync(() => Count("spans") == 1, "the expired span to be deleted after the repair");
+        Assert.Equal(1, Count("events"));
+        Assert.Equal(1, Count("archive_segments"));
+        Assert.Single(Directory.GetFiles(_archiveDir));
+    }
+
+    /// <summary>A negative ceiling has always meant "off" and deletes nothing, and older versions could
+    /// store one: halting on it would fill the disk after an upgrade.</summary>
+    [Fact]
+    public async Task WhenTheStoredCeilingIsNegative_RetentionStillRuns()
+    {
+        await new SqliteEventStore(_db).WriteBatchAsync([MakeEvent(Expired), MakeEvent(DueForArchive)]);
+        await new SqliteSpanStore(_db).WriteBatchAsync([MakeSpan(Expired), MakeSpan(DueForArchive)]);
+        await _settings.SaveArchiveSettingsAsync(new ArchiveSettings { CompressAfterDays = 0, MaxDatabaseBytes = -1 });
+
+        await _scheduler.StartAsync(CancellationToken.None);
+
+        await WaitUntilAsync(() => Logged("pass failed") || Count("spans") < 2, "the first pass to end");
+        Assert.Equal("events 1, spans 1", $"events {Count("events")}, spans {Count("spans")}");
+    }
+
     private void AssertLogged(string text)
     {
         lock (_logs.Messages)
         {
             Assert.Contains(_logs.Messages, line => line.Contains(text));
+        }
+    }
+
+    private bool Logged(string text)
+    {
+        lock (_logs.Messages)
+        {
+            return _logs.Messages.Exists(line => line.Contains(text));
         }
     }
 

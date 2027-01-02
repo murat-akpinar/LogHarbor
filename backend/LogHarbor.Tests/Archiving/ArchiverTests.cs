@@ -23,7 +23,7 @@ public sealed class ArchiverTests : IDisposable
     private readonly SqliteEventStore _eventStore;
     private readonly SqliteArchiveStore _archiveStore;
     private readonly SqliteSettingsStore _settingsStore;
-    private readonly Archiver _archiver;
+    private Archiver _archiver;
 
     public ArchiverTests()
     {
@@ -566,14 +566,20 @@ public sealed class ArchiverTests : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private async Task SetSizeCapAsync(long maxBytes) =>
-        await _settingsStore.SaveArchiveSettingsAsync(new ArchiveSettings
+    /// <summary>As defaults, not a stored row: a stored ceiling under 64 MB is refused, and a test
+    /// database is far smaller than that.</summary>
+    private Task SetSizeCapAsync(long maxBytes)
+    {
+        var settings = new SqliteSettingsStore(_db, new ArchiveSettings
         {
             CompressAfterDays = 30,
             HydrationKeepDays = 1,
             RetentionDays = 365,
             MaxDatabaseBytes = maxBytes,
         });
+        _archiver = new Archiver(_archiveStore, new SqliteSpanStore(_db), settings, _archiveDir);
+        return Task.CompletedTask;
+    }
 
     /// <summary>The cap is the brake behind the three time settings: RetentionDays is 365 here
     /// and every event is far younger, so only the size ceiling can remove anything.</summary>

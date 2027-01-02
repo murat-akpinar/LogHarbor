@@ -71,6 +71,9 @@ public sealed class AuthServiceTests : IDisposable
         public Task<ArchiveSettings> GetArchiveSettingsAsync(CancellationToken cancellationToken = default) =>
             inner.GetArchiveSettingsAsync(cancellationToken);
 
+        public Task<ArchiveSettings> GetMaintenanceSettingsAsync(CancellationToken cancellationToken = default) =>
+            inner.GetMaintenanceSettingsAsync(cancellationToken);
+
         public Task SaveArchiveSettingsAsync(ArchiveSettings settings, CancellationToken cancellationToken = default) =>
             inner.SaveArchiveSettingsAsync(settings, cancellationToken);
 

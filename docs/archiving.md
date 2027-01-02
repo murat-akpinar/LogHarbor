@@ -165,6 +165,11 @@ value from appsettings, the environment or an older save is read as 36500.
 RetentionDays or HydrationKeepDays below 1, or a MaxDatabaseBytes above 0 but under 64 MB, stops
 startup when it comes from appsettings or the environment, even if the Settings page has saved
 values of its own: with nothing saved, the first maintenance pass would delete by it.
+A stored row with such a value, or with a negative CompressAfterDays (edited by hand or restored),
+does not stop startup. Maintenance then archives and deletes nothing, and the
+database keeps growing: every hourly pass logs an error naming the setting and its value until valid
+values are saved on the Settings page, and the next pass works again without a restart.
+A negative MaxDatabaseBytes is no ceiling, the same as 0, and maintenance goes on.
 
 --- API ---
 
@@ -187,7 +192,8 @@ Keep extracted data for:    [1] day
 Delete archives older than: [365] days
 Saving asks first when the new values delete more than the stored ones do: a shorter retention,
   a database size ceiling that is lower or was off, or later or no compression while a ceiling
-  is set (a day not yet due is dropped, not archived). The API itself does not ask
+  is set (a day not yet due is dropped, not archived). It also asks when a stored value is invalid,
+  because nothing is deleted until the save. The API itself does not ask
 Archive stats: segment count, total compressed size, compression ratio
 Archived days: one row per segment (day, events, size, status) with an Extract
   button on the cold ones (admins only); polls until the day is searchable, then

@@ -61,7 +61,7 @@ public sealed class Archiver
         var started = Stopwatch.GetTimestamp();
         try
         {
-            var settings = await _settings.GetArchiveSettingsAsync(cancellationToken);
+            var settings = await _settings.GetMaintenanceSettingsAsync(cancellationToken);
             if (!settings.ArchivingEnabled)
             {
                 return [];
@@ -115,7 +115,7 @@ public sealed class Archiver
     public async Task<IReadOnlyList<string>> RunEvictionAsync(
         DateTimeOffset now, CancellationToken cancellationToken = default)
     {
-        var settings = await _settings.GetArchiveSettingsAsync(cancellationToken);
+        var settings = await _settings.GetMaintenanceSettingsAsync(cancellationToken);
         var lastAccessedBefore = ClefParser.FormatTimestamp(now.AddDays(-settings.HydrationKeepDays));
 
         var days = await _store.GetEvictableDaysAsync(lastAccessedBefore, cancellationToken);
@@ -149,7 +149,7 @@ public sealed class Archiver
     public async Task<RetentionResult> RunRetentionAsync(
         DateTimeOffset now, CancellationToken cancellationToken = default)
     {
-        var settings = await _settings.GetArchiveSettingsAsync(cancellationToken);
+        var settings = await _settings.GetMaintenanceSettingsAsync(cancellationToken);
         var cutoffDay = ToDay(now.UtcDateTime.Date.AddDays(-settings.RetentionDays));
 
         var expired = await _store.GetSegmentsBeforeAsync(cutoffDay, cancellationToken);
@@ -221,7 +221,7 @@ public sealed class Archiver
     public async Task<SizeCapResult> RunSizeCapAsync(
         DateTimeOffset now, Func<long> databaseSizeBytes, CancellationToken cancellationToken = default)
     {
-        var settings = await _settings.GetArchiveSettingsAsync(cancellationToken);
+        var settings = await _settings.GetMaintenanceSettingsAsync(cancellationToken);
         if (!settings.SizeCapEnabled)
         {
             return new SizeCapResult(0, 0, 0, databaseSizeBytes());

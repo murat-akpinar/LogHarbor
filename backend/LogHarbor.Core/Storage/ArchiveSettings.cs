@@ -10,6 +10,10 @@ public sealed record ArchiveSettings
     /// maintenance step: no size ceiling, no retention, and the disk fills.</summary>
     public const int MaxDays = 36_500;
 
+    /// <summary>Below this a cap would fight the ingestion limits rather than protect the disk:
+    /// one MaxBatchBytes batch has to fit with room to spare.</summary>
+    public const long MinimumSizeCapBytes = 64 * 1024 * 1024;
+
     public int CompressAfterDays { get; init; } = 90;
     public int HydrationKeepDays { get; init; } = 1;
     public int RetentionDays { get; init; } = 365;
@@ -27,11 +31,40 @@ public sealed record ArchiveSettings
     public bool ArchivingEnabled => CompressAfterDays > 0;
 
     public bool SizeCapEnabled => MaxDatabaseBytes > 0;
+
+    /// <summary>The settings maintenance must not delete by, each with its value and the allowed range.</summary>
+    public IReadOnlyList<string> FindInvalid()
+    {
+        var invalid = new List<string>();
+        if (CompressAfterDays < 0)
+        {
+            invalid.Add($"compressAfterDays is {CompressAfterDays} (must be 0 or more)");
+        }
+        if (HydrationKeepDays < 1)
+        {
+            invalid.Add($"hydrationKeepDays is {HydrationKeepDays} (must be at least 1)");
+        }
+        if (RetentionDays < 1)
+        {
+            invalid.Add($"retentionDays is {RetentionDays} (must be at least 1)");
+        }
+        // a negative one is off like 0 and deletes nothing; older versions could store it
+        if (MaxDatabaseBytes is > 0 and < MinimumSizeCapBytes)
+        {
+            invalid.Add($"maxDatabaseBytes is {MaxDatabaseBytes} (must be 0 or at least {MinimumSizeCapBytes})");
+        }
+        return invalid;
+    }
 }
 
 public interface ISettingsStore
 {
+    /// <summary>As stored, invalid values included, so the Settings page can show and repair them.
+    /// Anything that deletes reads <see cref="GetMaintenanceSettingsAsync"/>.</summary>
     Task<ArchiveSettings> GetArchiveSettingsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The same settings, but throws when the stored ones are invalid.</summary>
+    Task<ArchiveSettings> GetMaintenanceSettingsAsync(CancellationToken cancellationToken = default);
 
     Task SaveArchiveSettingsAsync(ArchiveSettings settings, CancellationToken cancellationToken = default);
 

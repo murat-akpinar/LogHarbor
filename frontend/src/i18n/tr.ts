@@ -702,6 +702,8 @@ export const tr: Messages = {
       question: 'Bu arşiv ayarları kaydedilsin mi? Sildikleri geri getirilemez.',
       retention: (days: string, storedDays: string) =>
         `${days} günden eski loglar ve izler silinir. Şimdiye kadar ${storedDays} gün saklanıyordu.`,
+      resumed: (days: string) =>
+        `${days} günden eski loglar ve izler silinir. Kayıtlı bir ayar geçersiz olduğu için şimdiye kadar hiçbir şey silinmiyordu.`,
       ceiling: (mb: string) => `Veritabanı ${mb} MB'ı her aştığında içindeki en eski günler silinir.`,
       uncompressed:
         'Veritabanı boyut tavanını aşınca, artık sıkıştırma zamanı gelmemiş sayılan günler arşivlenmek yerine silinir.',

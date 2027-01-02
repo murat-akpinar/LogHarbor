@@ -157,7 +157,8 @@ async function saveArchiveForm(
       </LanguageProvider>
     </QueryClientProvider>,
   )
-  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>(RETENTION).value).toBe('365'))
+  await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>(RETENTION).value)
+    .toBe(String(archive.saved.retentionDays)))
   for (const [label, value] of values) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } })
   }
@@ -264,6 +265,46 @@ it('sends a negative stored ceiling back as 0, which the server accepts', async 
   await saveArchiveForm(false, [], { maxDatabaseBytes: -1 })
 
   expect(vi.mocked(saveArchiveSettings).mock.calls[0][0]).toEqual({ ...SAVED_ARCHIVE, maxDatabaseBytes: 0 })
+})
+
+// maintenance stands still on such a ceiling, and the server refuses it when it comes back
+it.each([
+  ['1 KB', 1024, 0],
+  ['one byte under 64 MB', 67_108_863, 67_108_864],
+])('sends an untouched ceiling of %s as the megabytes the form shows', async (_, stored, sent) => {
+  await saveArchiveForm(true, [], { maxDatabaseBytes: stored })
+
+  expect(vi.mocked(saveArchiveSettings).mock.calls[0]?.[0]).toEqual({ ...SAVED_ARCHIVE, maxDatabaseBytes: sent })
+})
+
+it('shows and sends a large negative ceiling as 0', async () => {
+  await saveArchiveForm(true, [], { maxDatabaseBytes: -5_242_880 })
+
+  expect(vi.mocked(saveArchiveSettings).mock.calls[0]?.[0]).toEqual({ ...SAVED_ARCHIVE, maxDatabaseBytes: 0 })
+})
+
+// the server deletes nothing while a stored value is invalid, so any valid save starts it again
+it.each<[string, Partial<typeof SAVED_ARCHIVE>, [RegExp, string][]]>([
+  ['retention of 0', { retentionDays: 0 }, [[RETENTION, '365']]],
+  ['retention of -1', { retentionDays: -1 }, [[RETENTION, '365']]],
+  ['extraction time of 0', { hydrationKeepDays: 0 }, [[/^Keep extracted/, '1']]],
+  ['compression delay of -1', { compressAfterDays: -1 }, [[COMPRESSION, '7']]],
+  ['ceiling under 64 MB', { maxDatabaseBytes: 1024 }, [[CEILING, '0']]],
+])('asks before repairing a stored %s, and says that nothing is deleted now', async (_, stored, values) => {
+  const confirmed = await saveArchiveForm(false, values, stored)
+
+  const question = String(confirmed.mock.calls[0]?.[0])
+  expect(question).toContain('older than 365 days')
+  expect(question).toContain('nothing was deleted')
+  expect(question).not.toContain('kept for')
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
+})
+
+it('names a real ceiling that replaces one under 64 MB', async () => {
+  const confirmed = await saveArchiveForm(false, [[CEILING, '5000']], { maxDatabaseBytes: 50_000_000 })
+
+  expect(confirmed.mock.calls[0]?.[0]).toContain('5000 MB')
+  expect(vi.mocked(saveArchiveSettings)).not.toHaveBeenCalled()
 })
 
 it('asks once, naming both, when retention and the ceiling are lowered together', async () => {

@@ -15,6 +15,7 @@ import {
   archiveLossQuestion,
   BYTES_PER_MB,
   ceilingMb,
+  MIN_CEILING_BYTES,
   describeArchiveTimeline,
   describeStorageForecast,
 } from '../lib/archive'
@@ -268,9 +269,11 @@ function ArchiveCard() {
       compressAfterDays: Number(form.compressAfterDays),
       hydrationKeepDays: Number(form.hydrationKeepDays),
       retentionDays: Number(form.retentionDays),
-      // the form shows whole megabytes; an untouched ceiling goes back as it was stored
+      // the form shows whole megabytes; an untouched ceiling goes back as it was stored, unless the
+      // server would refuse it: then what the form shows is sent
       maxDatabaseBytes: form.maxDatabaseMb === String(ceilingMb(settings))
-        ? Math.max(0, settings.maxDatabaseBytes)
+        && settings.maxDatabaseBytes >= MIN_CEILING_BYTES
+        ? settings.maxDatabaseBytes
         : Number(form.maxDatabaseMb) * BYTES_PER_MB,
     })
   }

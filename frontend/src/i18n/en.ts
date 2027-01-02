@@ -714,6 +714,8 @@ export const en = {
       question: 'Save these archive settings? What they delete cannot be brought back.',
       retention: (days: string, storedDays: string) =>
         `Logs and traces older than ${days} days are deleted. Until now they were kept for ${storedDays} days.`,
+      resumed: (days: string) =>
+        `Logs and traces older than ${days} days are deleted. Until now nothing was deleted, because a stored setting is invalid.`,
       ceiling: (mb: string) =>
         `Whenever the database is larger than ${mb} MB, its oldest days are deleted.`,
       uncompressed:

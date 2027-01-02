@@ -386,6 +386,61 @@ public sealed class ArchiveEndpointsTests : IAsyncLifetime
         Assert.Equal(cap, settings.GetProperty("maxDatabaseBytes").GetInt64());
     }
 
+    /// <summary>Maintenance stands still on such a row, and the Settings page is where it gets repaired.</summary>
+    [Fact]
+    public async Task ArchiveSettings_AnInvalidStoredRow_CanBeReadAndRepaired()
+    {
+        await _factory.Services.GetRequiredService<ISettingsStore>()
+            .SaveArchiveSettingsAsync(new ArchiveSettings { RetentionDays = 0 });
+
+        var read = await _client.GetFromJsonAsync<JsonElement>("/api/settings/archive");
+        Assert.Equal(0, read.GetProperty("retentionDays").GetInt32());
+
+        var put = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 90, hydrationKeepDays = 1, retentionDays = 180, maxDatabaseBytes = 0 });
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        var saved = await _client.GetFromJsonAsync<JsonElement>("/api/settings/archive");
+        Assert.Equal(180, saved.GetProperty("retentionDays").GetInt32());
+    }
+
+    /// <summary>Keeping it would answer 200 to a save that leaves maintenance standing still.</summary>
+    [Fact]
+    public async Task ArchiveSettings_OmittingTheSizeCap_DoesNotKeepAnInvalidStoredOne()
+    {
+        await _factory.Services.GetRequiredService<ISettingsStore>()
+            .SaveArchiveSettingsAsync(new ArchiveSettings { MaxDatabaseBytes = 1024 });
+
+        var response = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 90, hydrationKeepDays = 1, retentionDays = 365 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("errors");
+        Assert.Equal("maxDatabaseBytes", Assert.Single(errors.EnumerateObject()).Name);
+    }
+
+    [Fact]
+    public async Task ArchiveSettings_OmittingTheSizeCap_SavesANegativeStoredOneAsOff()
+    {
+        await _factory.Services.GetRequiredService<ISettingsStore>()
+            .SaveArchiveSettingsAsync(new ArchiveSettings { MaxDatabaseBytes = -1 });
+
+        var response = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 90, hydrationKeepDays = 1, retentionDays = 365 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var saved = await _client.GetFromJsonAsync<JsonElement>("/api/settings/archive");
+        Assert.Equal(0, saved.GetProperty("maxDatabaseBytes").GetInt64());
+    }
+
+    [Fact]
+    public async Task ArchiveSettings_AnExplicitNegativeSizeCap_Returns400()
+    {
+        var response = await _client.PutAsJsonAsync("/api/settings/archive",
+            new { compressAfterDays = 90, hydrationKeepDays = 1, retentionDays = 365, maxDatabaseBytes = -1 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task Forecast_WithoutHistory_SaysItIsStillMeasuring()
     {

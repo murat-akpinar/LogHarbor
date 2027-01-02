@@ -50,6 +50,15 @@ public sealed class SqliteSettingsStoreTests : IDisposable
         Assert.False(loaded.ArchivingEnabled);
     }
 
+    /// <summary>Only a stored row stops maintenance; what the environment may hold is decided at startup.</summary>
+    [Fact]
+    public async Task GetMaintenance_WhenNeverSaved_DoesNotRefuseTheDefaults()
+    {
+        var defaults = Defaults with { CompressAfterDays = -1, MaxDatabaseBytes = -1 };
+
+        Assert.Equal(defaults, await new SqliteSettingsStore(_db, defaults).GetMaintenanceSettingsAsync());
+    }
+
     public void Dispose()
     {
         _db.ClearPool();

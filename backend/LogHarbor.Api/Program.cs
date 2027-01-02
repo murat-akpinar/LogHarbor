@@ -251,11 +251,11 @@ if (string.Equals(builder.Configuration["FORWARDEDHEADERS_ENABLED"], "true", Str
 // deletes by them. Raising them to the minimum would still delete nearly everything, so the start stops.
 RefuseFewerThanOneDay("LogHarbor__RetentionDays", archiveDefaults.RetentionDays, unset: 365);
 RefuseFewerThanOneDay("LogHarbor__Archive__HydrationKeepDays", archiveDefaults.HydrationKeepDays, unset: 1);
-if (archiveDefaults.MaxDatabaseBytes is > 0 and < SettingsEndpoints.MinimumSizeCapBytes)
+if (archiveDefaults.MaxDatabaseBytes is > 0 and < ArchiveSettings.MinimumSizeCapBytes)
 {
     throw new InvalidOperationException(
         $"LogHarbor__Archive__MaxDatabaseBytes is {archiveDefaults.MaxDatabaseBytes}, but it takes bytes: 0 (no " +
-        $"ceiling) or at least {SettingsEndpoints.MinimumSizeCapBytes} (64 MB). A smaller ceiling would delete " +
+        $"ceiling) or at least {ArchiveSettings.MinimumSizeCapBytes} (64 MB). A smaller ceiling would delete " +
         "most or all of the days in the database. Correct or remove it, then start LogHarbor again.");
 }
 

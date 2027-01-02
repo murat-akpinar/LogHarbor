@@ -658,7 +658,9 @@ PUT  /api/settings/archive                body same shape  200: saved settings |
                                           client that predates it must not switch off a ceiling
                                           someone set. 0 disables; anything positive must be at
                                           least 64 MB, since a smaller cap would delete history
-                                          every pass and still never fit.
+                                          every pass and still never fit. A stored ceiling
+                                          that small is not kept: omitting it is then a 400.
+                                          A negative stored one means off and is saved as 0.
 
 Note: GET /api/events responses always include "archivedDays": [ "YYYY-MM-DD" ] — the
 cold (non-hydrated) archive days the requested range touches; empty when none. The
